@@ -61,6 +61,8 @@ export function WorkspaceSettings({ workspace, onChanged, onExit }: Props) {
     <Card className="panel" title="基本资料" extra={(owner || workspace.permissions.includes('tenant.update')) && <Button onClick={() => setAction('rename')}>修改名称</Button>}>
       <Descriptions column={1} size="small" items={[
         { key: 'name', label: '工作空间名称', children: workspace.name },
+        ...(workspace.identifier ? [{ key: 'identifier', label: '工作空间标识', children: <Typography.Text copyable>{workspace.identifier}</Typography.Text> }] : []),
+        ...(workspace.remark ? [{ key: 'remark', label: '备注', children: <span className="workspace-remark">{workspace.remark}</span> }] : []),
         { key: 'id', label: '工作空间 ID', children: <Typography.Text copyable>{workspace.tenant_id}</Typography.Text> },
         { key: 'role', label: '我的角色', children: roleLabels[workspace.role] },
         { key: 'status', label: '状态', children: workspace.status === 1 ? '已启用' : '已停用' },

@@ -136,7 +136,10 @@ export function Workbench({ workspace }: Props) {
   const pending = outgoing.status === 'success' ? outgoing.data.filter(item => item.status === 0 && Date.parse(item.expires_at) > Date.now()).length : 0
   const visible = owner ? failed : [...failed, ...rows.filter(row => row.auth_status === 1)]
 
-  return <><PageHeading title="工作台" subtitle={`${workspace.name} · ${roleLabels[workspace.role]}`} action={canAuthorize && <Button type="primary" onClick={() => setDialog(null)}>添加账号</Button>} />
+  return <><PageHeading title="工作台" subtitle={<>
+    {workspace.name} · {roleLabels[workspace.role]}
+    {workspace.identifier && <div>工作空间标识：{workspace.identifier}</div>}
+  </>} action={canAuthorize && <Button type="primary" onClick={() => setDialog(null)}>添加账号</Button>} />
     <div className="workbench-grid"><section className="panel">
       <PanelHeading title={owner ? '需要处理' : member ? '我的微信账号' : '微信账号'} action={<Link to={`${base}/authorizers`}>查看全部</Link>} />
       {accounts.status === 'loading' && <Loading />}

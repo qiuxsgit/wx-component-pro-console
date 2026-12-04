@@ -4,7 +4,7 @@ export interface Account { account_id: string; phone: string; has_password: bool
 export type Role = 'owner' | 'admin' | 'user'
 export const roleLabels: Record<Role, string> = { owner: '所有者', admin: '管理员', user: '普通成员' }
 
-export interface Workspace { tenant_id: string; name: string; status: number; role: Role }
+export interface Workspace { tenant_id: string; name: string; status: number; role: Role; identifier?: string; remark?: string }
 export interface WorkspaceDetail extends Workspace { permissions: string[] }
 export interface Invitation { id: string; tenant_id: string; tenant_name: string; role: Role; status: number; expires_at: string }
 export interface WeChatAccount {

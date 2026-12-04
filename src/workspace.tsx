@@ -109,13 +109,15 @@ function SignedIn({ account, callback, onLogout }: { account: Account; callback?
     void navigate(workspaceHome(id))
   }
   function created(space: Workspace) { setCreating(false); reload(); open(space.tenant_id) }
+  function accepted(id: string) { reload(); open(id) }
 
   return <><Routes>
     <Route index element={spaces.status === 'loading' ? <Loading /> : spaces.status === 'error' ? <RequestError error={spaces.error} retry={reload} /> :
       <Navigate to={firstWorkspace(list, localStorage.getItem(preference)) ?? '/tenants'} replace />} />
     <Route path="tenants" element={spaces.status === 'loading' ? <Loading /> : spaces.status === 'error' ? <RequestError error={spaces.error} retry={reload} /> :
-      <SpaceSelection spaces={list} onOpen={space => open(space.tenant_id)} onCreate={() => setCreating(true)} onLogout={onLogout} />} />
-    <Route path="invitations" element={<Invitations onAccepted={id => { reload(); open(id) }} onLogout={onLogout} />} />
+      <SpaceSelection account={account} spaces={list} onOpen={space => open(space.tenant_id)} onCreate={() => setCreating(true)}
+        onCreated={created} onAccepted={accepted} onLogout={onLogout} />} />
+    <Route path="invitations" element={<Invitations account={account} onAccepted={accepted} onLogout={onLogout} />} />
     <Route path="tenants/:tid/*" element={<WorkspaceRoute account={account} spaces={list} callback={callback}
       onSelect={open} onCreate={() => setCreating(true)} onLogout={onLogout} reload={reload} />} />
     <Route path="*" element={<Navigate to="/" replace />} />
