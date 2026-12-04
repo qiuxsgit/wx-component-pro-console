@@ -83,7 +83,8 @@ export function WorkspaceApplication({ initialCallback }: { initialCallback?: Au
 
   return <><Routes>
     <Route path="/login" element={account ? <Navigate to="/" replace /> : <Auth key="login" recovery={false} account={null} onLogin={logIn} onReset={reset} banner={banner} />} />
-    <Route path="/password" element={<Auth key="password" recovery account={account} onLogin={logIn} onReset={reset} />} />
+    <Route path="/password" element={<Auth key="password" recovery account={account} onLogin={logIn} onReset={reset}
+      onNicknameChange={nickname => setAccount(current => current && { ...current, nickname })} />} />
     <Route path="/*" element={account ? <SignedIn key={account.account_id} account={account} callback={callback} onLogout={() => setLogout(true)} /> :
       <Navigate to="/login" replace state={{ returnTo: location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname }} />} />
   </Routes>

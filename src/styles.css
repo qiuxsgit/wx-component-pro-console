@@ -50,6 +50,7 @@ h2 { font-size: 16px; font-weight: 650; }
 .login-main { display: grid; place-items: center; background: var(--paper); }
 .login-form { width: 350px; }
 .login-form h2 { font-size: 28px; margin-bottom: 10px; }
+.account-password-title { margin-bottom: 10px; font-size: 16px; font-weight: 650; }
 .login-form .ant-form-item { margin-bottom: 22px; }
 .login-links { margin: 12px 0; color: var(--muted); font-size: 13px; }
 .login-feedback { min-height: 52px; }

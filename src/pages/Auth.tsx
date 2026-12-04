@@ -16,10 +16,11 @@ interface Props {
   account: Account | null
   onLogin: (account: Account) => void
   onReset: () => void
+  onNicknameChange?: (nickname: string) => void
   banner?: string
 }
 
-export function Auth({ recovery, account, onLogin, onReset, banner }: Props) {
+export function Auth({ recovery, account, onLogin, onReset, onNicknameChange, banner }: Props) {
   const [tab, setTab] = useState<'sms' | 'password'>('sms')
   const mode: Mode = recovery ? 'recover' : tab
   const [form] = Form.useForm<AuthFields>()
@@ -102,12 +103,17 @@ export function Auth({ recovery, account, onLogin, onReset, banner }: Props) {
   }
 
   const isPassword = mode !== 'sms'
+  const title = recovery ? account ? account.has_password ? '修改密码' : '设置密码' : '重置密码' : '登录微信工作台'
   return <div className="login-layout">
     <aside className="login-identity"><Brand /><div className="login-statement">
       <h1>管理你的<br />微信公众号和小程序</h1><p>集中查看微信账号、管理团队并发布小程序。</p>
     </div></aside>
     <main className="login-main"><div className="login-form">
-      <h2>{recovery ? account ? account.has_password ? '修改密码' : '设置密码' : '重置密码' : '登录微信工作台'}</h2>
+      {recovery && account && onNicknameChange ? <>
+        <h2>账号安全</h2>
+        <NicknameForm nickname={account.nickname ?? ''} onSaved={onNicknameChange} />
+        <h3 className="account-password-title">{title}</h3>
+      </> : <h2>{title}</h2>}
       {!recovery && <Tabs activeKey={tab} onChange={key => {
         setTab(key === 'password' ? 'password' : 'sms')
         form.resetFields(['code', 'password'])
@@ -152,4 +158,36 @@ export function Auth({ recovery, account, onLogin, onReset, banner }: Props) {
       </Form>
     </Modal>
   </div>
+}
+
+function NicknameForm({ nickname, onSaved }: { nickname: string; onSaved: (nickname: string) => void }) {
+  const [form] = Form.useForm<{ nickname: string }>()
+  const [saving, setSaving] = useState(false)
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string }>()
+
+  async function save({ nickname }: { nickname: string }) {
+    setSaving(true)
+    setFeedback(undefined)
+    try {
+      const result = await api<{ nickname: string }>('/auth/nickname', { method: 'PUT', body: { nickname } })
+      form.setFieldsValue(result)
+      onSaved(result.nickname)
+      setFeedback({ type: 'success', text: result.nickname ? '昵称已保存。' : '昵称已清除。' })
+    } catch (error) {
+      setFeedback({ type: 'error', text: errorText(error) })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <Form form={form} layout="vertical" requiredMark={false} disabled={saving}
+    initialValues={{ nickname }} onFinish={save} onValuesChange={() => setFeedback(undefined)}>
+    <Form.Item name="nickname" label="昵称" extra="官网登录后会显示昵称。最多 40 个字符，留空可清除。">
+      <Input placeholder="输入昵称" />
+    </Form.Item>
+    <Button htmlType="submit" loading={saving}>保存昵称</Button>
+    <div className="login-feedback" aria-live="polite">
+      {feedback && <Alert type={feedback.type} title={feedback.text} showIcon />}
+    </div>
+  </Form>
 }

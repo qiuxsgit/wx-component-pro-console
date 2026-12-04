@@ -1,6 +1,6 @@
 import type { ApiPath } from './api'
 
-export interface Account { account_id: string; phone: string; has_password: boolean }
+export interface Account { account_id: string; phone: string; has_password: boolean; nickname?: string }
 export type Role = 'owner' | 'admin' | 'user'
 export const roleLabels: Record<Role, string> = { owner: '所有者', admin: '管理员', user: '普通成员' }
 
