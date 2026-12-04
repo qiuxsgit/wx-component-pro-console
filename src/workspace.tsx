@@ -1,0 +1,190 @@
+import { Alert, Button, Dropdown, Menu, Modal, Space } from 'antd'
+import { AppstoreOutlined, BookOutlined, HomeOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, WechatOutlined } from '@ant-design/icons'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { api, ApiError, errorText } from './lib/api'
+import type { AuthorizationReturn } from './lib/authorization'
+import { workspaceHome, workspacePath, type Account, type Workspace, type WorkspaceDetail } from './lib/model'
+import { useRequest } from './lib/useRequest'
+import { AccountDetail, Accounts, ReturnPage, Workbench } from './pages/Accounts'
+import { Auth } from './pages/Auth'
+import { OperationLogs, Templates } from './pages/Records'
+import { CreateWorkspace, firstWorkspace, Invitations, SpaceSelection } from './pages/Spaces'
+import { Team } from './pages/Team'
+import { WorkspaceSettings } from './pages/WorkspaceSettings'
+import { Brand, Loading, RequestError } from './ui'
+
+export function WorkspaceApplication({ initialCallback }: { initialCallback?: AuthorizationReturn }) {
+  const [account, setAccount] = useState<Account | null>()
+  const [callback, setCallback] = useState(initialCallback)
+  const [failure, setFailure] = useState<unknown>()
+  const [banner, setBanner] = useState('')
+  const [load, setLoad] = useState(0)
+  const [logout, setLogout] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void api<Account>('/auth/me', { signal: controller.signal }).then(value => {
+      if (!controller.signal.aborted) setAccount(value)
+    }).catch(error => {
+      if (controller.signal.aborted) return
+      if (error instanceof ApiError && error.code === 401) setAccount(null)
+      else setFailure(error)
+    })
+    return () => controller.abort()
+  }, [load])
+
+  useEffect(() => {
+    if (!account) return
+    function expired() {
+      setAccount(null)
+      setCallback(undefined)
+      setBanner('登录已过期，请重新登录。')
+      const path = location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname
+      void navigate('/login', { replace: true, state: { returnTo: path } })
+    }
+    window.addEventListener('workspace-session-expired', expired)
+    return () => window.removeEventListener('workspace-session-expired', expired)
+  }, [account, location.pathname, navigate])
+
+  if (failure) return <div className="entry-main"><RequestError error={failure} retry={() => { setFailure(undefined); setLoad(value => value + 1) }} /></div>
+  if (account === undefined) return <Loading />
+
+  function logIn(next: Account) {
+    const path: unknown = location.state?.returnTo
+    setAccount(next)
+    setBanner('')
+    void navigate(typeof path === 'string' && /^\/tenants\/\d+(?:\/|$)/.test(path) && !path.includes('\\') ? path : '/', { replace: true })
+  }
+
+  function reset() {
+    setAccount(null)
+    setCallback(undefined)
+    setBanner('密码已保存，请重新登录。')
+    void navigate('/login', { replace: true })
+  }
+
+  async function signOut() {
+    setLoggingOut(true)
+    setLogoutError('')
+    try {
+      await api('/auth/logout', { method: 'POST' })
+      setAccount(null)
+      setCallback(undefined)
+      setLogout(false)
+      setBanner('')
+      await navigate('/login', { replace: true })
+    } catch (error) { setLogoutError(errorText(error)) } finally { setLoggingOut(false) }
+  }
+
+  return <><Routes>
+    <Route path="/login" element={account ? <Navigate to="/" replace /> : <Auth key="login" recovery={false} account={null} onLogin={logIn} onReset={reset} banner={banner} />} />
+    <Route path="/password" element={<Auth key="password" recovery account={account} onLogin={logIn} onReset={reset} />} />
+    <Route path="/*" element={account ? <SignedIn key={account.account_id} account={account} callback={callback} onLogout={() => setLogout(true)} /> :
+      <Navigate to="/login" replace state={{ returnTo: location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname }} />} />
+  </Routes>
+    <Modal centered title="退出登录" open={logout} onCancel={() => { setLogout(false); setLogoutError('') }} onOk={() => void signOut()}
+      confirmLoading={loggingOut} okText="退出登录" cancelText="取消">
+      <p>下次进入工作台时需要重新登录。</p>
+      {logoutError && <Alert type="error" title={logoutError} showIcon />}
+    </Modal>
+  </>
+}
+
+function SignedIn({ account, callback, onLogout }: { account: Account; callback?: AuthorizationReturn; onLogout: () => void }) {
+  const [spaces, reload] = useRequest<Workspace[]>('/tenants')
+  const [creating, setCreating] = useState(false)
+  const navigate = useNavigate()
+  const preference = `wechat-workspace:recent:${account.account_id}`
+  const list = spaces.status === 'success' ? spaces.data : []
+
+  function open(id: string) {
+    localStorage.setItem(preference, id)
+    void navigate(workspaceHome(id))
+  }
+  function created(space: Workspace) { setCreating(false); reload(); open(space.tenant_id) }
+
+  return <><Routes>
+    <Route index element={spaces.status === 'loading' ? <Loading /> : spaces.status === 'error' ? <RequestError error={spaces.error} retry={reload} /> :
+      <Navigate to={firstWorkspace(list, localStorage.getItem(preference)) ?? '/tenants'} replace />} />
+    <Route path="tenants" element={spaces.status === 'loading' ? <Loading /> : spaces.status === 'error' ? <RequestError error={spaces.error} retry={reload} /> :
+      <SpaceSelection spaces={list} onOpen={space => open(space.tenant_id)} onCreate={() => setCreating(true)} onLogout={onLogout} />} />
+    <Route path="invitations" element={<Invitations onAccepted={id => { reload(); open(id) }} onLogout={onLogout} />} />
+    <Route path="tenants/:tid/*" element={<WorkspaceRoute account={account} spaces={list} callback={callback}
+      onSelect={open} onCreate={() => setCreating(true)} onLogout={onLogout} reload={reload} />} />
+    <Route path="*" element={<Navigate to="/" replace />} />
+  </Routes>
+    <CreateWorkspace open={creating} onClose={() => setCreating(false)} onCreated={created} />
+  </>
+}
+
+interface WorkspaceProps {
+  account: Account; spaces: Workspace[]; callback?: AuthorizationReturn; onSelect: (id: string) => void
+  onCreate: () => void; onLogout: () => void; reload: () => void
+}
+
+function WorkspaceRoute(props: WorkspaceProps) {
+  const { tid = '' } = useParams()
+  return <WorkspaceShell key={tid} tid={tid} {...props} />
+}
+
+function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, onLogout, reload }: WorkspaceProps & { tid: string }) {
+  const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid))
+  const location = useLocation()
+  const navigate = useNavigate()
+  const base = workspacePath(tid)
+  const can = (key: string) => detail.status === 'success' && detail.data.permissions.includes(key)
+  const current = detail.status === 'success' ? detail.data : spaces.find(space => space.tenant_id === tid)
+  const names: [string, string, ReactNode][] = [
+    ['workbench', '工作台', <AppstoreOutlined />], ['authorizers', '微信账号', <WechatOutlined />], ['templates', '代码模板', <BookOutlined />],
+    ['team', '团队', <TeamOutlined />], ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
+    ['settings', '工作空间设置', <SettingOutlined />],
+  ]
+  const active = location.pathname.slice(base.length + 1).split('/')[0] || 'workbench'
+  const phone = `${account.phone.slice(0, 3)}****${account.phone.slice(-4)}`
+  const changed = () => { refresh(); reload() }
+
+  return <div className="workspace-layout">
+    <header className="top-bar"><Brand /><Space>
+      <Dropdown trigger={['click']} menu={{ items: [...spaces.map(space => ({ key: space.tenant_id, label: space.name, disabled: space.status !== 1 })),
+        { type: 'divider' }, { key: 'browse', label: '查看全部工作空间' }, { key: 'create', label: '创建工作空间' }],
+      onClick: ({ key }) => { if (key === 'create') onCreate(); else if (key === 'browse') void navigate('/tenants'); else onSelect(key) } }}>
+        <Button type="text" icon={<HomeOutlined />} aria-label="切换工作空间">{current?.name ?? '工作空间'} ⌄</Button>
+      </Dropdown>
+      <Dropdown trigger={['click']} menu={{ items: [{ key: '/invitations', label: '待处理邀请' }, { key: '/password', label: '账号安全' }, { key: 'logout', label: '退出登录' }],
+        onClick: ({ key }) => { if (key === 'logout') onLogout(); else void navigate(key) } }}>
+        <Button type="text" icon={<UserOutlined />} aria-label="账号菜单">{phone} ⌄</Button>
+      </Dropdown>
+    </Space></header>
+    <aside className="workspace-nav"><Menu mode="inline" selectedKeys={[active]} items={names.map(([key, label, icon]) => ({ key, label, icon }))}
+      onClick={({ key }) => { void navigate(`${base}/${key}`) }} /></aside>
+    <main className="work-main">
+      {detail.status === 'loading' && <Loading />}
+      {detail.status === 'error' && <><RequestError error={detail.error} retry={refresh} /><Button type="link" onClick={() => void navigate('/tenants')}>切换工作空间</Button></>}
+      {detail.status === 'success' && <Routes>
+        <Route index element={<Navigate to={`${base}/workbench`} replace />} />
+        <Route path="workbench" element={<Workbench workspace={detail.data} />} />
+        <Route path="authorizers" element={<Accounts workspace={detail.data} />} />
+        <Route path="authorizers/return" element={<ReturnPage id={tid} callback={callback} />} />
+        <Route path="authorizers/:appid" element={<AccountRoute workspace={detail.data} />} />
+        <Route path="authorizers/:appid/:detail" element={<AccountRoute workspace={detail.data} />} />
+        <Route path="team" element={<Team workspace={detail.data} section="members" onChanged={changed} />} />
+        <Route path="team/invitations" element={<Team workspace={detail.data} section="invitations" onChanged={changed} />} />
+        <Route path="team/roles" element={<Team workspace={detail.data} section="roles" onChanged={changed} />} />
+        <Route path="templates" element={<Templates workspace={detail.data} />} />
+        <Route path="oplog" element={<OperationLogs workspace={detail.data} />} />
+        <Route path="settings" element={<WorkspaceSettings workspace={detail.data} onChanged={changed} onExit={() => { reload(); void navigate('/tenants', { replace: true }) }} />} />
+        <Route path="*" element={<Navigate to={`${base}/workbench`} replace />} />
+      </Routes>}
+    </main>
+  </div>
+}
+
+function AccountRoute({ workspace }: { workspace: WorkspaceDetail }) {
+  const { appid } = useParams()
+  return <AccountDetail key={appid} workspace={workspace} />
+}

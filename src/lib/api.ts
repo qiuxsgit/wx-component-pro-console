@@ -1,0 +1,58 @@
+export type ApiPath = `/${string}`
+
+interface Envelope<T> {
+  code: number
+  data: T
+  subCode?: number
+  message?: string
+  requestId?: string
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly code: number, readonly subCode?: number, readonly requestId?: string) {
+    super(message)
+  }
+}
+
+interface Options extends Omit<RequestInit, 'body'> {
+  body?: object
+}
+
+export async function api<T>(path: ApiPath, { body, ...options }: Options = {}): Promise<T> {
+  const headers = new Headers(options.headers)
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
+  const response = await fetch(`/api/v1${path}`, {
+    ...options,
+    credentials: 'same-origin',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  return readEnvelope<T>(response)
+}
+
+export async function imageApi(path: ApiPath, signal?: AbortSignal): Promise<Blob> {
+  const response = await fetch(`/api/v1${path}`, { credentials: 'same-origin', signal })
+  if (response.ok && response.headers.get('Content-Type')?.startsWith('image/')) return response.blob()
+  await readEnvelope(response)
+  throw new ApiError('暂时无法读取二维码。', response.status)
+}
+
+async function readEnvelope<T>(response: Response): Promise<T> {
+  if (!response.headers.get('Content-Type')?.includes('application/json')) {
+    if (response.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event('workspace-session-expired'))
+    throw new ApiError('暂时无法连接，请稍后再试。', response.status)
+  }
+  const envelope = await response.json() as Envelope<T>
+  if (!response.ok || (envelope.code !== 200 && envelope.code !== 201)) {
+    const error = new ApiError(envelope.message ?? '操作失败，请稍后再试。', envelope.code, envelope.subCode, envelope.requestId)
+    if (envelope.subCode === 40101 && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('workspace-session-expired'))
+    }
+    throw error
+  }
+  return envelope.data
+}
+
+export function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.message : '暂时无法连接，请稍后再试。'
+}
