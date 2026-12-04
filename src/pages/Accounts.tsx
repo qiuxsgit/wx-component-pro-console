@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
+import { HomeOutlined } from '@ant-design/icons'
 import { Alert, Button, Descriptions, Empty, Input, List, Modal, Radio, Select, Space, Table, Tabs, Tag } from 'antd'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { claimAuthorization, type AuthorizationReturn } from '../lib/authorization'
 import { authorizerPath, roleLabels, wechatType, workspacePath, type Invitation, type WeChatAccount, type WorkspaceDetail } from '../lib/model'
@@ -11,41 +12,75 @@ import { ScanCode } from './ScanCode'
 
 type Kind = '小程序' | '公众号' | '服务号' | '公众号类'
 const accountKinds: Kind[] = ['小程序', '公众号', '服务号']
+const authorizationChannel = (id: string) => new BroadcastChannel(`wechat-authorization:${id}`)
+const authorizedNotice = '微信账号已加入当前工作空间。'
 
-export function AuthorizationDialog({ id, account, onClose, onAuthorized }: {
-  id: string; account: WeChatAccount | null; onClose: () => void; onAuthorized: () => void;
+function AuthorizationDialog({ workspace, account, onClose, onAuthorized }: {
+  workspace: WorkspaceDetail; account: WeChatAccount | null; onClose: () => void; onAuthorized: () => void
 }) {
+  const id = workspace.tenant_id
+  const list = `${workspacePath(id)}/authorizers`
+  const typeLabel = useId()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
   const [kind, setKind] = useState<Kind>(() => account ? wechatType(account) as Kind : '小程序')
+  const [open, setOpen] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [mode, setMode] = useState<'pc' | 'scan'>('pc')
+  const [scanning, setScanning] = useState(false)
   const [error, setError] = useState('')
   const authType = kind === '小程序' ? 2 : 1
+  const close = () => setOpen(false)
+  function returnToAccounts() {
+    close()
+    if (pathname !== list) void navigate(list, { state: { authorized: true } })
+  }
   const start = async () => {
     if (busy) return
     setError('')
+    const tab = window.open('', '_blank')
+    if (!tab) {
+      setError('浏览器阻止了新标签页。请允许弹出窗口后重试。')
+      return
+    }
+    tab.opener = null
     setBusy(true)
     try {
-      const redirect = `${window.location.origin}${workspacePath(id)}/authorizers/return`
+      const redirect = `${window.location.origin}${list}/return`
       const query = new URLSearchParams({ kind: 'pc', auth_type: String(authType), redirect_uri: redirect })
       const { url } = await api<{ url: string }>(`${workspacePath(id)}/auth-url?${query}`)
-      window.location.assign(url)
-    } catch (cause) { setError(errorText(cause)) } finally { setBusy(false) }
+      if (!tab.closed) {
+        tab.location.replace(url)
+        close()
+      }
+    } catch (cause) {
+      tab.close()
+      setError(errorText(cause))
+    } finally {
+      setBusy(false)
+    }
   }
 
-  return <Modal centered title={account ? '重新授权' : '添加微信账号'} open footer={null} onCancel={onClose}>
-    <Radio.Group aria-label="微信账号类型" value={kind} disabled={Boolean(account) || busy} optionType="button"
-      options={(kind === '公众号类' ? [...accountKinds, kind] : accountKinds).map(value => ({ label: value, value }))}
-      onChange={event => { setKind(event.target.value as Kind); setMode('pc') }} />
-    <div className="authorization-options">
-      <div className="action-row"><div><strong>在电脑上授权</strong><div className="subtle">打开微信授权页，完成后返回此工作空间。</div></div>
-        <Button type="primary" loading={busy} onClick={() => void start()}>开始授权</Button></div>
-      <div className="action-row"><div><strong>在微信中授权</strong><div className="subtle">用手机微信扫码授权。</div></div>
-        <Button disabled={busy} onClick={() => setMode('scan')}>微信扫码</Button></div>
-      {mode === 'scan' && <ScanCode key={kind} id={id} authType={authType} onSuccess={onAuthorized} />}
-      {kind !== '小程序' && !account && <div className="action-row"><div><strong>创建微信账号</strong><div className="subtle">在微信公众平台创建后回来授权。</div></div>
-        <Button href="https://mp.weixin.qq.com/" target="_blank" rel="noopener">打开微信公众平台</Button></div>}
-      {error && <Alert type="error" title={error} showIcon />}
-    </div>
+  return <Modal centered width={535} title={scanning ? '微信扫码授权' : account ? '重新授权' : '添加微信账号'}
+    open={open} onCancel={close} afterClose={onClose} mask={{ closable: false }}
+    footer={scanning ? null : <Button onClick={close}>关闭</Button>}>
+    <div className="authorization-workspace"><HomeOutlined /><strong>{workspace.name}</strong></div>
+    {scanning ? <ScanCode id={id} authType={authType} open={open} onSuccess={onAuthorized} onClose={close} onReturn={returnToAccounts} /> : <>
+      <div className="authorization-kind">
+        <div id={typeLabel} className="authorization-kind-label">微信账号类型</div>
+        <Radio.Group aria-labelledby={typeLabel} value={kind} disabled={Boolean(account) || busy} optionType="button"
+          options={(kind === '公众号类' ? [kind] : accountKinds).map(value => ({ label: value, value }))}
+          onChange={event => { setKind(event.target.value as Kind); setError('') }} />
+      </div>
+      <div className="authorization-options">
+        <div className="authorization-option"><div><strong>在电脑上授权</strong><p className="subtle">在新标签页打开微信授权页，完成后加入当前工作空间。</p></div>
+          <Button type="primary" loading={busy} onClick={() => void start()}>开始授权</Button></div>
+        <div className="authorization-option"><div><strong>在微信中授权</strong><p className="subtle">用手机微信扫码授权。</p></div>
+          <Button type="primary" disabled={busy} onClick={() => setScanning(true)}>微信扫码</Button></div>
+        {kind !== '小程序' && !account && <div className="authorization-option"><div><strong>在微信公众平台创建账号</strong><p className="subtle">创建后回到这里授权。</p></div>
+          <Button href="https://mp.weixin.qq.com/" target="_blank" rel="noopener noreferrer">打开微信公众平台</Button></div>}
+      </div>
+      <div className="authorization-feedback" aria-live="polite">{error && <Alert type="error" title={error} showIcon />}</div>
+    </>}
   </Modal>
 }
 
@@ -55,7 +90,13 @@ export function ReturnPage({ id, callback }: { id: string; callback?: Authorizat
     if (!callback || callback.tid !== id) return
     let active = true
     void claimAuthorization(callback).then(
-      response => { if (active) setResult(response) },
+      response => {
+        if (!active) return
+        setResult(response)
+        const channel = authorizationChannel(id)
+        channel.postMessage('authorized')
+        channel.close()
+      },
       error => { if (active) setResult({ error }) },
     )
     return () => { active = false }
@@ -70,22 +111,36 @@ export function ReturnPage({ id, callback }: { id: string; callback?: Authorizat
     {conflict && <p>如需移到这里，请联系平台。</p>}
     {expired && <p>请返回微信账号重新发起授权。</p>}
     {Boolean(result?.error) && !expired && !conflict && <p>请先检查账号是否已加入，再决定是否重新发起授权。</p>}
-    <Link to={list}>返回微信账号</Link>
+    <Link to={list} state={{ authorized: Boolean(result?.appid) }}>返回微信账号</Link>
   </section>
 }
 
 type Rows = { items: WeChatAccount[] }
 interface Props { workspace: WorkspaceDetail }
 
+function useWeChatAccounts(id: string) {
+  const [data, refresh] = useRequest<Rows>(`${workspacePath(id)}/authorizers`)
+  useEffect(() => {
+    const channel = authorizationChannel(id)
+    channel.onmessage = refresh
+    return () => channel.close()
+  }, [id, refresh])
+  return [data, refresh] as const
+}
+
 export function Accounts({ workspace }: Props) {
   const id = workspace.tenant_id
-  const base = workspacePath(id)
-  const [data, refresh] = useRequest<Rows>(`${base}/authorizers`)
+  const [data, refresh] = useWeChatAccounts(id)
+  const location = useLocation()
   const [kind, setKind] = useState('全部')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [dialog, setDialog] = useState<WeChatAccount | null | undefined>()
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(() => location.state?.authorized ? authorizedNotice : '')
+  const onAuthorized = useCallback(() => {
+    setNotice(authorizedNotice)
+    refresh()
+  }, [refresh])
   const canAuthorize = workspace.permissions.includes('authorizer.authorize')
   const all = data.status === 'success' ? data.data.items : []
   const showFallback = all.some(row => wechatType(row) === '公众号类')
@@ -98,7 +153,7 @@ export function Accounts({ workspace }: Props) {
 
   return <>
     <PageHeading title="微信账号" action={canAuthorize && <Button type="primary" onClick={() => setDialog(null)}>添加账号</Button>} />
-    <div className="notice-slot">{notice ? <Alert type="success" title={notice} showIcon /> : attention > 0 &&
+    <div className="notice-slot" aria-live="polite">{notice ? <Alert type="success" title={notice} showIcon /> : attention > 0 &&
       <Alert type="warning" title={`${attention} 个账号需要重新授权`} showIcon action={<Button size="small" type="link" onClick={() => { setKind('全部'); setQuery(''); setStatus('0') }}>只看待处理</Button>} />}</div>
     <section className="table-panel">
       <div className="table-tools">
@@ -117,8 +172,8 @@ export function Accounts({ workspace }: Props) {
           ]} />}
       <div className="table-foot">共 {rows.length} 个账号</div>
     </section>
-    {dialog !== undefined && <AuthorizationDialog id={id} account={dialog} onClose={() => setDialog(undefined)}
-      onAuthorized={() => { setDialog(undefined); setNotice('微信账号已加入当前工作空间。'); refresh() }} />}
+    {dialog !== undefined && <AuthorizationDialog workspace={workspace} account={dialog}
+      onClose={() => setDialog(undefined)} onAuthorized={onAuthorized} />}
   </>
 }
 
@@ -126,7 +181,7 @@ export function Workbench({ workspace }: Props) {
   const base = workspacePath(workspace.tenant_id)
   const owner = workspace.role === 'owner'
   const member = workspace.role === 'user'
-  const [accounts, retry] = useRequest<Rows>(`${base}/authorizers`)
+  const [accounts, retry] = useWeChatAccounts(workspace.tenant_id)
   const [outgoing] = useRequest<Invitation[]>(owner && workspace.permissions.includes('member.manage') ? `${base}/invitations` : null)
   const [dialog, setDialog] = useState<WeChatAccount | null | undefined>()
   const canAuthorize = workspace.permissions.includes('authorizer.authorize')
@@ -159,7 +214,8 @@ export function Workbench({ workspace }: Props) {
         {member && <div className="action-row"><strong>代码模板</strong><Link to={`${base}/templates`}>查看模板</Link></div>}
       </>}
     </section></div>
-    {dialog !== undefined && <AuthorizationDialog id={workspace.tenant_id} account={dialog} onClose={() => setDialog(undefined)} onAuthorized={() => { setDialog(undefined); retry() }} />}
+    {dialog !== undefined && <AuthorizationDialog workspace={workspace} account={dialog}
+      onClose={() => setDialog(undefined)} onAuthorized={retry} />}
   </>
 }
 

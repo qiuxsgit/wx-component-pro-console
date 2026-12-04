@@ -1940,7 +1940,7 @@ html body {
           close();setAuthorizationPreview({kind,type,row});
         },begin:type=>{
           open({title:'继续微信授权',context:tenant.name,width:530,
-            intro:'用具备管理权限的微信账号在微信官方授权页确认，原窗口会返回这个工作空间。',
+            intro:'用具备管理权限的微信账号在微信官方授权页确认。授权页和回跳在新标签页打开，原工作台页面保留。',
             body:panel(sectionTitle('微信授权预览'),
               hint(type+'授权会保留发起时的工作空间。'),actions(
                 link('模拟归属冲突',()=>go('conflict')),link('模拟授权超时',()=>go('expired')),link('模拟会话过期',()=>go('logged-out')))),
@@ -2114,7 +2114,7 @@ html body {
           onChange:e=>setType(e.target.value),disabled:!!row})),
       h('div',{className:'auth-options'},
         h('div',{className:'path-option'},h('div',{className:'path-note'},h('strong',null,'在电脑上授权'),
-          h('p',null,'完成后加入「'+tenant.name+'」。')),primary('开始授权',()=>begin(type))),
+          h('p',null,'在新标签页打开微信授权页，完成后加入「'+tenant.name+'」。')),primary('开始授权',()=>begin(type))),
         h('div',{className:'path-option'},h('div',{className:'path-note'},h('strong',null,'在微信中授权'),
           h('p',null,'用手机微信扫码授权。')),primary('微信扫码',()=>showPreview('scan',type))),
         !row&&h(F,null,

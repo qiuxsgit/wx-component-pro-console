@@ -1,20 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
 import { QRCodeSVG } from 'qrcode.react'
 import { api, errorText } from '../lib/api'
 import { workspacePath } from '../lib/model'
 
-interface Attempt { attempt_id: string; url: string; expires_at: string }
-interface Result { status: 'pending' | 'processing' | 'succeeded' | 'failed' | 'expired'; message?: string; appid?: string }
+interface Attempt { attempt_id: string; url: string }
+interface Result { status: 'pending' | 'processing' | 'succeeded' | 'failed' | 'expired'; message?: string }
 
-export function ScanCode({ id, authType, onSuccess }: { id: string; authType: number; onSuccess: () => void }) {
+export function ScanCode({ id, authType, open, onSuccess, onClose, onReturn }: {
+  id: string; authType: number; open: boolean; onSuccess: () => void; onClose: () => void; onReturn: () => void
+}) {
   const [attempt, setAttempt] = useState<Attempt>()
   const [generation, setGeneration] = useState(0)
   const [result, setResult] = useState<Result>()
   const [error, setError] = useState('')
+  const intro = useRef<HTMLParagraphElement>(null)
   const base = `${workspacePath(id)}/authorizers/scan-attempts` as const
 
   useEffect(() => {
+    intro.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
     const controller = new AbortController()
     let timer: number | undefined
     const fail = (cause: unknown) => { if (!controller.signal.aborted) setError(errorText(cause)) }
@@ -25,6 +33,7 @@ export function ScanCode({ id, authType, onSuccess }: { id: string; authType: nu
           if (controller.signal.aborted) return
           setResult(next)
           if (next.status === 'pending' || next.status === 'processing') poll(id)
+          else if (next.status === 'succeeded') onSuccess()
         }, fail)
       }, 2500)
     }
@@ -34,13 +43,29 @@ export function ScanCode({ id, authType, onSuccess }: { id: string; authType: nu
       poll(next.attempt_id)
     }, fail)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [base, authType, generation])
+  }, [base, authType, generation, onSuccess, open])
 
-  if (result?.status === 'succeeded') return <Alert type="success" showIcon title="微信账号已加入当前工作空间"
-    action={<Button onClick={onSuccess}>返回账号列表</Button>} />
-  if (error || result?.status === 'expired' || result?.status === 'failed') return <Alert type="warning" showIcon
-    title={error || result?.message || (result?.status === 'expired' ? '二维码已过期' : '微信授权未完成')}
-    action={<Button onClick={() => { setAttempt(undefined); setResult(undefined); setError(''); setGeneration(previous => previous + 1) }}>重新获取二维码</Button>} />
-  return <div className="scan-code">{attempt ? <><QRCodeSVG value={attempt.url} size={170} marginSize={2} title="微信授权二维码" />
-    <p>{result?.status === 'processing' ? '正在确认微信授权。' : '请用有管理权限的微信账号扫码。'}</p></> : <Spin />}</div>
+  const success = result?.status === 'succeeded'
+  const problem = error || (result?.status === 'expired' ? '二维码已过期' : result?.status === 'failed' ? result.message || '微信授权未完成' : '')
+  function renew() {
+    intro.current?.focus()
+    setAttempt(undefined)
+    setResult(undefined)
+    setError('')
+    setGeneration(previous => previous + 1)
+  }
+
+  return <>
+    <p ref={intro} tabIndex={-1} className="scan-intro">用有管理权限的微信扫码。授权完成后，这里会显示结果。</p>
+    <div className="scan-code" aria-live="polite">
+      {success ? <Alert type="success" showIcon title="微信账号已加入当前工作空间" /> :
+        problem ? <Alert type="warning" showIcon title={problem} /> :
+        attempt ? <><QRCodeSVG value={attempt.url} size={170} marginSize={2} title="微信授权二维码" />
+          <p>{result?.status === 'processing' ? '正在确认微信授权。' : '等待微信授权'}</p></> : <Spin aria-label="正在获取二维码" />}
+    </div>
+    <div className="scan-actions">
+      <Button type={success ? 'primary' : 'default'} onClick={success ? onReturn : onClose}>{success ? '返回账号列表' : '关闭'}</Button>
+      {problem && <Button type="primary" onClick={renew}>重新获取二维码</Button>}
+    </div>
+  </>
 }

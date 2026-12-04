@@ -97,9 +97,18 @@ h2 { font-size: 16px; font-weight: 650; }
 .invitation-panel > .ant-alert + .ant-list { margin-top: 8px; }
 .workspace-remark { white-space: pre-wrap; overflow-wrap: anywhere; }
 .loading { padding: 40px; display: grid; place-items: center; }
-.authorization-options { margin-top: 16px; }
-.scan-code { padding: 14px; text-align: center; background: var(--sidebar); }
-.scan-code p { margin-top: 6px; }
+.authorization-workspace { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--muted); }
+.authorization-kind { margin-bottom: 12px; }
+.authorization-kind-label { margin-bottom: 8px; font-weight: 600; }
+.authorization-options { display: grid; gap: 8px; }
+.authorization-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 55px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; }
+.authorization-option .ant-btn { flex: none; }
+.authorization-option p { margin-top: 2px; }
+.authorization-feedback { min-height: 36px; margin-top: 8px; }
+.authorization-feedback .ant-alert { padding: 5px 10px; }
+.scan-intro { margin-bottom: 12px; }
+.scan-code { display: grid; min-height: 228px; justify-items: center; align-content: center; gap: 6px; padding: 12px; border-radius: 8px; text-align: center; background: var(--sidebar); }
+.scan-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .result-panel { margin: 35px auto; width: min(100%, 650px); }
 .result-panel p, .result-panel > a { margin-top: 12px; }
 .log-data { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sidebar); padding: 10px; }
