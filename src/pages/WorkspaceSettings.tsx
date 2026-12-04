@@ -56,14 +56,11 @@ export function WorkspaceSettings({ workspace, onChanged, onExit }: Props) {
   const owner = workspace.role === 'owner'
   const manage: Action[] = owner ? ['transfer', 'delete'] : ['leave']
   return <>
-    <h1>工作空间设置</h1>
-    <div aria-live="polite" style={{ minHeight: 24 }}>{notice}</div>
     <Card className="panel" title="基本资料" extra={(owner || workspace.permissions.includes('tenant.update')) && <Button onClick={() => setAction('rename')}>修改名称</Button>}>
       <Descriptions column={1} size="small" items={[
         { key: 'name', label: '工作空间名称', children: workspace.name },
         ...(workspace.identifier ? [{ key: 'identifier', label: '工作空间标识', children: <Typography.Text copyable>{workspace.identifier}</Typography.Text> }] : []),
         ...(workspace.remark ? [{ key: 'remark', label: '备注', children: <span className="workspace-remark">{workspace.remark}</span> }] : []),
-        { key: 'id', label: '工作空间 ID', children: <Typography.Text copyable>{workspace.tenant_id}</Typography.Text> },
         { key: 'role', label: '我的角色', children: roleLabels[workspace.role] },
         { key: 'status', label: '状态', children: workspace.status === 1 ? '已启用' : '已停用' },
       ]} />
@@ -74,6 +71,7 @@ export function WorkspaceSettings({ workspace, onChanged, onExit }: Props) {
         <Typography.Text type="secondary">{kind === 'transfer' ? '转让后，你将成为管理员。' : kind === 'delete' ? '请先移除这个工作空间里的微信账号。' : '退出后，你将无法访问这个工作空间。'}</Typography.Text>
       </Space>)}</Space>
     </Card>
+    <div aria-live="polite">{notice}</div>
     {action && <SettingsDialog key={workspace.tenant_id + action} workspace={workspace} action={action} close={() => setAction(undefined)} done={() => {
       setAction(undefined)
       if (action === 'leave' || action === 'delete') return onExit()

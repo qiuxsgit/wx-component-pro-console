@@ -139,8 +139,8 @@ export function Team({ workspace, section, onChanged }: { workspace: WorkspaceDe
   const [notice, setNotice] = useState('')
   function enter(key: string) { void navigate(`${path}/team${key === 'members' ? '' : '/' + key}`) }
   return <>
-    <Flex align="center" justify="space-between"><h1>团队</h1>{manager && <Button type="primary" onClick={() => setAction({ kind: 'invite' })}>邀请成员</Button>}</Flex>
-    <Tabs activeKey={section} onChange={enter} items={[{ key: 'members', label: '成员' }, ...(manager ? [{ key: 'invitations', label: '发出的邀请' }] : []), { key: 'roles', label: '角色权限' }]} />
+    <Tabs activeKey={section} onChange={enter} tabBarExtraContent={manager && <Button type="primary" onClick={() => setAction({ kind: 'invite' })}>邀请成员</Button>}
+      items={[{ key: 'members', label: '成员' }, ...(manager ? [{ key: 'invitations', label: '发出的邀请' }] : []), { key: 'roles', label: '角色权限' }]} />
     <div aria-live="polite" style={{ minHeight: 24 }}>{notice}</div>
     {section === 'members' && <Card className="panel">{members.status === 'error' ? <RequestError error={members.error} retry={retryMembers} /> :
       <Table<Member> rowKey="account_id" size="small" loading={members.status === 'loading'} dataSource={members.status === 'success' ? members.data : []} pagination={{ hideOnSinglePage: true }} locale={{ emptyText: '暂无成员' }}

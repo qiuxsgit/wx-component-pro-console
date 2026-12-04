@@ -1,5 +1,5 @@
 import { Alert, Button, Dropdown, Menu, Modal, Space } from 'antd'
-import { AppstoreOutlined, BookOutlined, HomeOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, WechatOutlined } from '@ant-design/icons'
+import { AppstoreOutlined, BookOutlined, DownOutlined, HomeOutlined, SearchOutlined, SettingOutlined, TeamOutlined, WechatOutlined } from '@ant-design/icons'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from './lib/api'
@@ -10,10 +10,10 @@ import { AccountDetail, Accounts, ReturnPage, Workbench } from './pages/Accounts
 import { Auth } from './pages/Auth'
 import { Profile } from './pages/Profile'
 import { OperationLogs, Templates } from './pages/Records'
-import { CreateWorkspace, firstWorkspace, Invitations, SpaceSelection } from './pages/Spaces'
+import { CreateWorkspace, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
 import { Team } from './pages/Team'
 import { WorkspaceSettings } from './pages/WorkspaceSettings'
-import { Brand, Loading, RequestError } from './ui'
+import { AccountIdentity, Brand, Loading, NotificationTrigger, RequestError } from './ui'
 
 export function WorkspaceApplication({ initialCallback }: { initialCallback?: AuthorizationReturn }) {
   const [account, setAccount] = useState<Account | null>()
@@ -56,7 +56,8 @@ export function WorkspaceApplication({ initialCallback }: { initialCallback?: Au
   if (account === undefined) return <Loading />
 
   const requestedPath: unknown = location.state?.returnTo
-  const returnTo = typeof requestedPath === 'string' && /^\/tenants\/\d+(?:\/|$)/.test(requestedPath) && !requestedPath.includes('\\')
+  const returnTo = typeof requestedPath === 'string' && !requestedPath.includes('\\') &&
+    (requestedPath === '/notifications' || requestedPath === '/invitations' || /^\/tenants\/\d+(?:\/|$)/.test(requestedPath))
     ? requestedPath : '/'
 
   function logIn(next: Account) {
@@ -111,6 +112,7 @@ function SignedIn({ account, callback, onLogout, ...profileActions }: AccountAct
   const [spaces, reload] = useRequest<Workspace[]>('/tenants')
   const [creating, setCreating] = useState(false)
   const navigate = useNavigate()
+  const { search, hash } = useLocation()
   const preference = `wechat-workspace:recent:${account.account_id}`
   const list = spaces.status === 'success' ? spaces.data : []
 
@@ -127,9 +129,10 @@ function SignedIn({ account, callback, onLogout, ...profileActions }: AccountAct
     <Route path="tenants" element={spaces.status === 'loading' ? <Loading /> : spaces.status === 'error' ? <RequestError error={spaces.error} retry={reload} /> :
       <SpaceSelection account={account} spaces={list} onOpen={space => open(space.tenant_id)} onCreate={() => setCreating(true)}
         onCreated={created} onAccepted={accepted} onLogout={onLogout} />} />
-    <Route path="invitations" element={<Invitations account={account} onAccepted={accepted} onLogout={onLogout} />} />
+    <Route path="invitations" element={<Navigate to={{ pathname: '/notifications', search, hash }} replace />} />
+    <Route path="notifications" element={<EntryNotifications account={account} onAccepted={accepted} onLogout={onLogout} />} />
     <Route path="tenants/:tid/*" element={<WorkspaceRoute account={account} spaces={list} callback={callback}
-      onSelect={open} onCreate={() => setCreating(true)} onLogout={onLogout} reload={reload} {...profileActions} />} />
+      onSelect={open} onCreate={() => setCreating(true)} onInvitationAccepted={accepted} onLogout={onLogout} reload={reload} {...profileActions} />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
     <CreateWorkspace open={creating} onClose={() => setCreating(false)} onCreated={created} />
@@ -138,7 +141,7 @@ function SignedIn({ account, callback, onLogout, ...profileActions }: AccountAct
 
 interface WorkspaceProps extends AccountActions {
   account: Account; spaces: Workspace[]; callback?: AuthorizationReturn; onSelect: (id: string) => void
-  onCreate: () => void; reload: () => void
+  onCreate: () => void; onInvitationAccepted: (id: string) => void; reload: () => void
 }
 
 function WorkspaceRoute(props: WorkspaceProps) {
@@ -146,7 +149,7 @@ function WorkspaceRoute(props: WorkspaceProps) {
   return <WorkspaceShell key={tid} tid={tid} {...props} />
 }
 
-function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, onLogout, onNicknameChange, onReauthenticate, reload }: WorkspaceProps & { tid: string }) {
+function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, onInvitationAccepted, onLogout, onNicknameChange, onReauthenticate, reload }: WorkspaceProps & { tid: string }) {
   const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid))
   const location = useLocation()
   const navigate = useNavigate()
@@ -163,19 +166,21 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
   const route = location.pathname.slice(base.length + 1).replace(/\/$/, '')
   const profileActive = route === profileRoute
   const active = profileActive ? profileRoute : route.split('/')[0] || 'workbench'
-  const phone = `${account.phone.slice(0, 3)}****${account.phone.slice(-4)}`
   const changed = () => { refresh(); reload() }
 
   return <div className="workspace-layout">
     <header className="top-bar"><Brand /><Space>
+      <NotificationTrigger to={`${base}/notifications`} />
       <Dropdown trigger={['click']} menu={{ items: [...spaces.map(space => ({ key: space.tenant_id, label: space.name, disabled: space.status !== 1 })),
         { type: 'divider' }, { key: 'browse', label: '查看全部工作空间' }, { key: 'create', label: '创建工作空间' }],
       onClick: ({ key }) => { if (key === 'create') onCreate(); else if (key === 'browse') void navigate('/tenants'); else onSelect(key) } }}>
-        <Button type="text" icon={<HomeOutlined />} aria-label="切换工作空间">{current?.name ?? '工作空间'} ⌄</Button>
+        <Button type="text" icon={<HomeOutlined aria-hidden />} aria-label="切换工作空间">
+          {current?.name ?? '工作空间'}<DownOutlined className="top-bar-caret" aria-hidden />
+        </Button>
       </Dropdown>
-      <Dropdown trigger={['click']} menu={{ items: [{ key: '/invitations', label: '待处理邀请' }, { key: `${base}/${profileRoute}`, label: '账号与安全' }, { key: 'logout', label: '退出登录' }],
+      <Dropdown trigger={['click']} menu={{ items: [{ key: `${base}/${profileRoute}`, label: '账号与安全' }, { key: 'logout', label: '退出登录' }],
         onClick: ({ key }) => { if (key === 'logout') onLogout(); else void navigate(key) } }}>
-        <Button type="text" icon={<UserOutlined />} aria-label="账号菜单">{phone} ⌄</Button>
+        <Button type="text" aria-label="账号菜单"><AccountIdentity account={account} /><DownOutlined className="top-bar-caret" aria-hidden /></Button>
       </Dropdown>
     </Space></header>
     <aside className="workspace-nav"><Menu mode="inline" selectedKeys={[active]} openKeys={profileActive || settingsOpen ? ['account-settings'] : []}
@@ -196,6 +201,7 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
         <Route path="team" element={<Team workspace={detail.data} section="members" onChanged={changed} />} />
         <Route path="team/invitations" element={<Team workspace={detail.data} section="invitations" onChanged={changed} />} />
         <Route path="team/roles" element={<Team workspace={detail.data} section="roles" onChanged={changed} />} />
+        <Route path="notifications" element={<NotificationCenter onAccepted={onInvitationAccepted} />} />
         <Route path="templates" element={<Templates workspace={detail.data} />} />
         <Route path="oplog" element={<OperationLogs workspace={detail.data} />} />
         <Route path={profileRoute} element={<Profile account={account} onNicknameChange={onNicknameChange} onReauthenticate={onReauthenticate} />} />

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Button, Descriptions, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd'
+import { Alert, Button, Descriptions, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd'
 import { useRequest } from '../lib/useRequest'
 import { workspacePath, type WorkspaceDetail } from '../lib/model'
-import { PageHeading, RequestError } from '../ui'
+import { RequestError } from '../ui'
 
 type Template = { template_id: string; user_version: string; user_desc: string; template_type: number; source_miniprogram: string }
 type Log = { id: string; actor_name: string; actor_id: string; authorizer_appid: string; action: string; result: number; error_code: number; detail: unknown; created_at: string; request_id: string; ip: string }
@@ -11,8 +11,7 @@ export function Templates({ workspace }: { workspace: WorkspaceDetail }) {
   const [result, retry] = useRequest<{ items: Template[] }>(`${workspacePath(workspace.tenant_id)}/templates`)
   const [kind, setKind] = useState('all')
   const rows = result.status === 'success' ? result.data.items.filter(row => kind === 'all' || Number(kind) === row.template_type) : []
-  return <><PageHeading title="代码模板" />
-    {result.status === 'error' ? <RequestError error={result.error} retry={retry} /> : <section className="table-panel">
+  return result.status === 'error' ? <RequestError error={result.error} retry={retry} /> : <section className="table-panel">
       <div className="table-tools"><Select aria-label="模板类型" value={kind} onChange={setKind} options={[
         { label: '全部模板', value: 'all' }, { label: '普通模板', value: '0' }, { label: '标准模板', value: '1' },
       ]} /></div>
@@ -21,8 +20,7 @@ export function Templates({ workspace }: { workspace: WorkspaceDetail }) {
         { title: '模板 ID', dataIndex: 'template_id', render: (id: string) => <Typography.Text copyable>{id}</Typography.Text> },
         { title: '版本', dataIndex: 'user_version' }, { title: '说明', dataIndex: 'user_desc' },
       ]} />
-    </section>}
-  </>
+    </section>
 }
 
 export function OperationLogs({ workspace }: { workspace: WorkspaceDetail }) {
@@ -36,8 +34,8 @@ export function OperationLogs({ workspace }: { workspace: WorkspaceDetail }) {
   const params = new URLSearchParams({ ...query, limit: '50', offset: String((page - 1) * 50) })
   const allowed = workspace.permissions.includes('oplog.view')
   const [result, retry] = useRequest<{ items: Log[]; total: number }>(allowed ? `${workspacePath(workspace.tenant_id)}/oplog?${params}` : null)
-  if (!allowed) return <PageHeading title="你没有权限查看操作日志" />
-  return <><PageHeading title="操作日志" />
+  if (!allowed) return <Alert type="warning" showIcon title="你没有权限查看操作日志" />
+  return <>
     <section className="table-panel"><Space className="table-tools" wrap>
       <Input aria-label="授权方 AppID" placeholder="授权方 AppID" value={appid} onChange={event => setAppid(event.target.value)} />
       <Input aria-label="操作者 ID" placeholder="操作者 ID" value={actorId} onChange={event => setActorId(event.target.value)} />

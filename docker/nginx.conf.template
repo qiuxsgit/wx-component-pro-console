@@ -9,6 +9,10 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 
+    location = /api/public/v1/site {
+        proxy_pass ${API_UPSTREAM};
+    }
+
     location = /api/v1/auth/wechat/scan/callback {
         access_log off;
         proxy_pass ${API_UPSTREAM};

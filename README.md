@@ -8,6 +8,6 @@ npm ci
 npm run dev
 ```
 
-Vite 默认将 `/api/v1` 代理至 `http://127.0.0.1:8080`，可通过 `CONSOLE_API_ORIGIN` 指定本地服务。使用工作区 Compose 时，工作台入口为 `http://localhost:8083`。真实微信授权和短信须在已配置的环境中验收。
+Vite 默认将 `/api/v1` 和品牌配置接口 `/api/public/v1/site` 代理至 `http://127.0.0.1:8080`，可通过 `CONSOLE_API_ORIGIN` 指定本地服务。使用工作区 Compose 时，工作台入口为 `http://localhost:8083`。真实微信授权和短信须在已配置的环境中验收。
 
 检查命令包括 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run build`。部署可使用本仓 Dockerfile，Nginx 同源反代并支持刷新深链接，生产入口需提供 HTTPS。

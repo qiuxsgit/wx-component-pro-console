@@ -1,11 +1,11 @@
-import { AppstoreAddOutlined, MailOutlined, UserOutlined } from '@ant-design/icons'
+import { AppstoreAddOutlined, MailOutlined } from '@ant-design/icons'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Form, Input, List, Modal, Space, Tag } from 'antd'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { ApiError, api, errorText } from '../lib/api'
 import { roleLabels, type Account, type Invitation, type Workspace, workspaceHome } from '../lib/model'
 import { useRequest } from '../lib/useRequest'
-import { Brand, Loading, PageHeading, RequestError } from '../ui'
+import { AccountIdentity, Brand, Loading, NotificationTrigger, PageHeading, RequestError } from '../ui'
 
 type CreationFields = { identifier?: string; name: string; remark?: string }
 type Created = (workspace: Workspace) => void
@@ -92,13 +92,11 @@ export function CreateWorkspace({ open, onClose, onCreated }: { open: boolean; o
 }
 
 function EntryHeader({ account, onLogout }: { account: Account; onLogout: () => void }) {
-  const phone = `${account.phone.slice(0, 3)}****${account.phone.slice(-4)}`
   return <header className="top-bar"><Brand />
     <div className="entry-account-actions">
-      <div className="entry-account" role="group" aria-label="当前登录账号">
-        <span className="entry-account-icon"><UserOutlined aria-hidden /></span>
-        {account.nickname && <strong title={account.nickname}>{account.nickname}</strong>}
-        <span className="entry-account-phone">{phone}</span>
+      <NotificationTrigger to="/notifications" />
+      <div role="group" aria-label="当前登录账号">
+        <AccountIdentity account={account} />
       </div>
       <Button type="link" onClick={onLogout}>退出登录</Button>
     </div>
@@ -151,7 +149,7 @@ export function SpaceSelection({ account, spaces, onOpen, onCreate, onCreated, o
   return <div className="entry-layout"><EntryHeader account={account} onLogout={onLogout} />
     {available ? <main className="entry-main">
       <PageHeading title="选择工作空间" action={<Button type="primary" onClick={onCreate}>创建工作空间</Button>} />
-      {inviteCount > 0 && <Alert type="info" title={`你有 ${inviteCount} 个邀请`} showIcon action={<Link to="/invitations">查看邀请</Link>} />}
+      {inviteCount > 0 && <Alert type="info" title={`你有 ${inviteCount} 个邀请`} showIcon action={<Link to="/notifications">查看邀请</Link>} />}
       <SpaceList spaces={spaces} onOpen={onOpen} />
     </main> : <main className="entry-main onboarding">
       {step === 'choose' && <>
@@ -185,7 +183,7 @@ export function SpaceSelection({ account, spaces, onOpen, onCreate, onCreated, o
       </div>}
       {step === 'invite' && <>
         <div className="page-heading"><div>
-          <h1 ref={invitedHeading} tabIndex={-1}>查看邀请</h1>
+          <h2 ref={invitedHeading} tabIndex={-1}>查看邀请</h2>
           <div className="subtle">核对工作空间和角色，接受后即可进入。</div>
         </div></div>
         <InvitationPanel invitations={invitations} retry={retry} onAccepted={onAccepted} onBack={back} />
@@ -196,10 +194,10 @@ export function SpaceSelection({ account, spaces, onOpen, onCreate, onCreated, o
 
 type InvitationResult = ReturnType<typeof useRequest<Invitation[]>>[0]
 
-function InvitationPanel({ invitations, retry, onAccepted, onBack }: {
-  invitations: InvitationResult; retry: () => void; onAccepted: (id: string) => void; onBack?: () => void
+function InvitationPanel({ invitations, retry, onAccepted, onBack, heading }: {
+  invitations: InvitationResult; retry: () => void; onAccepted: (id: string) => void; onBack?: () => void; heading?: string
 }) {
-  const [pending, setPending] = useState<string>()
+  const [pending, setPending] = useState<{ id: string; action: 'accept' | 'decline' }>()
   const [error, setError] = useState('')
   const panel = useRef<HTMLElement>(null)
   const empty = invitations.status === 'success' && invitations.data.length === 0
@@ -212,7 +210,7 @@ function InvitationPanel({ invitations, retry, onAccepted, onBack }: {
   async function respond(invitation: Invitation, action: 'accept' | 'decline') {
     if (pending) return
     setError('')
-    setPending(invitation.id)
+    setPending({ id: invitation.id, action })
     try {
       await api(`/invitations/${encodeURIComponent(invitation.id)}/${action}`, { method: 'POST' })
       if (action === 'accept') onAccepted(invitation.tenant_id)
@@ -225,7 +223,8 @@ function InvitationPanel({ invitations, retry, onAccepted, onBack }: {
     }
   }
 
-  return <section ref={panel} tabIndex={-1} className="panel invitation-panel" aria-label="待处理邀请">
+  return <section ref={panel} tabIndex={-1} className="panel invitation-panel" aria-label={heading ?? '待处理邀请'}>
+    {heading && <h2>{heading}</h2>}
     {error && <Alert type="error" title={error} showIcon />}
     {invitations.status === 'loading' && <Loading />}
     {invitations.status === 'error' && <RequestError error={invitations.error} retry={refresh} />}
@@ -234,10 +233,14 @@ function InvitationPanel({ invitations, retry, onAccepted, onBack }: {
       <p>请团队管理员用你当前登录的手机号发送邀请。</p>
     </div>}
     {invitations.status === 'success' && !empty && <List dataSource={invitations.data} renderItem={invitation => <List.Item actions={[
-      <Button key="decline" disabled={Boolean(pending)} onClick={() => void respond(invitation, 'decline')}>拒绝</Button>,
-      <Button key="accept" type="primary" loading={pending === invitation.id} disabled={Boolean(pending) && pending !== invitation.id}
+      <Button key="decline" loading={pending?.id === invitation.id && pending.action === 'decline'} disabled={Boolean(pending)}
+        onClick={() => void respond(invitation, 'decline')}>拒绝</Button>,
+      <Button key="accept" type="primary" loading={pending?.id === invitation.id && pending.action === 'accept'} disabled={Boolean(pending)}
         onClick={() => void respond(invitation, 'accept')}>接受并进入</Button>,
-    ]}><List.Item.Meta title={invitation.tenant_name} description={`加入角色：${roleLabels[invitation.role]} · 有效至 ${new Date(invitation.expires_at).toLocaleString('zh-CN')}`} /></List.Item>} />}
+    ]}><List.Item.Meta title={invitation.tenant_name} avatar={heading && <span className="notification-invitation-icon"><MailOutlined aria-hidden /></span>}
+      description={`加入角色为${roleLabels[invitation.role]} · 有效至 ${new Date(invitation.expires_at).toLocaleString('zh-CN', {
+        month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+      })}`} /></List.Item>} />}
     {(onBack || empty) && <Space className="workspace-form-actions">
       {onBack && <Button type="text" onClick={onBack} disabled={Boolean(pending)}>返回</Button>}
       {empty && <Button onClick={refresh}>刷新邀请</Button>}
@@ -245,14 +248,20 @@ function InvitationPanel({ invitations, retry, onAccepted, onBack }: {
   </section>
 }
 
-export function Invitations({ account, onAccepted, onLogout }: { account: Account; onAccepted: (id: string) => void; onLogout: () => void }) {
+export function NotificationCenter({ onAccepted, showWorkspaceListLink }: { onAccepted: (id: string) => void; showWorkspaceListLink?: boolean }) {
   const [invitations, retry] = useRequest<Invitation[]>('/invitations')
-  const navigate = useNavigate()
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { title.current?.focus() }, [])
+  return <div className="notification-center">
+    <header className="page-heading"><h2 tabIndex={-1} ref={title}>通知中心</h2>
+      {showWorkspaceListLink && <Link to="/tenants">返回工作空间列表</Link>}</header>
+    <InvitationPanel invitations={invitations} retry={retry} onAccepted={onAccepted} heading="工作空间邀请" />
+  </div>
+}
+
+export function EntryNotifications({ account, onAccepted, onLogout }: { account: Account; onAccepted: (id: string) => void; onLogout: () => void }) {
   return <div className="entry-layout"><EntryHeader account={account} onLogout={onLogout} />
-    <main className="entry-main">
-      <PageHeading title="待处理邀请" action={<Button onClick={() => void navigate('/tenants')}>返回工作空间</Button>} />
-      <InvitationPanel invitations={invitations} retry={retry} onAccepted={onAccepted} />
-    </main>
+    <main className="entry-main"><NotificationCenter onAccepted={onAccepted} showWorkspaceListLink /></main>
   </div>
 }
 

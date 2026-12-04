@@ -5,7 +5,9 @@ import { Profile } from './Profile'
 it('在同一页显示账号资料和危险操作', () => {
   const page = renderToStaticMarkup(<Profile account={{ account_id: '9007199254740993', phone: '13800138026', nickname: '林舟', has_password: true }}
     onNicknameChange={() => {}} onReauthenticate={() => {}} />)
-  for (const text of ['账号与安全', '个人信息', '账号信息', '安全', '林舟', '13800138026', '138****8026', '已设置', '修改密码', '变更手机号']) {
+  expect(page).toContain('aria-label="账号与安全"')
+  expect(page).not.toContain('<h1')
+  for (const text of ['个人信息', '账号信息', '安全', '林舟', '13800138026', '138****8026', '已设置', '修改密码', '变更手机号']) {
     expect(page).toContain(text)
   }
   expect(page.match(/ant-btn-dangerous/g)).toHaveLength(2)

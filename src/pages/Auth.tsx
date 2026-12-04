@@ -5,7 +5,7 @@ import { confirmPasswordRules, focusFormError, nicknameRules, passwordLengthRule
 import { api, ApiError, errorText } from '../lib/api'
 import type { Account } from '../lib/model'
 import { useSmsChallenge, useSmsCountdown } from '../SmsChallenge'
-import { Brand } from '../ui'
+import { Brand, useBrand } from '../ui'
 
 type Mode = 'sms' | 'password' | 'recover'
 interface AuthFields { phone: string; code?: string; nickname?: string; password?: string; confirm?: string }
@@ -21,6 +21,7 @@ interface Props {
 }
 
 export function Auth({ page, account, onLogin, onReset, banner }: Props) {
+  const { name: brandName } = useBrand()
   const recovery = page === 'password'
   const registering = page === 'register'
   const newPassword = recovery || registering
@@ -79,7 +80,7 @@ export function Auth({ page, account, onLogin, onReset, banner }: Props) {
 
   const isPassword = registering || mode !== 'sms'
   const passwordTitle = account ? account.has_password ? '修改密码' : '设置密码' : '重置密码'
-  const title = recovery ? passwordTitle : registering ? '注册微信工作台' : '登录微信工作台'
+  const title = recovery ? passwordTitle : `${registering ? '注册' : '登录'}${brandName}`
   const sendButtonText = seconds > 0 ? `${seconds} 秒后重试` : '获取验证码'
   const registerLink = <span>没有账号？ <Link to="/register" state={state}>注册</Link></span>
   return <div className="login-layout">

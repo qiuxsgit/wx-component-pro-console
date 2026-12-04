@@ -37,15 +37,20 @@ export async function imageApi(path: ApiPath, signal?: AbortSignal): Promise<Blo
   throw new ApiError('暂时无法读取二维码。', response.status)
 }
 
-async function readEnvelope<T>(response: Response): Promise<T> {
+export async function getSiteBrand(signal: AbortSignal) {
+  const response = await fetch('/api/public/v1/site', { credentials: 'omit', cache: 'no-store', signal })
+  return readEnvelope<{ platform_name: string; icon_url: string | null }>(response, false)
+}
+
+async function readEnvelope<T>(response: Response, notifySession = true): Promise<T> {
   if (!response.headers.get('Content-Type')?.includes('application/json')) {
-    if (response.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event('workspace-session-expired'))
+    if (notifySession && response.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event('workspace-session-expired'))
     throw new ApiError('暂时无法连接，请稍后再试。', response.status)
   }
   const envelope = await response.json() as Envelope<T>
   if (!response.ok || (envelope.code !== 200 && envelope.code !== 201)) {
     const error = new ApiError(envelope.message ?? '操作失败，请稍后再试。', envelope.code, envelope.subCode, envelope.requestId)
-    if (envelope.subCode === 40101 && typeof window !== 'undefined') {
+    if (notifySession && envelope.subCode === 40101 && typeof window !== 'undefined') {
       window.dispatchEvent(new Event('workspace-session-expired'))
     }
     throw error

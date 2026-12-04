@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { WorkspaceApplication } from './workspace'
 import { captureAuthorization } from './lib/authorization'
+import { BrandProvider } from './ui'
 import 'antd/dist/reset.css'
 import './styles.css'
 
@@ -11,6 +12,6 @@ const callback = captureAuthorization(new URL(window.location.href), path => win
 createRoot(document.getElementById('root')!).render(
   <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={{ cssVar: { key: 'workspace' }, token: { colorPrimary: '#1677ff', borderRadius: 8, borderRadiusLG: 12, controlHeight: 32,
     fontFamily: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif' } }}>
-    <App><BrowserRouter><WorkspaceApplication initialCallback={callback} /></BrowserRouter></App>
+    <App><BrandProvider><BrowserRouter><WorkspaceApplication initialCallback={callback} /></BrowserRouter></BrandProvider></App>
   </ConfigProvider>,
 )

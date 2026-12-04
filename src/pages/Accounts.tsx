@@ -152,14 +152,14 @@ export function Accounts({ workspace }: Props) {
     {canAuthorize && row.auth_status !== 1 && <Button type="link" className="plain-action" onClick={() => setDialog(row)}>重新授权</Button>}</Space>
 
   return <>
-    <PageHeading title="微信账号" action={canAuthorize && <Button type="primary" onClick={() => setDialog(null)}>添加账号</Button>} />
     <div className="notice-slot" aria-live="polite">{notice ? <Alert type="success" title={notice} showIcon /> : attention > 0 &&
       <Alert type="warning" title={`${attention} 个账号需要重新授权`} showIcon action={<Button size="small" type="link" onClick={() => { setKind('全部'); setQuery(''); setStatus('0') }}>只看待处理</Button>} />}</div>
     <section className="table-panel">
       <div className="table-tools">
         <Tabs activeKey={kind} onChange={setKind} items={['全部', ...accountKinds, ...(showFallback ? ['公众号类'] : [])].map(label => ({ key: label, label }))} />
         <Space><Input allowClear aria-label="搜索微信账号" placeholder="名称或 AppID" value={query} onChange={event => setQuery(event.target.value)} />
-          <Select aria-label="授权状态" value={status} onChange={setStatus} options={[{ label: '全部状态', value: 'all' }, { label: '已授权', value: '1' }, { label: '需重新授权', value: '0' }]} /></Space>
+          <Select aria-label="授权状态" value={status} onChange={setStatus} options={[{ label: '全部状态', value: 'all' }, { label: '已授权', value: '1' }, { label: '需重新授权', value: '0' }]} />
+          {canAuthorize && <Button type="primary" onClick={() => setDialog(null)}>添加账号</Button>}</Space>
       </div>
       {data.status === 'error' ? <div className="table-error"><RequestError error={data.error} retry={refresh} /></div> :
         <Table<WeChatAccount> rowKey="appid" size="small" loading={data.status === 'loading'} pagination={rows.length > 20 ? { pageSize: 20 } : false}
@@ -191,10 +191,10 @@ export function Workbench({ workspace }: Props) {
   const pending = outgoing.status === 'success' ? outgoing.data.filter(item => item.status === 0 && Date.parse(item.expires_at) > Date.now()).length : 0
   const visible = owner ? failed : [...failed, ...rows.filter(row => row.auth_status === 1)]
 
-  return <><PageHeading title="工作台" subtitle={<>
-    {workspace.name} · {roleLabels[workspace.role]}
-    {workspace.identifier && <div>工作空间标识：{workspace.identifier}</div>}
-  </>} action={canAuthorize && <Button type="primary" onClick={() => setDialog(null)}>添加账号</Button>} />
+  return <><div className="page-heading">
+    <div className="subtle">{roleLabels[workspace.role]}{workspace.identifier && <> · {workspace.identifier}</>}</div>
+    {canAuthorize && <Button type="primary" onClick={() => setDialog(null)}>添加账号</Button>}
+  </div>
     <div className="workbench-grid"><section className="panel">
       <PanelHeading title={owner ? '需要处理' : member ? '我的微信账号' : '微信账号'} action={<Link to={`${base}/authorizers`}>查看全部</Link>} />
       {accounts.status === 'loading' && <Loading />}

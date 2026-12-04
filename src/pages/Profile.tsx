@@ -33,10 +33,7 @@ export function Profile({ account, onNicknameChange, onReauthenticate }: Props) 
     requestAnimationFrame(() => button?.focus())
   }
 
-  return <div className="profile-page">
-    <div className="page-heading"><h1>账号与安全</h1>
-      <div aria-live="polite">{feedback && <Alert {...feedback} showIcon />}</div>
-    </div>
+  return <div className="profile-page" role="region" aria-label="账号与安全">
     <div className="panel profile-panel">
       <section className="profile-group" aria-labelledby="profile-personal">
         <h2 id="profile-personal">个人信息</h2>
@@ -57,6 +54,7 @@ export function Profile({ account, onNicknameChange, onReauthenticate }: Props) 
         </div>
       </section>
     </div>
+    <div aria-live="polite">{feedback && <Alert {...feedback} showIcon />}</div>
     {action === 'nickname' && <NicknameDialog nickname={account.nickname ?? ''} onClose={closeAction} onSaved={nickname => {
       onNicknameChange(nickname)
       closeAction()

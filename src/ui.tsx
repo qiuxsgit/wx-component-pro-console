@@ -1,15 +1,72 @@
+import { BellOutlined, UserOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Spin, Tag, Typography } from 'antd'
-import type { ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useMatch, useNavigate } from 'react-router-dom'
 import brand from './assets/brand.png'
-import { ApiError, errorText } from './lib/api'
-import type { WeChatAccount } from './lib/model'
+import { ApiError, errorText, getSiteBrand } from './lib/api'
+import type { Account, WeChatAccount } from './lib/model'
+
+const defaultBrand = { name: '微信工作台', icon: brand }
+const BrandContext = createContext(defaultBrand)
+
+export function BrandProvider({ children }: { children: ReactNode }) {
+  const [siteBrand, setSiteBrand] = useState(defaultBrand)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    void getSiteBrand(signal).then(async settings => {
+      if (signal.aborted) return
+      const name = settings.platform_name || defaultBrand.name
+      setSiteBrand({ name, icon: defaultBrand.icon })
+      if (!settings.icon_url) return
+      const image = new Image()
+      image.src = settings.icon_url
+      await image.decode()
+      if (!signal.aborted) setSiteBrand({ name, icon: image.src })
+    }).catch(() => {
+      // 品牌配置或图标暂时不可用时，继续使用已有的默认显示。
+    })
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    document.title = siteBrand.name
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (favicon) favicon.href = siteBrand.icon
+  }, [siteBrand])
+
+  return <BrandContext.Provider value={siteBrand}>{children}</BrandContext.Provider>
+}
+
+export function useBrand() { return useContext(BrandContext) }
 
 export function Brand() {
-  return <div className="brand"><img src={brand} width={29} height={29} alt="" /><span>微信工作台</span></div>
+  const { name, icon } = useBrand()
+  return <div className="brand"><img src={icon} width={29} height={29} alt="" /><span title={name}>{name}</span></div>
+}
+
+export function AccountIdentity({ account }: { account: Account }) {
+  const nickname = account.nickname?.trim()
+  const phone = `${account.phone.slice(0, 3)}****${account.phone.slice(-4)}`
+  return <span className="account-identity">
+    <UserOutlined aria-hidden />
+    <span className="account-identity-text">
+      {nickname && <strong title={nickname}>{nickname}</strong>}
+      <span className={nickname ? 'account-identity-phone' : undefined}>{phone}</span>
+    </span>
+  </span>
+}
+
+export function NotificationTrigger({ to }: { to: string }) {
+  const navigate = useNavigate()
+  const active = useMatch(to)
+  return <Button type="text" className="notification-trigger" icon={<BellOutlined aria-hidden />} aria-label="通知中心" title="通知中心"
+    aria-current={active ? 'page' : undefined} onClick={() => void navigate(to)} />
 }
 
 export function PageHeading({ title, action, subtitle }: { title: string; action?: ReactNode; subtitle?: ReactNode }) {
-  return <header className="page-heading"><div><h1>{title}</h1>{subtitle && <div className="subtle">{subtitle}</div>}</div>{action}</header>
+  return <header className="page-heading"><div><h2>{title}</h2>{subtitle && <div className="subtle">{subtitle}</div>}</div>{action}</header>
 }
 
 export function RequestError({ error, retry }: { error: unknown; retry?: () => void }) {

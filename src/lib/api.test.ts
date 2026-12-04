@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { api } from './api'
+import { api, getSiteBrand } from './api'
 
 const respond = (value: object) => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } })
 afterEach(() => vi.unstubAllGlobals())
@@ -17,4 +17,14 @@ test('creates a workspace using same-origin credentials and preserves its string
 test('recognizes a signed-out session from the HTTP 200 business envelope', async () => {
   vi.stubGlobal('fetch', async () => respond({ code: 401, subCode: 40101, message: '会话已过期', requestId: 'test' }))
   await expect(api('/auth/me')).rejects.toMatchObject({ code: 401, subCode: 40101, requestId: 'test' })
+})
+
+test('reads the current site brand from the same-origin public endpoint without session cookies', async () => {
+  const settings = { platform_name: '华翠网络工作室', icon_url: 'https://example.com/brand.png' }
+  const fetchMock = vi.fn(async () => respond({ code: 200, data: settings }))
+  vi.stubGlobal('fetch', fetchMock)
+  const { signal } = new AbortController()
+
+  await expect(getSiteBrand(signal)).resolves.toEqual(settings)
+  expect(fetchMock).toHaveBeenCalledWith('/api/public/v1/site', { credentials: 'omit', cache: 'no-store', signal })
 })
