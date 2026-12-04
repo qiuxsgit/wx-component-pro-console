@@ -54,6 +54,22 @@ h2 { font-size: 16px; font-weight: 650; }
 .login-form .ant-form-item { margin-bottom: 22px; }
 .login-links { margin: 12px 0; color: var(--muted); font-size: 13px; }
 .login-feedback { min-height: 52px; }
+.registration-content { width: min(380px, calc(100% - 64px)); padding-block: 28px; }
+.registration-intro { margin: -4px 0 20px; color: var(--muted); }
+.registration-content .login-links { text-align: center; }
+.registration-fields { display: grid; gap: 4px; }
+.registration-profile { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.registration-form .ant-form-item { margin-bottom: 0; }
+.registration-form .ant-form-item-control { position: relative; padding-bottom: 22px; }
+.registration-form .ant-form-item-additional { position: absolute; inset-inline: 0; bottom: 0; height: 18px; }
+.registration-form :is(.ant-form-item-explain, .ant-form-item-extra) { min-height: 0; font-size: 12px; line-height: 18px; }
+.registration-form .ant-form-item-has-error .ant-form-item-extra { display: none; }
+.registration-optional { margin-inline-start: 5px; color: var(--muted); font-size: 12px; }
+.registration-form :is(.ant-input, .ant-input-affix-wrapper) { min-height: 38px; }
+.registration-form .ant-input-affix-wrapper > .ant-input { min-height: 0; }
+.registration-code-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.registration-code-row .ant-btn { height: 38px; }
+.registration-form > .ant-btn-primary { height: 42px; margin-top: 6px; }
 .captcha-row { margin: 12px 0; }
 .captcha-row img { object-fit: contain; }
 .entry-main { width: 760px; margin: 50px auto; }
