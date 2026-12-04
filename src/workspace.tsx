@@ -8,6 +8,7 @@ import { workspaceHome, workspacePath, type Account, type Workspace, type Worksp
 import { useRequest } from './lib/useRequest'
 import { AccountDetail, Accounts, ReturnPage, Workbench } from './pages/Accounts'
 import { Auth } from './pages/Auth'
+import { Profile } from './pages/Profile'
 import { OperationLogs, Templates } from './pages/Records'
 import { CreateWorkspace, firstWorkspace, Invitations, SpaceSelection } from './pages/Spaces'
 import { Team } from './pages/Team'
@@ -54,18 +55,20 @@ export function WorkspaceApplication({ initialCallback }: { initialCallback?: Au
   if (failure) return <div className="entry-main"><RequestError error={failure} retry={() => { setFailure(undefined); setLoad(value => value + 1) }} /></div>
   if (account === undefined) return <Loading />
 
+  const requestedPath: unknown = location.state?.returnTo
+  const returnTo = typeof requestedPath === 'string' && /^\/tenants\/\d+(?:\/|$)/.test(requestedPath) && !requestedPath.includes('\\')
+    ? requestedPath : '/'
+
   function logIn(next: Account) {
-    const path: unknown = location.state?.returnTo
     setAccount(next)
     setBanner('')
-    void navigate(typeof path === 'string' && /^\/tenants\/\d+(?:\/|$)/.test(path) && !path.includes('\\') ? path : '/', { replace: true })
   }
 
-  function reset() {
+  function reset(message = '密码已保存，请重新登录。', nextPath = returnTo) {
     setAccount(null)
     setCallback(undefined)
-    setBanner('密码已保存，请重新登录。')
-    void navigate('/login', { replace: true })
+    setBanner(message)
+    void navigate('/login', { replace: true, state: { returnTo: nextPath } })
   }
 
   async function signOut() {
@@ -82,11 +85,12 @@ export function WorkspaceApplication({ initialCallback }: { initialCallback?: Au
   }
 
   return <><Routes>
-    <Route path="/login" element={account ? <Navigate to="/" replace /> : <Auth key="login" page="login" account={null} onLogin={logIn} onReset={reset} banner={banner} />} />
-    <Route path="/register" element={account ? <Navigate to="/" replace /> : <Auth key="register" page="register" account={null} onLogin={logIn} onReset={reset} />} />
-    <Route path="/password" element={<Auth key="password" page="password" account={account} onLogin={logIn} onReset={reset}
-      onNicknameChange={nickname => setAccount(current => current && { ...current, nickname })} />} />
-    <Route path="/*" element={account ? <SignedIn key={account.account_id} account={account} callback={callback} onLogout={() => setLogout(true)} /> :
+    <Route path="/login" element={account ? <Navigate to={returnTo} replace /> : <Auth key="login" page="login" account={null} onLogin={logIn} onReset={reset} banner={banner} />} />
+    <Route path="/register" element={account ? <Navigate to={returnTo} replace /> : <Auth key="register" page="register" account={null} onLogin={logIn} onReset={reset} />} />
+    <Route path="/password" element={<Auth key="password" page="password" account={account} onLogin={logIn} onReset={reset} />} />
+    <Route path="/*" element={account ? <SignedIn key={account.account_id} account={account} callback={callback} onLogout={() => setLogout(true)}
+      onNicknameChange={nickname => setAccount(current => current && { ...current, nickname })}
+      onReauthenticate={message => reset(message, location.pathname)} /> :
       <Navigate to="/login" replace state={{ returnTo: location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname }} />} />
   </Routes>
     <Modal centered title="退出登录" open={logout} onCancel={() => { setLogout(false); setLogoutError('') }} onOk={() => void signOut()}
@@ -97,7 +101,13 @@ export function WorkspaceApplication({ initialCallback }: { initialCallback?: Au
   </>
 }
 
-function SignedIn({ account, callback, onLogout }: { account: Account; callback?: AuthorizationReturn; onLogout: () => void }) {
+interface AccountActions {
+  onLogout: () => void
+  onNicknameChange: (nickname: string) => void
+  onReauthenticate: (message: string) => void
+}
+
+function SignedIn({ account, callback, onLogout, ...profileActions }: AccountActions & { account: Account; callback?: AuthorizationReturn }) {
   const [spaces, reload] = useRequest<Workspace[]>('/tenants')
   const [creating, setCreating] = useState(false)
   const navigate = useNavigate()
@@ -119,16 +129,16 @@ function SignedIn({ account, callback, onLogout }: { account: Account; callback?
         onCreated={created} onAccepted={accepted} onLogout={onLogout} />} />
     <Route path="invitations" element={<Invitations account={account} onAccepted={accepted} onLogout={onLogout} />} />
     <Route path="tenants/:tid/*" element={<WorkspaceRoute account={account} spaces={list} callback={callback}
-      onSelect={open} onCreate={() => setCreating(true)} onLogout={onLogout} reload={reload} />} />
+      onSelect={open} onCreate={() => setCreating(true)} onLogout={onLogout} reload={reload} {...profileActions} />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
     <CreateWorkspace open={creating} onClose={() => setCreating(false)} onCreated={created} />
   </>
 }
 
-interface WorkspaceProps {
+interface WorkspaceProps extends AccountActions {
   account: Account; spaces: Workspace[]; callback?: AuthorizationReturn; onSelect: (id: string) => void
-  onCreate: () => void; onLogout: () => void; reload: () => void
+  onCreate: () => void; reload: () => void
 }
 
 function WorkspaceRoute(props: WorkspaceProps) {
@@ -136,10 +146,11 @@ function WorkspaceRoute(props: WorkspaceProps) {
   return <WorkspaceShell key={tid} tid={tid} {...props} />
 }
 
-function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, onLogout, reload }: WorkspaceProps & { tid: string }) {
+function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, onLogout, onNicknameChange, onReauthenticate, reload }: WorkspaceProps & { tid: string }) {
   const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid))
   const location = useLocation()
   const navigate = useNavigate()
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const base = workspacePath(tid)
   const can = (key: string) => detail.status === 'success' && detail.data.permissions.includes(key)
   const current = detail.status === 'success' ? detail.data : spaces.find(space => space.tenant_id === tid)
@@ -148,7 +159,10 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
     ['team', '团队', <TeamOutlined />], ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
     ['settings', '工作空间设置', <SettingOutlined />],
   ]
-  const active = location.pathname.slice(base.length + 1).split('/')[0] || 'workbench'
+  const profileRoute = 'settings/profile'
+  const route = location.pathname.slice(base.length + 1).replace(/\/$/, '')
+  const profileActive = route === profileRoute
+  const active = profileActive ? profileRoute : route.split('/')[0] || 'workbench'
   const phone = `${account.phone.slice(0, 3)}****${account.phone.slice(-4)}`
   const changed = () => { refresh(); reload() }
 
@@ -159,12 +173,15 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
       onClick: ({ key }) => { if (key === 'create') onCreate(); else if (key === 'browse') void navigate('/tenants'); else onSelect(key) } }}>
         <Button type="text" icon={<HomeOutlined />} aria-label="切换工作空间">{current?.name ?? '工作空间'} ⌄</Button>
       </Dropdown>
-      <Dropdown trigger={['click']} menu={{ items: [{ key: '/invitations', label: '待处理邀请' }, { key: '/password', label: '账号安全' }, { key: 'logout', label: '退出登录' }],
+      <Dropdown trigger={['click']} menu={{ items: [{ key: '/invitations', label: '待处理邀请' }, { key: `${base}/${profileRoute}`, label: '账号与安全' }, { key: 'logout', label: '退出登录' }],
         onClick: ({ key }) => { if (key === 'logout') onLogout(); else void navigate(key) } }}>
         <Button type="text" icon={<UserOutlined />} aria-label="账号菜单">{phone} ⌄</Button>
       </Dropdown>
     </Space></header>
-    <aside className="workspace-nav"><Menu mode="inline" selectedKeys={[active]} items={names.map(([key, label, icon]) => ({ key, label, icon }))}
+    <aside className="workspace-nav"><Menu mode="inline" selectedKeys={[active]} openKeys={profileActive || settingsOpen ? ['account-settings'] : []}
+      onOpenChange={keys => setSettingsOpen(keys.includes('account-settings'))}
+      items={[...names.map(([key, label, icon]) => ({ key, label, icon })),
+        { key: 'account-settings', label: '设置', icon: <SettingOutlined />, children: [{ key: profileRoute, label: '账号与安全' }] }]}
       onClick={({ key }) => { void navigate(`${base}/${key}`) }} /></aside>
     <main className="work-main">
       {detail.status === 'loading' && <Loading />}
@@ -181,6 +198,7 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
         <Route path="team/roles" element={<Team workspace={detail.data} section="roles" onChanged={changed} />} />
         <Route path="templates" element={<Templates workspace={detail.data} />} />
         <Route path="oplog" element={<OperationLogs workspace={detail.data} />} />
+        <Route path={profileRoute} element={<Profile account={account} onNicknameChange={onNicknameChange} onReauthenticate={onReauthenticate} />} />
         <Route path="settings" element={<WorkspaceSettings workspace={detail.data} onChanged={changed} onExit={() => { reload(); void navigate('/tenants', { replace: true }) }} />} />
         <Route path="*" element={<Navigate to={`${base}/workbench`} replace />} />
       </Routes>}
