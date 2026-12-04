@@ -193,7 +193,8 @@ export function Auth({ page, account, onLogin, onReset, onNicknameChange, banner
               if (length > 72) throw new Error('密码过长，请缩短后重试')
             } }] : []),
           ]}>
-            <Input.Password autoComplete={newPassword ? 'new-password' : 'current-password'} placeholder={registering ? '设置登录密码' : '请输入密码'} />
+            <Input.Password visibilityToggle={{ tabIndex: -1 }}
+              autoComplete={newPassword ? 'new-password' : 'current-password'} placeholder={registering ? '设置登录密码' : '请输入密码'} />
           </Form.Item>
           {newPassword && <Form.Item name="confirm" label="确认密码" dependencies={['password']} rules={[
             { required: true, message: '请再次输入密码' },
@@ -201,7 +202,8 @@ export function Auth({ page, account, onLogin, onReset, onNicknameChange, banner
               const password: string | undefined = getFieldValue('password')
               if (value && password && value !== password) throw new Error('两次输入的密码不一致')
             } }),
-          ]}><Input.Password autoComplete="new-password" placeholder={registering ? '再次输入密码' : undefined} /></Form.Item>}
+          ]}><Input.Password visibilityToggle={{ tabIndex: -1 }}
+            autoComplete="new-password" placeholder={registering ? '再次输入密码' : undefined} /></Form.Item>}
         </div>}
         <Button type="primary" htmlType="submit" block loading={busy}>{recovery ? '保存并重新登录' : registering ? '注册并进入工作台' : '登录'}</Button>
       </Form>
