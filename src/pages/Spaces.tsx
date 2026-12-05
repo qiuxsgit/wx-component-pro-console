@@ -1,7 +1,7 @@
 import { AppstoreAddOutlined, MailOutlined } from '@ant-design/icons'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Form, Input, List, Modal, Space, Tag } from 'antd'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ApiError, api, errorText } from '../lib/api'
 import { roleLabels, type Account, type Invitation, type Workspace, workspaceHome } from '../lib/model'
 import { useRequest } from '../lib/useRequest'
@@ -250,8 +250,9 @@ function InvitationPanel({ invitations, retry, onAccepted, onBack, heading }: {
 
 export function NotificationCenter({ onAccepted, showWorkspaceListLink }: { onAccepted: (id: string) => void; showWorkspaceListLink?: boolean }) {
   const [invitations, retry] = useRequest<Invitation[]>('/invitations')
+  const { key } = useLocation()
   const title = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { title.current?.focus() }, [])
+  useEffect(() => { title.current?.focus() }, [key])
   return <div className="notification-center">
     <header className="page-heading"><h2 tabIndex={-1} ref={title}>通知中心</h2>
       {showWorkspaceListLink && <Link to="/tenants">返回工作空间列表</Link>}</header>

@@ -1,5 +1,5 @@
 import { BellOutlined, UserOutlined } from '@ant-design/icons'
-import { Alert, Button, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, Avatar, Button, Space, Spin, Tag, Typography } from 'antd'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useMatch, useNavigate } from 'react-router-dom'
 import brand from './assets/brand.png'
@@ -50,7 +50,10 @@ export function AccountIdentity({ account }: { account: Account }) {
   const nickname = account.nickname?.trim()
   const phone = `${account.phone.slice(0, 3)}****${account.phone.slice(-4)}`
   return <span className="account-identity">
-    <UserOutlined aria-hidden />
+    <Avatar size={27} className="account-identity-avatar" style={{ fontSize: nickname ? 12 : 14 }}
+      aria-hidden icon={nickname ? undefined : <UserOutlined />}>
+      {nickname && Array.from(nickname)[0]}
+    </Avatar>
     <span className="account-identity-text">
       {nickname && <strong title={nickname}>{nickname}</strong>}
       <span className={nickname ? 'account-identity-phone' : undefined}>{phone}</span>

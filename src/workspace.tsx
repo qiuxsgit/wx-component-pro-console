@@ -1,6 +1,6 @@
-import { Alert, Button, Dropdown, Menu, Modal, Space } from 'antd'
-import { AppstoreOutlined, BookOutlined, DownOutlined, HomeOutlined, SearchOutlined, SettingOutlined, TeamOutlined, WechatOutlined } from '@ant-design/icons'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Alert, Button, Dropdown, Menu, Modal } from 'antd'
+import { ApartmentOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
@@ -154,9 +154,14 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
   const location = useLocation()
   const navigate = useNavigate()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const workspaceTrigger = useRef<HTMLButtonElement>(null)
+  const accountTrigger = useRef<HTMLButtonElement>(null)
   const base = workspacePath(tid)
   const can = (key: string) => detail.status === 'success' && detail.data.permissions.includes(key)
-  const current = detail.status === 'success' ? detail.data : spaces.find(space => space.tenant_id === tid)
+  const detailName = detail.status === 'success' ? detail.data.name.trim() : ''
+  const workspaceName = detailName || spaces.find(space => space.tenant_id === tid)?.name.trim() || '工作空间'
   const names: [string, string, ReactNode][] = [
     ['workbench', '工作台', <AppstoreOutlined />], ['authorizers', '微信账号', <WechatOutlined />], ['templates', '代码模板', <BookOutlined />],
     ['team', '团队', <TeamOutlined />], ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
@@ -169,20 +174,50 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
   const changed = () => { refresh(); reload() }
 
   return <div className="workspace-layout">
-    <header className="top-bar"><Brand /><Space>
+    <header className="top-bar"><Brand /><div className="top-bar-actions">
       <NotificationTrigger to={`${base}/notifications`} />
-      <Dropdown trigger={['click']} menu={{ items: [...spaces.map(space => ({ key: space.tenant_id, label: space.name, disabled: space.status !== 1 })),
-        { type: 'divider' }, { key: 'browse', label: '查看全部工作空间' }, { key: 'create', label: '创建工作空间' }],
-      onClick: ({ key }) => { if (key === 'create') onCreate(); else if (key === 'browse') void navigate('/tenants'); else onSelect(key) } }}>
-        <Button type="text" icon={<HomeOutlined aria-hidden />} aria-label="切换工作空间">
-          {current?.name ?? '工作空间'}<DownOutlined className="top-bar-caret" aria-hidden />
+      <Dropdown trigger={['click']} placement="bottomRight" autoFocus open={workspaceMenuOpen} onOpenChange={setWorkspaceMenuOpen}
+        popupRender={menu => <div className="top-bar-popup top-bar-workspace-popup"><div className="top-bar-popup-title">切换工作空间</div>{menu}</div>}
+        menu={{ selectable: true, selectedKeys: [tid], items: [...spaces.map(space => ({
+          key: space.tenant_id, icon: <ApartmentOutlined aria-hidden />, disabled: space.status !== 1,
+          'aria-current': space.tenant_id === tid ? true : undefined,
+          label: <span className="top-bar-space-option"><span className="top-bar-space-name" title={space.name}>{space.name}</span>
+            {space.status !== 1 && <span className="top-bar-space-status">已停用</span>}
+            {space.tenant_id === tid && <CheckOutlined aria-hidden />}
+          </span>,
+        })), { type: 'divider' }, { key: 'browse', icon: <UnorderedListOutlined aria-hidden />, label: '查看全部工作空间' },
+        { key: 'create', icon: <PlusOutlined aria-hidden />, label: '创建工作空间' }],
+        onClick: ({ key }) => { if (key === 'create') onCreate(); else if (key === 'browse') void navigate('/tenants'); else onSelect(key) },
+        onKeyDown: event => {
+          if (event.key !== 'Escape') return
+          event.stopPropagation()
+          setWorkspaceMenuOpen(false)
+          workspaceTrigger.current?.focus()
+        } }}>
+        <Button ref={workspaceTrigger} type="text" className="top-bar-menu-trigger top-bar-workspace-trigger" title={workspaceName}
+          aria-label={`切换工作空间，当前为${workspaceName}`} aria-haspopup="menu" aria-expanded={workspaceMenuOpen}>
+          <span className="top-bar-workspace-icon"><ApartmentOutlined aria-hidden /></span>
+          <span className="top-bar-space-name">{workspaceName}</span><DownOutlined className="top-bar-caret" aria-hidden />
         </Button>
       </Dropdown>
-      <Dropdown trigger={['click']} menu={{ items: [{ key: `${base}/${profileRoute}`, label: '账号与安全' }, { key: 'logout', label: '退出登录' }],
-        onClick: ({ key }) => { if (key === 'logout') onLogout(); else void navigate(key) } }}>
-        <Button type="text" aria-label="账号菜单"><AccountIdentity account={account} /><DownOutlined className="top-bar-caret" aria-hidden /></Button>
+      <span className="top-bar-divider" aria-hidden />
+      <Dropdown trigger={['click']} placement="bottomRight" autoFocus open={accountMenuOpen} onOpenChange={setAccountMenuOpen}
+        popupRender={menu => <div className="top-bar-popup"><div className="top-bar-popup-identity"><AccountIdentity account={account} /></div>{menu}</div>}
+        menu={{ items: [{ key: `${base}/${profileRoute}`, icon: <SafetyOutlined aria-hidden />, label: '账号与安全' },
+          { key: 'logout', icon: <LogoutOutlined aria-hidden />, label: '退出登录' }],
+        onClick: ({ key }) => { if (key === 'logout') onLogout(); else void navigate(key) },
+        onKeyDown: event => {
+          if (event.key !== 'Escape') return
+          event.stopPropagation()
+          setAccountMenuOpen(false)
+          accountTrigger.current?.focus()
+        } }}>
+        <Button ref={accountTrigger} type="text" className="top-bar-menu-trigger top-bar-account-trigger"
+          aria-label="账号菜单" aria-haspopup="menu" aria-expanded={accountMenuOpen}>
+          <AccountIdentity account={account} /><DownOutlined className="top-bar-caret" aria-hidden />
+        </Button>
       </Dropdown>
-    </Space></header>
+    </div></header>
     <aside className="workspace-nav"><Menu mode="inline" selectedKeys={[active]} openKeys={profileActive || settingsOpen ? ['account-settings'] : []}
       onOpenChange={keys => setSettingsOpen(keys.includes('account-settings'))}
       items={[...names.map(([key, label, icon]) => ({ key, label, icon })),
