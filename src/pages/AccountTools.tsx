@@ -42,7 +42,7 @@ function QRCode({ path, close }: { path: ApiPath; close: () => void }) {
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
   }, [path, attempt])
   return <Modal centered open title="体验二维码" onCancel={close} footer={<Button onClick={close}>关闭</Button>}>
-    {url ? <img alt="用微信扫码打开体验版" width={240} height={240} src={url} /> :
+    {url ? <img alt="用微信扫码打开体验版" width={240} height={240} src={url} style={{ display: 'block', marginInline: 'auto' }} /> :
       error ? <Alert type="error" title={error} action={<Button onClick={() => { setError(''); setAttempt(attempt + 1) }}>重试</Button>} /> : <p>正在读取二维码…</p>}
   </Modal>
 }
