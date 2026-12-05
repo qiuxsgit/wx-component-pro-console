@@ -7,14 +7,13 @@ import { useRequest } from '../lib/useRequest'
 import { PanelHeading } from '../ui'
 import { Dispatch } from './Dispatch'
 import { ActionModal, ReadState } from './MPForms'
-import { MPSettings } from './MPSettings'
 
 interface Version {
   id: string; user_version: string; user_desc: string; stage: string; audit_id: string
   audit_reason: string; created_at: string; audited_at: string | null
 }
 type Slots = Record<'trial' | 'auditing' | 'approved' | 'released', Version | null>
-type Section = 'versions' | 'audits' | 'domain' | 'privacy' | 'dispatch'
+type Section = 'versions' | 'audits' | 'dispatch'
 type Props = { workspace: WorkspaceDetail; appid: string; section: Section }
 type Operation = 'commit' | 'audit' | 'withdraw' | 'release' | 'revert' | 'sync'
 const actions = { commit: '提交代码', audit: '提交审核', withdraw: '撤回审核', release: '发布版本', revert: '回退版本', sync: '同步审核' }
@@ -25,7 +24,6 @@ export function AccountTools({ workspace, appid, section }: Props) {
   const path = authorizerPath(workspace.tenant_id, appid)
   if (section === 'dispatch') return workspace.permissions.includes('dispatch.manage')
     ? <Dispatch key={path} path={path} /> : <Alert title="没有事件转发管理权限" type="info" showIcon />
-  if (section === 'domain' || section === 'privacy') return <MPSettings key={`${path}/${section}`} path={path} permissions={workspace.permissions} section={section} />
   return <Versions key={`${path}/${section}`} path={path} workspace={workspace} appid={appid} section={section} />
 }
 

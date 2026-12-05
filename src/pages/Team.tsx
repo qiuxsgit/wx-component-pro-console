@@ -75,7 +75,7 @@ type Permission = { key: string; name: string; ceiling: Role }
 const groups: Record<string, Record<string, string>> = {
   '工作空间与团队': { 'tenant.update': '修改工作空间资料', 'member.manage': '邀请和移除成员、撤回邀请', 'member.assign': '为成员分配微信账号', 'oplog.view': '查看操作日志' },
   '微信账号': { 'authorizer.authorize': '添加或重新授权微信账号', 'authorizer.unbind': '移除微信账号', 'dispatch.manage': '设置事件转发', 'token.refresh': '刷新微信账号令牌' },
-  '小程序管理': { 'mp.code.commit': '提交模板代码', 'mp.audit': '管理版本审核', 'mp.release': '发布与回退版本', 'mp.domain': '修改服务器域名', 'mp.privacy': '修改隐私设置' },
+  '小程序管理': { 'mp.code.commit': '提交模板代码', 'mp.audit': '管理版本审核', 'mp.release': '发布与回退版本' },
 }
 function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; onChanged?: () => void }) {
   const [role, setRole] = useState<Role>('user')

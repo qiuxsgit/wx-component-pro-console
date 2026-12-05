@@ -4,21 +4,15 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { WorkspaceDetail } from '../lib/model'
 import { AccountDetail } from './Accounts'
 
-const { read, settings } = vi.hoisted(() => ({ read: vi.fn(), settings: { effective: true } }))
+const { read } = vi.hoisted(() => ({ read: vi.fn() }))
 vi.mock('../lib/useRequest', () => ({ useRequest: read }))
 
 beforeEach(() => {
-  settings.effective = true
   read.mockReset().mockImplementation((request: string | null) => {
     const path = request?.split('?')[0]
     const accountType = path?.includes('/wx-mini') ? 2 : path?.includes('/wx-official') ? 1 : 0
     let data: unknown = { appid: path?.split('/').at(-1), account_type: accountType, auth_status: 1 }
     if (path?.endsWith('/funcinfo')) data = { func_ids: accountType === 2 ? [17, 195] : [1, 17] }
-    if (path?.endsWith('/domain')) {
-      const empty = { requestdomain: [], wsrequestdomain: [], uploaddomain: [], downloaddomain: [] }
-      data = { configured: { ...empty, requestdomain: ['https://api.example.test'] }, effective: settings.effective ? empty : null }
-    }
-    if (path?.endsWith('/privacy')) data = { owner_setting: { contact_email: 'privacy@example.test' }, setting_list: [], privacy_list: [] }
     if (path?.endsWith('/slots')) data = { trial: null, auditing: null, approved: null, released: null }
     if (path?.endsWith('/versions')) data = { items: [], total: 0 }
     if (path?.endsWith('/audits')) data = { items: [
@@ -61,32 +55,13 @@ it('账号类型待识别时只确认权限集编号', () => {
   expect(page).not.toContain('消息管理')
 })
 
-it('保留域名深链，只读取服务器域名', () => {
-  const page = renderDetail('wx-mini', 'domain')
-  expect(page).toContain('服务器域名')
-  expect(page).toContain('https://api.example.test')
-  expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/privacy')
-  expect(page).not.toContain('编辑域名')
-})
-
-it('隐私深链只读取隐私保护指引', () => {
-  const page = renderDetail('wx-mini', 'privacy')
-  expect(page).toContain('用户隐私保护指引')
-  expect(page).toContain('privacy@example.test')
+it.each(['domain', 'privacy'])('旧 %s 链接显示账号概览且不查询设置', (detail) => {
+  const page = renderDetail('wx-mini', detail)
+  expect(page).toContain('账号信息')
+  expect(page).not.toContain('>域名<')
+  expect(page).not.toContain('>隐私<')
   expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/domain')
-  expect(page).not.toContain('编辑隐私指引')
-})
-
-it('区分微信未返回生效域名和生效域名为空', () => {
-  settings.effective = false
-  const unavailable = renderDetail('wx-mini', 'domain')
-  expect(unavailable).toContain('微信未返回')
-  expect(unavailable).not.toContain('仅已配置')
-  settings.effective = true
-  const empty = renderDetail('wx-mini', 'domain')
-  expect(empty).toContain('无域名')
-  expect(empty).toContain('仅已配置')
-  expect(empty).not.toContain('微信未返回')
+  expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/privacy')
 })
 
 it('线上版本在审核记录里显示审核通过并保留完整审核单号', () => {

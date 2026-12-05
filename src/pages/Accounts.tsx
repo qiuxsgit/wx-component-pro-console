@@ -9,6 +9,7 @@ import { permissionName } from '../lib/permissionNames'
 import { useRequest } from '../lib/useRequest'
 import { AccountLabel, AccountStatus, Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools } from './AccountTools'
+import { LegacyMPSettingsNotice } from './MPSettings'
 import { ScanCode } from './ScanCode'
 
 type Kind = '小程序' | '公众号' | '服务号' | '公众号类'
@@ -239,8 +240,7 @@ export function AccountDetail({ workspace }: Props) {
   const canRefresh = workspace.permissions.includes('token.refresh')
   const canRemove = workspace.permissions.includes('authorizer.unbind')
   const items = [{ key: 'overview', label: '账号概览' },
-    ...(row.account_type === 2 ? [{ key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' },
-      { key: 'domain', label: '域名' }, { key: 'privacy', label: '隐私' }] : []),
+    ...(row.account_type === 2 ? [{ key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
   const selection = items.some(item => item.key === detail) ? detail : 'overview'
@@ -253,6 +253,7 @@ export function AccountDetail({ workspace }: Props) {
 
   const content = <>
     {selection === 'overview' && <>
+      {row.account_type === 2 && (detail === 'domain' || detail === 'privacy') && <LegacyMPSettingsNotice />}
       {row.auth_status !== 1 && <Alert className="account-detail-notice" type="warning" showIcon
         title="微信授权已失效，请返回微信账号列表重新授权。" />}
       <section className="panel">
@@ -284,7 +285,7 @@ export function AccountDetail({ workspace }: Props) {
         </li>)}
       </ul> : <Empty description="暂无已授权的权限集" />)}
     </section>}
-    {(selection === 'versions' || selection === 'audits' || selection === 'domain' || selection === 'privacy' || selection === 'dispatch') &&
+    {(selection === 'versions' || selection === 'audits' || selection === 'dispatch') &&
       <AccountTools key={`${appid}:${selection}`} workspace={workspace} appid={appid} section={selection} />}
   </>
 

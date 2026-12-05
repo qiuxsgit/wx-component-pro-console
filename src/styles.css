@@ -112,11 +112,6 @@ h2 { font-size: 16px; font-weight: 650; }
 .account-audit-preview { display: inline-block; max-width: calc(100% - 18px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .account-audit-feedback[open] .account-audit-preview, .account-audit-feedback:not([open]) .account-audit-collapse { display: none; }
 .account-audit-feedback p { margin-top: 4px; white-space: pre-wrap; }
-.account-domain-values { display: grid; gap: 4px; }
-.account-domain-values .ant-tag { margin-inline-start: 8px; }
-.account-privacy-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.account-privacy-fields h3 { margin-bottom: 6px; }
-.account-privacy-fields .account-detail-fields > div { grid-template-columns: 116px minmax(0, 1fr); }
 .plain-action { padding-inline: 0; }
 .notice-slot { min-height: 45px; }
 .workbench-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 12px; align-items: start; }
