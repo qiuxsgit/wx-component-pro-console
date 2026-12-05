@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { HomeOutlined } from '@ant-design/icons'
-import { Alert, Button, Descriptions, Empty, Input, List, Modal, Radio, Select, Space, Table, Tabs, Tag } from 'antd'
+import { Alert, Button, Descriptions, Empty, Input, List, Modal, Radio, Select, Space, Table, Tabs } from 'antd'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { claimAuthorization, type AuthorizationReturn } from '../lib/authorization'
 import { authorizerPath, roleLabels, wechatType, workspacePath, type Invitation, type WeChatAccount, type WorkspaceDetail } from '../lib/model'
+import { permissionName } from '../lib/permissionNames'
 import { useRequest } from '../lib/useRequest'
 import { AccountLabel, AccountStatus, Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools } from './AccountTools'
@@ -257,10 +258,15 @@ export function AccountDetail({ workspace }: Props) {
       ]} />
       <RemoveAccount path={path} workspace={workspace} name={row.nick_name || row.appid} />
     </section>}
-    {selection === 'permissions' && <section className="panel"><PanelHeading title="微信授予的权限" />
+    {selection === 'permissions' && <section className="panel"><PanelHeading title="已授权给服务商的权限集" />
       {permissions.status === 'loading' && <Loading />}
       {permissions.status === 'error' && <RequestError error={permissions.error} />}
-      {permissions.status === 'success' && (permissions.data.func_ids.length ? permissions.data.func_ids.map(id => <Tag key={id}>权限 {id}</Tag>) : <Empty description="暂无授权权限" />)}
+      {permissions.status === 'success' && (permissions.data.func_ids.length ? <ul className="account-permissions" role="list">
+        {permissions.data.func_ids.map(id => <li key={id}>
+          <span className="account-permission-id">{`ID ${id}`}</span>
+          <span>{permissionName(id, row.account_type) ?? '名称暂未收录'}</span>
+        </li>)}
+      </ul> : <Empty description="暂无已授权的权限集" />)}
     </section>}
     {(selection === 'versions' || selection === 'audits' || selection === 'domain' || selection === 'dispatch') &&
       <AccountTools key={`${appid}:${selection}`} workspace={workspace} appid={appid} section={selection} />}
