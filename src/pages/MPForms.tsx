@@ -11,22 +11,23 @@ export function ActionModal({ title, danger, run, close, children, disabled, okT
   title: string; danger?: boolean; run: () => Promise<void | false>; close: () => void
   children: ReactNode; disabled?: boolean; okText?: string
 }) {
+  const [open, setOpen] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function submit() {
     setBusy(true)
     setError('')
     try {
-      if (await run() !== false) close()
+      if (await run() !== false) setOpen(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : errorText(e))
     } finally {
       setBusy(false)
     }
   }
-  return <Modal open centered title={title} okText={okText ?? title} cancelText="取消" confirmLoading={busy}
-    closable={!busy} mask={{ closable: !busy }} keyboard={!busy} onCancel={() => !busy && close()}
-    okButtonProps={{ danger, disabled }} cancelButtonProps={{ disabled: busy }} onOk={submit}>
+  return <Modal open={open} afterClose={close} centered title={title} okText={okText ?? title} cancelText="取消" confirmLoading={busy}
+    closable={!busy} mask={{ closable: !busy }} keyboard={!busy} onCancel={() => !busy && setOpen(false)}
+    okButtonProps={{ danger, disabled: disabled || !open }} cancelButtonProps={{ disabled: busy }} onOk={submit}>
     {children}
     {error && <Alert showIcon type="error" title={error} />}
   </Modal>

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Alert, Button, Descriptions, Form, Input, Select, Switch, Table } from 'antd'
+import { Alert, Button, Form, Input, Select, Switch, Table, Tag } from 'antd'
 import { focusFormError } from '../lib/accountForms'
 import { api, type ApiPath } from '../lib/api'
 import { useRequest } from '../lib/useRequest'
+import { PanelHeading } from '../ui'
 import { ActionModal, ReadState } from './MPForms'
 
 const domains = [
@@ -15,11 +16,20 @@ type DomainView = { configured: DomainSet | null; effective: DomainSet | null }
 type DomainAction = 'add' | 'delete' | 'set'
 const actionText = { add: '新增域名', delete: '删除域名', set: '覆盖域名' }
 
+function DomainValues({ values, other, difference }: { values: string[]; other?: string[]; difference: string }) {
+  if (!values.length) return <span className="subtle">无域名</span>
+  return <div className="account-domain-values">{values.map(value => <div key={value}>
+    <span className="account-detail-mono">{value}</span>
+    {other && !other.includes(value) && <Tag color="warning">{difference}</Tag>}
+  </div>)}</div>
+}
+
 function DomainPanel({ path, canEdit }: { path: ApiPath; canEdit: boolean }) {
   const [result, reload] = useRequest<DomainView>(path)
   const [editing, setEditing] = useState(false)
   const [action, setAction] = useState<DomainAction>('add')
   const [values, setValues] = useState<Partial<Record<DomainKey, string>>>({})
+  const [saved, setSaved] = useState(false)
   const data = result.status === 'success' ? result.data : undefined
   function choose(next: DomainAction) {
     setAction(next)
@@ -29,19 +39,24 @@ function DomainPanel({ path, canEdit }: { path: ApiPath; canEdit: boolean }) {
     const lists = Object.fromEntries(domains.map(([key]) => [key, (values[key] ?? '').split(/\s+/).filter(Boolean)]))
     if (action !== 'set' && Object.values(lists).every(items => !items.length)) throw Error('请至少填写一个域名。')
     await api(path, { method: 'POST', body: { action, ...lists } })
+    setSaved(true)
     reload()
   }
-  return <section className="panel"><h2>服务器域名</h2>
-    {!data ? <ReadState error={result.status === 'error' && result.error} retry={reload} /> : <>
-      <p>发布新版后，微信生效域名可能随已配置域名更新。</p>
-      <Table size="small" pagination={false} rowKey="key" dataSource={domains.map(([key, label]) => ({ key, label }))}
-        columns={[{ title: '类型', dataIndex: 'label' }, ...(['configured', 'effective'] as const).map((field, i) => ({
-          title: ['已配置', '微信已生效'][i], key: field, render: (_: unknown, row: { key: DomainKey }) =>
-            data[field]?.[row.key]?.length
-              ? data[field]?.[row.key].map(value => <div key={value}>{value}</div>) : '暂无域名',
-        }))]} />
-      {canEdit && <Button onClick={() => { choose('add'); setEditing(true) }} style={{ marginTop: 12 }}>编辑域名</Button>}
-    </>}
+  return <section className="panel account-table-panel">
+    <PanelHeading title="服务器域名" action={canEdit && <Button type="primary" disabled={!data}
+      onClick={() => { choose('add'); setSaved(false); setEditing(true) }}>编辑域名</Button>} />
+    <p className="subtle account-table-description">发布新版后可在此核对微信已生效的域名。</p>
+    {!data ? <ReadState error={result.status === 'error' && result.error} retry={reload} /> :
+      <div className="account-table-body"><Table size="small" pagination={false} rowKey="key" tableLayout="fixed"
+        dataSource={domains.map(([key, label]) => ({ key, label }))} columns={[
+          { title: '域名类型', dataIndex: 'label', width: '20%' },
+          { title: '已配置', width: '40%', render: (_, { key }) => <DomainValues values={data.configured?.[key] ?? []}
+            other={data.effective?.[key]} difference="仅已配置" /> },
+          { title: '微信已生效', render: (_, { key }) => data.effective
+            ? <DomainValues values={data.effective[key]} other={data.configured?.[key]} difference="仅已生效" />
+            : <span className="subtle">微信未返回</span> },
+        ]} /></div>}
+    {canEdit && <p className="account-action-feedback" role="status">{saved && '域名配置已更新。'}</p>}
     {editing && <ActionModal title={actionText[action]} danger={action !== 'add'} close={() => setEditing(false)} run={save}>
       <Form layout="vertical"><Form.Item label="变更方式" htmlFor="domain-action"><Select id="domain-action" value={action} onChange={choose}
         options={Object.entries(actionText).map(([value, label]) => ({ value, label }))} /></Form.Item>
@@ -54,11 +69,12 @@ function DomainPanel({ path, canEdit }: { path: ApiPath; canEdit: boolean }) {
   </section>
 }
 
-const ownerFields = [
+const contactFields = [
   ['contact_email', '联系邮箱'], ['contact_phone', '联系电话'], ['contact_qq', '联系 QQ'],
-  ['contact_weixin', '联系微信'], ['notice_method', '通知方式'], ['store_expire_timestamp', '保存期限'],
-  ['ext_file_media_id', '资料文件 ID'],
+  ['contact_weixin', '联系微信'],
 ] as const
+const policyFields = [['notice_method', '通知方式'], ['store_expire_timestamp', '保存期限'], ['ext_file_media_id', '资料文件 ID']] as const
+const ownerFields = [...contactFields, ...policyFields]
 type Owner = Record<typeof ownerFields[number][0], string>
 type Item = { privacy_key: string; privacy_text: string; privacy_label?: string }
 type Privacy = { owner_setting: Owner; setting_list: Item[]; privacy_list: string[] }
@@ -69,6 +85,7 @@ function PrivacyPanel({ path, canEdit }: { path: ApiPath; canEdit: boolean }) {
   const [owner, setOwner] = useState<Owner>()
   const [replace, setReplace] = useState(false)
   const [items, setItems] = useState<Item[]>([])
+  const [saved, setSaved] = useState(false)
   const data = result.status === 'success' ? result.data : undefined
   async function save(): Promise<void | false> {
     const values = await form.validateFields().catch(() => {
@@ -81,18 +98,32 @@ function PrivacyPanel({ path, canEdit }: { path: ApiPath; canEdit: boolean }) {
       owner_setting: { ...values, store_expire_timestamp: values.store_expire_timestamp.trim() },
       setting_list: replace ? items.map(({privacy_key, privacy_text}) => ({privacy_key, privacy_text})) : null,
     } })
+    setSaved(true)
     reload()
   }
-  return <section className="panel"><h2>用户隐私保护指引</h2>
-    {!data ? <ReadState error={result.status === 'error' && result.error} retry={reload} /> : <>
-      <Descriptions size="small" column={2} items={ownerFields.map(([key, label]) => ({ key, label, children: data.owner_setting[key] || '未填写' }))} />
-      <p>微信隐私接口：{data.privacy_list.join('、') || '暂无'}</p>
-      <Table size="small" rowKey="privacy_key" pagination={false} dataSource={data.setting_list}
-        columns={[{ title: '隐私条目', render: (_, item) => item.privacy_label || item.privacy_key }, { title: '用途说明', dataIndex: 'privacy_text' }]} />
-      {canEdit && <Button style={{ marginTop: 12 }} onClick={() => {
-        setOwner({ ...data.owner_setting }); setItems(data.setting_list); setReplace(false)
-      }}>编辑隐私指引</Button>}
-    </>}
+  return <>
+    <section className="panel">
+      <PanelHeading title="用户隐私保护指引" action={canEdit && data && <Button type="primary" onClick={() => {
+        setOwner({ ...data.owner_setting }); setItems(data.setting_list); setReplace(false); setSaved(false)
+      }}>编辑隐私指引</Button>} />
+      {!data ? <ReadState error={result.status === 'error' && result.error} retry={reload} /> :
+        <div className="account-privacy-fields">
+          <div><h3>开发者联系方式</h3><dl className="account-detail-fields">{contactFields.map(([key, label]) =>
+            <div key={key}><dt>{label}</dt><dd>{data.owner_setting[key] || '未填写'}</dd></div>)}</dl></div>
+          <div><h3>通知与保存</h3><dl className="account-detail-fields">{policyFields.map(([key, label]) =>
+            <div key={key}><dt>{label}</dt><dd>{data.owner_setting[key] || '未填写'}</dd></div>)}</dl></div>
+        </div>}
+      {canEdit && <p className="account-action-feedback" role="status">{saved && '隐私指引已保存。'}</p>}
+    </section>
+    {data && <section className="panel account-table-panel">
+      <PanelHeading title="隐私条目" />
+      <p className="subtle account-table-description">微信隐私接口 · {data.privacy_list.join('、') || '暂无'}</p>
+      <div className="account-table-body"><Table size="small" rowKey="privacy_key" pagination={false} dataSource={data.setting_list}
+        locale={{ emptyText: '暂无隐私条目' }} columns={[
+          { title: '隐私条目', width: '35%', render: (_, item) => item.privacy_label || item.privacy_key },
+          { title: '用途说明', dataIndex: 'privacy_text' },
+        ]} /></div>
+    </section>}
     {owner && <ActionModal title="保存隐私指引" run={save} close={() => setOwner(undefined)} danger={replace}>
       <Form form={form} layout="vertical" initialValues={owner} clearOnDestroy>
         {ownerFields.map(([key, label]) => key === 'store_expire_timestamp' ? (
@@ -118,10 +149,10 @@ function PrivacyPanel({ path, canEdit }: { path: ApiPath; canEdit: boolean }) {
         <Button onClick={() => setItems([...items, { privacy_key: '', privacy_text: '' }])}>添加条目</Button></>}
       </Form>
     </ActionModal>}
-  </section>
+  </>
 }
 
-export function MPSettings({ path, permissions }: { path: ApiPath; permissions: string[] }) {
-  return <><DomainPanel path={`${path}/domain`} canEdit={permissions.includes('mp.domain')} />
-    <PrivacyPanel path={`${path}/privacy`} canEdit={permissions.includes('mp.privacy')} /></>
+export function MPSettings({ path, permissions, section }: { path: ApiPath; permissions: string[]; section: 'domain' | 'privacy' }) {
+  return section === 'domain' ? <DomainPanel path={`${path}/domain`} canEdit={permissions.includes('mp.domain')} />
+    : <PrivacyPanel path={`${path}/privacy`} canEdit={permissions.includes('mp.privacy')} />
 }

@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Flex, Form, Input, Modal, Select, Space, Table } from 'antd'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Alert, Button, Empty, Form, Input, Modal, Select, Space, Table, Tag } from 'antd'
+import { Link } from 'react-router-dom'
 import { api, ApiError, errorText, imageApi, type ApiPath } from '../lib/api'
 import { authorizerPath, workspacePath, type WorkspaceDetail } from '../lib/model'
 import { useRequest } from '../lib/useRequest'
+import { PanelHeading } from '../ui'
 import { Dispatch } from './Dispatch'
 import { ActionModal, ReadState } from './MPForms'
 import { MPSettings } from './MPSettings'
@@ -12,21 +14,18 @@ interface Version {
   audit_reason: string; created_at: string; audited_at: string | null
 }
 type Slots = Record<'trial' | 'auditing' | 'approved' | 'released', Version | null>
-type Section = 'versions' | 'audits' | 'domain' | 'dispatch'
+type Section = 'versions' | 'audits' | 'domain' | 'privacy' | 'dispatch'
 type Props = { workspace: WorkspaceDetail; appid: string; section: Section }
 type Operation = 'commit' | 'audit' | 'withdraw' | 'release' | 'revert' | 'sync'
 const actions = { commit: '提交代码', audit: '提交审核', withdraw: '撤回审核', release: '发布版本', revert: '回退版本', sync: '同步审核' }
 const stages: Record<string, string> = { committed: '体验版', auditing: '审核中', audit_ok: '审核通过', audit_fail: '审核驳回', released: '已发布', superseded: '历史版本' }
-const slotLabels = [
-  ['trial', '体验版', '从代码模板提交体验版'], ['auditing', '审核中', '暂无审核中的版本'],
-  ['approved', '待发布', '审核通过后可发布'], ['released', '已发布', '尚无线上版本'],
-] as const
+const stageColors: Record<string, string> = { auditing: 'warning', audit_ok: 'success', audit_fail: 'error', released: 'success' }
 
 export function AccountTools({ workspace, appid, section }: Props) {
   const path = authorizerPath(workspace.tenant_id, appid)
   if (section === 'dispatch') return workspace.permissions.includes('dispatch.manage')
     ? <Dispatch key={path} path={path} /> : <Alert title="没有事件转发管理权限" type="info" showIcon />
-  if (section === 'domain') return <MPSettings key={path} path={path} permissions={workspace.permissions} />
+  if (section === 'domain' || section === 'privacy') return <MPSettings key={`${path}/${section}`} path={path} permissions={workspace.permissions} section={section} />
   return <Versions key={`${path}/${section}`} path={path} workspace={workspace} appid={appid} section={section} />
 }
 
@@ -122,7 +121,38 @@ function VersionAction({ action, slots, path, appid, tenantID, close, reload, do
   </ActionModal>
 }
 
-function Versions({ path, workspace, appid, section }: Props & { path: ApiPath }) {
+function VersionSlot({ title, version, empty, children }: { title: string; version: Version | null; empty: string; children?: ReactNode }) {
+  return <div className="account-version-slot">
+    <h3>{title}</h3>
+    <strong className={version ? 'account-slot-version account-detail-mono' : 'account-slot-version subtle'}>
+      {version ? version.user_version || '—' : '暂无版本'}
+    </strong>
+    <p className="subtle account-slot-description" title={version?.user_desc || undefined}>{version ? version.user_desc : empty}</p>
+    <div className="account-slot-actions">{children}</div>
+  </div>
+}
+
+function VersionStatus({ version, audit }: { version: Version; audit: boolean }) {
+  const stage = audit && (version.stage === 'released' || version.stage === 'superseded') ? 'audit_ok' : version.stage
+  const label = stage === 'committed' && version.audit_id !== '0' ? '已撤回审核' : stages[stage] ?? stage
+  return <Tag color={stageColors[stage]}>{label}</Tag>
+}
+
+function AuditFeedback({ version }: { version: Version }) {
+  if (!version.audit_reason) return '—'
+  return <details className="account-audit-feedback">
+    <summary><span className="account-audit-preview">{version.audit_reason}</span><span className="account-audit-collapse">收起反馈</span></summary>
+    <p>{version.audit_reason}</p>
+  </details>
+}
+
+function auditFeedbackTime(version: Version) {
+  // 重新提审会复用版本记录，审核中的 audited_at 可能来自上一次审核。
+  return version.audited_at && version.stage !== 'auditing' && version.stage !== 'committed'
+    ? new Date(version.audited_at).toLocaleString('zh-CN') : '—'
+}
+
+function Versions({ path, workspace, appid, section }: Omit<Props, 'section'> & { path: ApiPath; section: 'versions' | 'audits' }) {
   const [page, setPage] = useState(1)
   const [slots, reloadSlots] = useRequest<Slots>(section === 'versions' ? `${path}/slots` : null)
   const [rows, reloadRows] = useRequest<{ items: Version[]; total: number }>(`${path}/${section}?limit=20&offset=${(page - 1) * 20}`)
@@ -133,35 +163,54 @@ function Versions({ path, workspace, appid, section }: Props & { path: ApiPath }
   function reload() { reloadSlots(); reloadRows() }
   const data = slots.status === 'success' ? slots.data : undefined
   function open(kind: Operation) { if (data) setAction({ kind, slots: data }) }
-  return <><section className="panel">
-    {notice && <Alert type="success" showIcon title={notice} />}
-    {section === 'versions' && <>
-      <h2>版本与发布</h2>
-      {data ? <><Flex gap={8}>{slotLabels.map(([key, title, empty]) => <Card style={{ flex: 1 }} size="small" key={key} title={title}>
-        {data[key] ? <><strong>{data[key].user_version}</strong><p>{data[key].user_desc}</p></> : <p>{empty}</p>}
-      </Card>)}</Flex>
-      <Space wrap style={{ marginBlock: 12 }}>
-        {can('mp.code.commit') && <Button type="primary" onClick={() => open('commit')}>提交代码</Button>}
-        <Button disabled={!data.trial} onClick={() => setQR(true)}>体验二维码</Button>
-        {can('mp.audit') && <><Button disabled={!data.trial || !!data.auditing} onClick={() => open('audit')}>提交审核</Button>
-          <Button disabled={!data.auditing} onClick={() => open('withdraw')}>撤回审核</Button><Button onClick={() => open('sync')}>同步审核</Button></>}
-        {can('mp.release') && <><Button disabled={!data.approved} onClick={() => open('release')}>发布版本</Button>
-          <Button disabled={!data.released} onClick={() => open('revert')}>回退版本</Button></>}
-      </Space></> : <ReadState error={slots.status === 'error' && slots.error} retry={reloadSlots} />}
-    </>}
-    <h2>{section === 'audits' ? '审核记录' : '版本记录'}</h2>
-    {rows.status !== 'success' ? <ReadState error={rows.status === 'error' && rows.error} retry={reloadRows} /> :
-      <Table size="small" dataSource={rows.data.items} rowKey="id" locale={{ emptyText: section === 'audits' ? '尚无审核记录' : '尚无版本记录' }}
-        pagination={{ current: page, pageSize: 20, showSizeChanger: false, total: rows.data.total, onChange: setPage }}
-        columns={[{ title: '版本', dataIndex: 'user_version' }, { title: '说明', dataIndex: 'user_desc' },
-          { title: '状态', render: (_, v) => v.stage === 'committed' && v.audit_id !== '0' ? '已撤回审核' : stages[v.stage] ?? v.stage },
-          ...(section === 'audits' ? [{ title: '审核编号', dataIndex: 'audit_id' }, { title: '微信反馈', dataIndex: 'audit_reason' }] : []),
-          { title: section === 'audits' ? '审核时间' : '创建时间', render: (_, v) => {
-            const time = section === 'audits' ? v.audited_at : v.created_at
-            return time ? new Date(time).toLocaleString() : '—'
-          } }]} />}
-  </section>
-  {action && <VersionAction action={action.kind} slots={action.slots} path={path} appid={appid} tenantID={workspace.tenant_id}
-    close={() => setAction(undefined)} done={setNotice} reload={reload} />}
-  {qr && <QRCode path={path} close={() => setQR(false)} />}</>
+  const audits = section === 'audits'
+  return <>
+    {!audits && <section className="panel account-table-panel">
+      <PanelHeading title="当前版本" action={<Space>
+        {can('mp.audit') && <Button disabled={!data} onClick={() => open('sync')}>同步审核</Button>}
+        {can('mp.code.commit') && <Button type="primary" disabled={!data} onClick={() => open('commit')}>提交代码</Button>}
+      </Space>} />
+      {data ? <div className="account-version-slots account-table-body">
+        <VersionSlot title="体验版" version={data.trial} empty="从代码模板提交体验版。">
+          <Button size="small" type="link" className="plain-action" disabled={!data.trial} onClick={() => setQR(true)}>体验二维码</Button>
+          {can('mp.audit') && <Button size="small" disabled={!data.trial || !!data.auditing} onClick={() => open('audit')}>提交审核</Button>}
+        </VersionSlot>
+        <VersionSlot title="审核中" version={data.auditing} empty="当前没有进行中的审核。">
+          {can('mp.audit') && <Button size="small" disabled={!data.auditing} onClick={() => open('withdraw')}>撤回审核</Button>}
+        </VersionSlot>
+        <VersionSlot title="待发布" version={data.approved} empty="审核通过后可发布。">
+          {can('mp.release') && <Button size="small" type="primary" disabled={!data.approved} onClick={() => open('release')}>发布版本</Button>}
+        </VersionSlot>
+        <VersionSlot title="线上版" version={data.released} empty="尚未发布版本。">
+          {can('mp.release') && <Button size="small" disabled={!data.released} onClick={() => open('revert')}>回退版本</Button>}
+        </VersionSlot>
+      </div> : <ReadState error={slots.status === 'error' && slots.error} retry={reloadSlots} />}
+      <p className="account-action-feedback" role="status">{notice}</p>
+    </section>}
+    <section className="panel account-table-panel">
+      <PanelHeading title={audits ? '审核记录' : '版本记录'} action={audits &&
+        <Link className="account-detail-back account-table-link" to={`${path}/versions`}>版本与发布</Link>} />
+      {audits && <p className="subtle account-table-description">查看已提交微信审核的版本和反馈。</p>}
+      {rows.status !== 'success' ? <ReadState error={rows.status === 'error' && rows.error} retry={reloadRows} /> :
+        <div className="account-table-body"><Table<Version> size="small" tableLayout="fixed" dataSource={rows.data.items} rowKey="id"
+          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={audits ? '尚无审核记录，提交体验版审核后会在这里显示。' : '尚无版本记录，提交代码后会在这里显示。'} /> }}
+          pagination={{ current: page, pageSize: 20, showSizeChanger: false, total: rows.data.total, onChange: setPage, hideOnSinglePage: true }}
+          columns={[
+            { title: '版本', width: '13%', dataIndex: 'user_version', className: 'account-detail-mono' },
+            { title: audits ? '审核结果' : '状态', width: '16%', render: (_, v) => <VersionStatus version={v} audit={audits} /> },
+            ...(audits ? [
+              { title: '审核单号', width: '17%', className: 'account-detail-mono', render: (_: unknown, v: Version) => v.audit_id === '0' ? '—' : v.audit_id },
+              { title: '微信反馈时间', width: '21%', className: 'account-detail-mono', render: (_: unknown, v: Version) => auditFeedbackTime(v) },
+              { title: '微信反馈', render: (_: unknown, v: Version) => <AuditFeedback version={v} /> },
+            ] : [
+              { title: '版本说明', dataIndex: 'user_desc' },
+              { title: '创建时间', width: '24%', className: 'account-detail-mono', render: (_: unknown, v: Version) => new Date(v.created_at).toLocaleString() },
+            ]),
+          ]} /></div>}
+    </section>
+    {action && <VersionAction action={action.kind} slots={action.slots} path={path} appid={appid} tenantID={workspace.tenant_id}
+      close={() => setAction(undefined)} done={setNotice} reload={reload} />}
+    {qr && <QRCode path={path} close={() => setQR(false)} />}
+  </>
 }

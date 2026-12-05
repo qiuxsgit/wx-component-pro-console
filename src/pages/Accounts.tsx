@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import { HomeOutlined } from '@ant-design/icons'
-import { Alert, Button, Descriptions, Empty, Input, List, Modal, Radio, Select, Space, Table, Tabs } from 'antd'
+import { ArrowLeftOutlined, HomeOutlined } from '@ant-design/icons'
+import { Alert, Avatar, Button, Empty, Input, List, Modal, Radio, Select, Space, Table, Tabs, Typography } from 'antd'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { claimAuthorization, type AuthorizationReturn } from '../lib/authorization'
@@ -234,8 +234,13 @@ export function AccountDetail({ workspace }: Props) {
   if (profile.status === 'loading') return <Loading />
   if (profile.status === 'error') return <RequestError error={profile.error} retry={retry} />
   const row = profile.data
+  const name = row.nick_name || row.appid
+  const accountsPath = `${workspacePath(workspace.tenant_id)}/authorizers`
+  const canRefresh = workspace.permissions.includes('token.refresh')
+  const canRemove = workspace.permissions.includes('authorizer.unbind')
   const items = [{ key: 'overview', label: '账号概览' },
-    ...(row.account_type === 2 ? [{ key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'domain', label: '域名与隐私' }] : []),
+    ...(row.account_type === 2 ? [{ key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' },
+      { key: 'domain', label: '域名' }, { key: 'privacy', label: '隐私' }] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
   const selection = items.some(item => item.key === detail) ? detail : 'overview'
@@ -246,18 +251,29 @@ export function AccountDetail({ workspace }: Props) {
     catch (cause) { setError(errorText(cause)) } finally { setBusy(false) }
   }
 
-  return <>
-    <Link to={`${workspacePath(workspace.tenant_id)}/authorizers`}>微信账号</Link>
-    <PageHeading title={row.nick_name || row.appid} action={<AccountStatus account={row} />} />
-    <Tabs activeKey={selection} items={items} onChange={key => void navigate(key === 'overview' ? path : `${path}/${key}`)} />
-    {selection === 'overview' && <section className="panel"><PanelHeading title="账号信息" action={workspace.permissions.includes('token.refresh') && <Button loading={busy} onClick={() => void refreshToken()}>刷新令牌</Button>} />
-      {error && <Alert type="error" title={error} showIcon />}
-      <Descriptions column={2} items={[
-        { key: 'appid', label: 'AppID', children: row.appid }, { key: 'type', label: '类型', children: wechatType(row) },
-        { key: 'principal', label: '主体', children: row.principal_name || '—' }, ...(expiry ? [{ key: 'expiry', label: '本次刷新后的到期时间', children: new Date(expiry).toLocaleString('zh-CN') }] : []),
-      ]} />
-      <RemoveAccount path={path} workspace={workspace} name={row.nick_name || row.appid} />
-    </section>}
+  const content = <>
+    {selection === 'overview' && <>
+      {row.auth_status !== 1 && <Alert className="account-detail-notice" type="warning" showIcon
+        title="微信授权已失效，请返回微信账号列表重新授权。" />}
+      <section className="panel">
+        <PanelHeading title="账号信息" />
+        <dl className="account-detail-fields">
+          <div><dt>主体名称</dt><dd>{row.principal_name || '—'}</dd></div>
+          <div><dt>AppID</dt><dd><Typography.Text className="account-detail-mono" copyable={{ text: row.appid }}>{row.appid}</Typography.Text></dd></div>
+          <div><dt>账号类型</dt><dd>{wechatType(row)}</dd></div>
+        </dl>
+      </section>
+      {(canRefresh || canRemove) && <section className="panel">
+        <PanelHeading title="授权管理" />
+        {canRefresh && <div className="action-row"><div><h3>刷新令牌</h3><p className="subtle" role="status">
+          {expiry ? <>本次刷新后到期时间 <span className="account-detail-mono">{new Date(expiry).toLocaleString('zh-CN')}</span></>
+            : '从微信获取新令牌，完成后显示到期时间。'}
+        </p></div><Button loading={busy} onClick={() => void refreshToken()}>刷新令牌</Button></div>}
+        {canRemove && <div className="action-row"><div><h3>移除账号</h3><p className="subtle">成员将无法在此工作空间管理这个微信账号。</p></div>
+          <RemoveAccount path={path} workspace={workspace} name={name} /></div>}
+        {canRefresh && <div className="account-action-feedback" role="status">{error && <span className="account-action-error">{error}</span>}</div>}
+      </section>}
+    </>}
     {selection === 'permissions' && <section className="panel"><PanelHeading title="已授权给服务商的权限集" />
       {permissions.status === 'loading' && <Loading />}
       {permissions.status === 'error' && <RequestError error={permissions.error} />}
@@ -268,9 +284,27 @@ export function AccountDetail({ workspace }: Props) {
         </li>)}
       </ul> : <Empty description="暂无已授权的权限集" />)}
     </section>}
-    {(selection === 'versions' || selection === 'audits' || selection === 'domain' || selection === 'dispatch') &&
+    {(selection === 'versions' || selection === 'audits' || selection === 'domain' || selection === 'privacy' || selection === 'dispatch') &&
       <AccountTools key={`${appid}:${selection}`} workspace={workspace} appid={appid} section={selection} />}
   </>
+
+  return <div className="account-detail">
+    <header className="account-detail-header">
+      <Link className="account-detail-back" to={accountsPath}><ArrowLeftOutlined aria-hidden />返回微信账号</Link>
+      <div className="account-detail-identity">
+        <Avatar className="account-detail-avatar" shape="square" size={44} src={row.head_img || undefined} aria-hidden>
+          {Array.from(name)[0]}
+        </Avatar>
+        <div className="account-detail-identity-text">
+          <div className="account-detail-title"><h1>{name}</h1><AccountStatus account={row} /></div>
+          <div className="account-detail-meta subtle"><span>{wechatType(row)}</span><span aria-hidden>·</span>
+            <Typography.Text className="account-detail-mono" copyable={{ text: row.appid }}>{row.appid}</Typography.Text></div>
+        </div>
+      </div>
+    </header>
+    <Tabs activeKey={selection} items={items.map(item => ({ ...item, children: item.key === selection ? content : undefined }))}
+      onChange={key => void navigate(key === 'overview' ? path : `${path}/${key}`)} />
+  </div>
 }
 
 function RemoveAccount({ path, workspace, name }: { path: ReturnType<typeof authorizerPath>; workspace: WorkspaceDetail; name: string }) {
@@ -278,7 +312,6 @@ function RemoveAccount({ path, workspace, name }: { path: ReturnType<typeof auth
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
-  if (!workspace.permissions.includes('authorizer.unbind')) return null
   async function remove() {
     setBusy(true)
     setError('')
