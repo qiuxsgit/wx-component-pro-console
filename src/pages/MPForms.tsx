@@ -8,7 +8,7 @@ export function ReadState({ error, retry }: { error?: unknown; retry: () => void
 }
 
 export function ActionModal({ title, danger, run, close, children, disabled, okText }: {
-  title: string; danger?: boolean; run: () => Promise<void>; close: () => void
+  title: string; danger?: boolean; run: () => Promise<void | false>; close: () => void
   children: ReactNode; disabled?: boolean; okText?: string
 }) {
   const [busy, setBusy] = useState(false)
@@ -17,8 +17,7 @@ export function ActionModal({ title, danger, run, close, children, disabled, okT
     setBusy(true)
     setError('')
     try {
-      await run()
-      close()
+      if (await run() !== false) close()
     } catch (e) {
       setError(e instanceof Error ? e.message : errorText(e))
     } finally {

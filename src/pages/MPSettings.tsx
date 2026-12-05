@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Descriptions, Form, Input, Select, Switch, Table } from 'antd'
+import { focusFormError } from '../lib/accountForms'
 import { api, type ApiPath } from '../lib/api'
 import { useRequest } from '../lib/useRequest'
 import { ActionModal, ReadState } from './MPForms'
@@ -55,7 +56,7 @@ function DomainPanel({ path, canEdit }: { path: ApiPath; canEdit: boolean }) {
 
 const ownerFields = [
   ['contact_email', '联系邮箱'], ['contact_phone', '联系电话'], ['contact_qq', '联系 QQ'],
-  ['contact_weixin', '联系微信'], ['notice_method', '通知方式'], ['store_expire_timestamp', '保存期限（时间戳）'],
+  ['contact_weixin', '联系微信'], ['notice_method', '通知方式'], ['store_expire_timestamp', '保存期限'],
   ['ext_file_media_id', '资料文件 ID'],
 ] as const
 type Owner = Record<typeof ownerFields[number][0], string>
@@ -64,13 +65,22 @@ type Privacy = { owner_setting: Owner; setting_list: Item[]; privacy_list: strin
 
 function PrivacyPanel({ path, canEdit }: { path: ApiPath; canEdit: boolean }) {
   const [result, reload] = useRequest<Privacy>(path)
+  const [form] = Form.useForm<Owner>()
   const [owner, setOwner] = useState<Owner>()
   const [replace, setReplace] = useState(false)
   const [items, setItems] = useState<Item[]>([])
   const data = result.status === 'success' ? result.data : undefined
-  async function save() {
+  async function save(): Promise<void | false> {
+    const values = await form.validateFields().catch(() => {
+      focusFormError(form, ['store_expire_timestamp'])
+      return null
+    })
+    if (!values) return false
     if (replace && items.some(item => !item.privacy_key.trim() || !item.privacy_text.trim())) throw Error('请填写每条隐私条目的键和用途说明。')
-    await api(path, { method: 'POST', body: { owner_setting: owner, setting_list: replace ? items.map(({privacy_key, privacy_text}) => ({privacy_key, privacy_text})) : null } })
+    await api(path, { method: 'POST', body: {
+      owner_setting: { ...values, store_expire_timestamp: values.store_expire_timestamp.trim() },
+      setting_list: replace ? items.map(({privacy_key, privacy_text}) => ({privacy_key, privacy_text})) : null,
+    } })
     reload()
   }
   return <section className="panel"><h2>用户隐私保护指引</h2>
@@ -84,9 +94,18 @@ function PrivacyPanel({ path, canEdit }: { path: ApiPath; canEdit: boolean }) {
       }}>编辑隐私指引</Button>}
     </>}
     {owner && <ActionModal title="保存隐私指引" run={save} close={() => setOwner(undefined)} danger={replace}>
-      <Form layout="vertical">{ownerFields.map(([key, label]) => <Form.Item key={key} label={label} htmlFor={key}>
-        <Input id={key} value={owner[key]} onChange={e => setOwner({ ...owner, [key]: e.target.value })} />
-      </Form.Item>)}
+      <Form form={form} layout="vertical" initialValues={owner} clearOnDestroy>
+        {ownerFields.map(([key, label]) => key === 'store_expire_timestamp' ? (
+          <Form.Item key={key} name={key} label="保存期限（选填）" rules={[{
+            transform: (value: string) => value.trim(),
+            pattern: /^[1-9]\d*天$/,
+            message: '请输入保存天数，例如 30天，或留空。',
+          }]}>
+            <Input placeholder="例如 30天" />
+          </Form.Item>
+        ) : (
+          <Form.Item key={key} name={key} label={label}><Input /></Form.Item>
+        ))}
       <Form.Item label="覆盖现有隐私条目" htmlFor="replace-items"><Switch id="replace-items" checked={replace} onChange={setReplace} /></Form.Item>
       {replace && <><Alert type="warning" title="保存后将整组替换微信隐私条目，请核对全部内容。" />
         {items.map((item, i) => <div key={i} style={{ marginBlock: 10 }}>
