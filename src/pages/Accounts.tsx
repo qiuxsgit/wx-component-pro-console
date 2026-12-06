@@ -12,6 +12,7 @@ import { AccountLabel, AccountStatus, Loading, PageHeading, PanelHeading, Reques
 import { AccountTools } from './AccountTools'
 import { LegacyMPSettingsNotice } from './MPSettings'
 import { ScanCode } from './ScanCode'
+import { OfficialContentPage } from './officialContent/ContentPage'
 
 const authorizationCards = [
   { kind: '小程序', Icon: AppstoreAddOutlined },
@@ -238,6 +239,7 @@ export function AccountDetail({ workspace, onReauthorize, onRemoved }: Props & {
   const canRefresh = workspace.permissions.includes('token.refresh')
   const canRemove = workspace.permissions.includes('authorizer.unbind')
   const items = [{ key: 'overview', label: '账号概览' },
+    ...(row.account_type === 1 ? [{ key: 'content', label: '内容管理' }] : []),
     ...(row.account_type === 2 ? [{ key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
@@ -274,6 +276,7 @@ export function AccountDetail({ workspace, onReauthorize, onRemoved }: Props & {
         {canRefresh && <div className="account-action-feedback" role="status">{error && <span className="account-action-error">{error}</span>}</div>}
       </section>}
     </>}
+    {selection === 'content' && <OfficialContentPage workspace={workspace} account={row} onReauthorize={() => onReauthorize(row)} />}
     {selection === 'permissions' && <section className="panel"><PanelHeading title="已授权给服务商的权限集" />
       {permissions.status === 'loading' && <Loading />}
       {permissions.status === 'error' && <RequestError error={permissions.error} />}
@@ -289,7 +292,7 @@ export function AccountDetail({ workspace, onReauthorize, onRemoved }: Props & {
   </>
 
   return <div className="account-detail">
-    <header className="account-detail-header">
+    {selection !== 'content' && <header className="account-detail-header">
       <div className="account-detail-identity">
         <Avatar className="account-detail-avatar" shape="square" size={44} src={row.head_img || undefined} aria-hidden>
           {Array.from(name)[0]}
@@ -300,7 +303,7 @@ export function AccountDetail({ workspace, onReauthorize, onRemoved }: Props & {
             <Typography.Text className="account-detail-mono" copyable={{ text: row.appid }}>{row.appid}</Typography.Text></div>
         </div>
       </div>
-    </header>
+    </header>}
     <Tabs activeKey={selection} items={items.map(item => ({ ...item, children: item.key === selection ? content : undefined }))}
       onChange={key => void navigate(key === 'overview' ? path : `${path}/${key}`)} />
   </div>

@@ -16,7 +16,13 @@
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
+    "@tiptap/extension-image": "^3.35.1",
+    "@tiptap/extension-text-align": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
     "antd": "^6.7.2",
+    "dompurify": "^3.5.1",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

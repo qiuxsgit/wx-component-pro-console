@@ -1,6 +1,6 @@
 import { Alert, Button, Dropdown, Menu, Modal } from 'antd'
 import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { AccountNavigation } from './AccountNavigation'
 import { api, ApiError, errorText } from './lib/api'
@@ -16,7 +16,10 @@ import { OperationLogs, Templates } from './pages/Records'
 import { CreateWorkspace, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
 import { Team } from './pages/Team'
 import { WorkspaceSettings } from './pages/WorkspaceSettings'
+import { OfficialContentIdentity } from './pages/officialContent/ArticleDetail'
 import { AccountIdentity, Brand, Loading, NotificationTrigger, RequestError } from './ui'
+
+const OfficialDraftEditor = lazy(() => import('./pages/officialContent/DraftEditor').then(module => ({ default: module.OfficialDraftEditor })))
 
 export function WorkspaceApplication({ initialCallback, initialRegistrationReturn }: {
   initialCallback?: AuthorizationReturn; initialRegistrationReturn?: RegistrationReturn
@@ -169,6 +172,8 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const location = useLocation()
   const navigate = useNavigate()
   const accountMatch = useMatch('/tenants/:tid/authorizers/:appid/*')
+  const editorMatch = useMatch('/tenants/:tid/authorizers/:appid/content/editor')
+  const contentMatch = useMatch('/tenants/:tid/authorizers/:appid/content')
   const appid = accountMatch?.params.appid === 'return' ? undefined : accountMatch?.params.appid
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
@@ -193,8 +198,15 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const changed = () => { refresh(); reload() }
   const accountRemoved = () => { refreshAccounts(); void navigate(workspaceHome(tid), { replace: true }) }
 
+  const contentAccount = contentMatch && accounts.status === 'success' ? accounts.data.items.find(item => item.appid === appid && item.account_type === 1) : undefined
+  if (editorMatch?.params.appid) {
+    if (detail.status === 'error') return <main className="work-main"><RequestError error={detail.error} retry={refresh} /></main>
+    if (detail.status === 'loading') return <Loading />
+    return <Suspense fallback={<Loading />}><OfficialDraftEditor workspace={detail.data} appid={editorMatch.params.appid} /></Suspense>
+  }
+
   return <div className="workspace-layout">
-    <header className="top-bar"><Brand /><div className="top-bar-actions">
+    <header className="top-bar"><Brand />{contentAccount && <OfficialContentIdentity account={contentAccount} />}<div className="top-bar-actions">
       <NotificationTrigger to={`${base}/notifications`} />
       <Dropdown trigger={['click']} placement="bottomRight" autoFocus open={workspaceMenuOpen} onOpenChange={setWorkspaceMenuOpen}
         popupRender={menu => <div className="top-bar-popup top-bar-workspace-popup"><div className="top-bar-popup-title">切换工作空间</div>{menu}</div>}

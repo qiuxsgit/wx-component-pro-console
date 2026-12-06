@@ -20,12 +20,14 @@ interface Options extends Omit<RequestInit, 'body'> {
 
 export async function api<T>(path: ApiPath, { body, ...options }: Options = {}): Promise<T> {
   const headers = new Headers(options.headers)
-  if (body !== undefined) headers.set('Content-Type', 'application/json')
+  const form = body instanceof FormData
+  if (body !== undefined && !form) headers.set('Content-Type', 'application/json')
+  if (path.includes('/content/') && options.method && options.method !== 'GET') headers.set('X-Workspace-Request', '1')
   const response = await fetch(`/api/v1${path}`, {
     ...options,
     credentials: 'same-origin',
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: form ? body : body === undefined ? undefined : JSON.stringify(body),
   })
   return readEnvelope<T>(response)
 }
@@ -43,6 +45,7 @@ export async function getSiteBrand(signal: AbortSignal) {
 }
 
 async function readEnvelope<T>(response: Response, notifySession = true): Promise<T> {
+  if (response.status === 413) throw new ApiError('文件超过上传大小限制，请选择较小的文件。', 413)
   if (!response.headers.get('Content-Type')?.includes('application/json')) {
     if (notifySession && response.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event('workspace-session-expired'))
     throw new ApiError('暂时无法连接，请稍后再试。', response.status)
