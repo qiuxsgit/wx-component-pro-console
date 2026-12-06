@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Empty, Form, Input, Modal, Select, Space, Table, Tag } from 'antd'
 import { Link } from 'react-router-dom'
+import { focusFormError } from '../lib/accountForms'
 import { api, ApiError, errorText, imageApi, type ApiPath } from '../lib/api'
 import { authorizerPath, workspacePath, type WorkspaceDetail } from '../lib/model'
 import { useRequest } from '../lib/useRequest'
@@ -47,7 +48,8 @@ function QRCode({ path, close }: { path: ApiPath; close: () => void }) {
   </Modal>
 }
 
-interface Template { template_id: string; user_version: string; user_desc: string }
+interface Template { template_id: string; user_version: string; user_desc: string; template_type: number; create_time: number }
+interface CommitFields { template: string; version: string; desc?: string; extra?: string }
 function parseJSON(text: string, array: boolean) {
   let data: unknown
   try { data = JSON.parse(text) } catch { throw Error('JSON 格式有误，请检查括号、引号和逗号。') }
@@ -61,20 +63,33 @@ function VersionAction({ action, slots, path, appid, tenantID, close, reload, do
   action: Operation; slots: Slots; path: ApiPath; appid: string; tenantID: string
   close: () => void; reload: () => void; done: (message: string) => void
 }) {
-  const [templates, retryTemplates] = useRequest<{ items: Template[] }>(action === 'commit' ? `${workspacePath(tenantID)}/templates` : null)
+  const isCommit = action === 'commit'
+  const [commitForm] = Form.useForm<CommitFields>()
+  const [templates, retryTemplates] = useRequest<{ items: Template[] }>(isCommit ? `${workspacePath(tenantID)}/templates` : null)
   const [history, retryHistory] = useRequest<{ items: { user_version: string; user_desc: string }[] }>(action === 'revert' ? `${path}/history-versions` : null)
-  const [template, setTemplate] = useState('')
-  const [version, setVersion] = useState('')
   const [desc, setDesc] = useState(action === 'audit' ? slots.trial?.user_desc ?? '' : '')
   const [extra, setExtra] = useState('')
   const [feedback, setFeedback] = useState('')
   const [target, setTarget] = useState('')
   const [stale, setStale] = useState(false)
-  async function submit() {
+  const availableTemplates = templates.status === 'success'
+    ? [...templates.data.items].sort((a, b) => b.create_time - a.create_time) : []
+  async function submit(): Promise<void | false> {
     let body: object | undefined
-    if (action === 'commit') {
-      if (!template || !version.trim()) throw Error('请选择模板并填写版本号。')
-      body = { template_id: template, user_version: version.trim(), user_desc: desc, ext_json: JSON.stringify({ ...(extra.trim() ? parseJSON(extra, false) : {}), extAppid: appid }) }
+    if (isCommit) {
+      const fields = await commitForm.validateFields().catch(() => undefined)
+      if (!fields) {
+        const invalid = (['template', 'version', 'extra'] as const).find(field => commitForm.getFieldError(field).length)
+        if (invalid) focusFormError(commitForm, [invalid])
+        return false
+      }
+      const config = fields.extra?.trim()
+      body = {
+        template_id: fields.template,
+        user_version: fields.version.trim(),
+        user_desc: fields.desc ?? '',
+        ext_json: JSON.stringify({ ...(config ? parseJSON(config, false) : {}), extAppid: appid }),
+      }
     } else if (action === 'audit') body = { version_desc: desc, feedback_info: feedback, item_list: extra.trim() ? parseJSON(extra, true) : undefined }
     else if (action === 'revert') body = { app_version: target }
     try {
@@ -92,17 +107,50 @@ function VersionAction({ action, slots, path, appid, tenantID, close, reload, do
       throw e
     }
   }
-  return <ActionModal title={actions[action]} close={close} run={submit} danger={['release', 'withdraw', 'revert'].includes(action)}
-    disabled={stale || action === 'commit' && (!template || !version.trim()) || action === 'revert' && history.status !== 'success'}>
-    {action === 'commit' && <Form layout="vertical">
+  return <ActionModal title={isCommit ? <>
+    <div>提交代码</div>
+    <div className="subtle" style={{ marginTop: 4, fontWeight: 400 }}>目标小程序 <span className="account-detail-mono">{appid}</span></div>
+  </> : actions[action]} close={close} run={submit} danger={['release', 'withdraw', 'revert'].includes(action)}
+    okText={isCommit ? '上传为体验版' : undefined}
+    modalProps={isCommit ? { width: 680, styles: {
+      container: { display: 'flex', flexDirection: 'column', maxHeight: 'min(760px, calc(100dvh - 32px))' },
+      header: { flexShrink: 0, paddingBottom: 14, borderBottom: '1px solid var(--ant-color-border-secondary)' },
+      body: { minHeight: 0, overflowY: 'auto', padding: '4px 2px 0' },
+      footer: { flexShrink: 0, paddingTop: 12, borderTop: '1px solid var(--ant-color-border-secondary)' },
+    } } : undefined}
+    footerNotice={isCommit ? (slots.trial ? <Alert type="warning" showIcon
+      title={<>上传将覆盖当前体验版 <strong className="account-detail-mono">{slots.trial.user_version || '（无版本号）'}</strong>。</>} /> : null) : undefined}
+    disabled={stale || isCommit && availableTemplates.length === 0 || action === 'revert' && history.status !== 'success'}>
+    {isCommit && <Form form={commitForm} layout="vertical" requiredMark={false}>
       {templates.status !== 'success' ? <ReadState error={templates.status === 'error' && templates.error} retry={retryTemplates} /> :
-        <Form.Item label="代码模板" htmlFor="template"><Select id="template" value={template || undefined} placeholder="选择工作空间可用的模板"
-          notFoundContent="暂无可用模板，请联系平台管理员" options={templates.data.items.map(t => ({ value: t.template_id, label: `#${t.template_id} · ${t.user_version} ${t.user_desc}` }))}
-          onChange={value => { setTemplate(value); const t = templates.data.items.find(t => t.template_id === value); setVersion(t?.user_version ?? ''); setDesc(t?.user_desc ?? '') }} /></Form.Item>}
-      <Form.Item label="版本号" htmlFor="version"><Input id="version" value={version} onChange={e => setVersion(e.target.value)} /></Form.Item>
-      <Form.Item label="版本说明" htmlFor="desc"><Input.TextArea id="desc" value={desc} onChange={e => setDesc(e.target.value)} /></Form.Item>
-      <Form.Item label="扩展配置（选填，JSON 对象）" htmlFor="extra"><Input.TextArea id="extra" value={extra} onChange={e => setExtra(e.target.value)} /></Form.Item>
-      {slots.trial && <Alert type="warning" title={`提交后将替换当前体验版 ${slots.trial.user_version}。`} />}
+        availableTemplates.length === 0 ? <Alert type="info" showIcon title="暂无可用模板，请联系平台管理员" /> :
+          <Form.Item name="template" label="代码模板" rules={[{ required: true, message: '请选择代码模板' }]}
+            extra="选择后自动填入版本号和版本说明，可继续编辑。">
+            <Select placeholder="选择工作空间可用的模板" options={availableTemplates.map(t => ({
+              value: t.template_id,
+              label: `${t.user_version || '（无版本号）'} · #${t.template_id} · ${t.template_type === 1 ? '标准模板' : '普通模板'}`,
+              description: t.user_desc,
+              created: t.create_time,
+            }))} optionRender={({ data }) => <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+              <strong>{data.label}</strong>
+              {data.description && <div>{data.description}</div>}
+              {data.created > 0 && <div className="subtle">{new Date(data.created * 1000).toLocaleString('zh-CN', { hour12: false })}</div>}
+            </div>} onChange={value => {
+              const selected = availableTemplates.find(t => t.template_id === value)
+              if (selected) commitForm.setFieldsValue({ version: selected.user_version, desc: selected.user_desc })
+            }} />
+          </Form.Item>}
+      <Form.Item name="version" label="版本号" rules={[{ required: true, whitespace: true, message: '请输入版本号' }]}>
+        <Input className="account-detail-mono" style={{ maxWidth: 216 }} placeholder="例如 1.4.6" />
+      </Form.Item>
+      <Form.Item name="desc" label="版本说明">
+        <Input.TextArea rows={3} placeholder="填写本次更新内容" />
+      </Form.Item>
+      <Form.Item name="extra" label={<>扩展配置 <span className="subtle" style={{ marginInlineStart: 6 }}>可选</span></>}
+        extra={<>填写 JSON 对象即可。提交时会自动填入目标小程序的 <code>extAppid</code>。</>}
+        rules={[{ validator: async (_, value?: string) => { if (value?.trim()) parseJSON(value, false) } }]}>
+        <Input.TextArea rows={3} className="account-detail-mono" placeholder={'{"ext":{}}'} spellCheck={false} />
+      </Form.Item>
     </Form>}
     {action === 'audit' && <Form layout="vertical"><p>提交体验版 {slots.trial?.user_version} 给微信审核。</p>
       <Form.Item label="版本说明" htmlFor="audit-desc"><Input.TextArea id="audit-desc" value={desc} onChange={e => setDesc(e.target.value)} /></Form.Item>

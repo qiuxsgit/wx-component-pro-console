@@ -25,7 +25,7 @@ export const confirmPasswordRules: FormItemProps['rules'] = [
 export function focusFormError(form: FormInstance, field: (string | number)[]) {
   const control = form.getFieldInstance(field)
   control?.focus()
-  const input: HTMLInputElement | undefined = control?.input
+  const input: HTMLElement | undefined = control?.input ?? control?.nativeElement
   if (!input || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const frame = input.closest('.ant-input-password') ?? input
   frame.getAnimations().forEach(animation => animation.cancel())
