@@ -1,5 +1,5 @@
 import { Alert, Button, Dropdown, Menu, Modal } from 'antd'
-import { ApartmentOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { AccountNavigation } from './AccountNavigation'
@@ -10,7 +10,7 @@ import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Wo
 import { useRequest } from './lib/useRequest'
 import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccounts, Workbench } from './pages/Accounts'
 import { Auth } from './pages/Auth'
-import { MiniProgramRegistrationReturn } from './pages/MiniProgramRegistration'
+import { MiniProgramRegistrationPage } from './pages/MiniProgramRegistration'
 import { Profile } from './pages/Profile'
 import { OperationLogs, Templates } from './pages/Records'
 import { CreateWorkspace, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
@@ -181,6 +181,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const detailName = detail.status === 'success' ? detail.data.name.trim() : ''
   const workspaceName = detailName || spaces.find(space => space.tenant_id === tid)?.name.trim() || '工作空间'
   const names: [string, string, ReactNode][] = [
+    ...(canAuthorize ? [['mini-program-registration', '注册小程序', <AppstoreAddOutlined />] as [string, string, ReactNode]] : []),
     ['templates', '代码模板', <BookOutlined />],
     ['team', '团队', <TeamOutlined />], ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
     ['settings', '工作空间设置', <SettingOutlined />],
@@ -265,8 +266,8 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route index element={<Navigate to={`${base}/workbench`} replace />} />
         <Route path="workbench" element={<Workbench workspace={detail.data} accounts={accounts} retry={refreshAccounts} onAuthorize={setAuthorization} />} />
         <Route path="authorizers" element={<Navigate to={workspaceHome(tid)} replace />} />
-        <Route path="mini-program-registration/:attemptId" element={canAuthorize ?
-          <MiniProgramRegistrationReturn key={location.pathname} workspace={detail.data} callback={registrationReturn} />
+        <Route path="mini-program-registration/:attemptId?" element={canAuthorize ?
+          <MiniProgramRegistrationPage workspace={detail.data} accounts={accounts.status === 'success' ? accounts.data.items : []} callback={registrationReturn} />
           : <Alert type="error" showIcon title="你没有查看注册进度的权限" />} />
         <Route path="authorizers/return" element={<ReturnPage id={tid} callback={callback} />} />
         <Route path="authorizers/:appid" element={<AccountRoute workspace={detail.data} onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />

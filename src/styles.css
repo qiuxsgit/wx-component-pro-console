@@ -243,10 +243,16 @@ h2 { font-size: 16px; font-weight: 650; }
   border-radius: var(--ant-border-radius);
   background: var(--ant-color-fill-quaternary);
 }
-.registration-entry-actions { display: flex; gap: 6px; }
 .registration-entry h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .registration-entry p { margin: 1px 0 0; }
-.registration-source { margin: 0 0 14px; }
+.registration-flow h2:focus { outline: none; }
+.registration-steps { margin: 12px 0 14px; }
+.registration-steps .ant-steps-item-content { color: var(--ant-color-text-secondary); }
+.registration-steps .registration-step-warning .ant-steps-item-icon { color: var(--ant-color-warning-text); background: var(--ant-color-warning-bg); }
+.registration-steps .registration-step-warning .ant-steps-item-content { color: var(--ant-color-warning-text); }
+.registration-step-content { padding: 13px 14px; border: 1px solid var(--ant-color-border-secondary); border-radius: var(--ant-border-radius); background: var(--ant-color-fill-quaternary); }
+.registration-step-content h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.registration-picker > :is(.ant-input-affix-wrapper, .ant-input, .registration-options, .registration-actions) { max-width: 520px; }
 .registration-label { display: block; margin-bottom: 6px; font-weight: 600; }
 .registration-options {
   margin-top: 8px;
@@ -254,36 +260,40 @@ h2 { font-size: 16px; font-weight: 650; }
   overflow: auto;
   border: 1px solid var(--ant-color-border-secondary);
   border-radius: var(--ant-border-radius);
+  background: var(--ant-color-bg-container);
 }
 .registration-options .ant-radio-group { display: flex; flex-direction: column; }
 .registration-options .ant-radio-wrapper { margin: 0; padding: 8px 12px; align-items: center; }
 .registration-options .ant-radio-wrapper + .ant-radio-wrapper { border-top: 1px solid var(--ant-color-border-secondary); }
 .registration-options .ant-radio-wrapper-checked { background: var(--ant-color-primary-bg); }
 .registration-options .ant-radio-wrapper .subtle { display: block; }
-.registration-note { margin: 12px 0 0; }
+.registration-note { margin: 8px 0 0; }
+.registration-step-content > .registration-note:first-child { margin: 0 0 8px; }
 .registration-outcome {
-  margin: 0;
-  padding: 0 12px;
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: var(--ant-border-radius);
-}
-.registration-outcome > div {
   display: grid;
-  grid-template-columns: 126px minmax(0, 1fr);
-  align-items: center;
-  min-height: 36px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 12px 0 0;
+  padding: 8px 0;
+  border-block: 1px solid var(--ant-color-border-secondary);
 }
-.registration-outcome > div + div { border-top: 1px solid var(--ant-color-border-secondary); }
-.registration-outcome dt { color: var(--ant-color-text-secondary); }
-.registration-outcome dd { margin: 0; }
-.registration-return { max-width: 560px; }
+.registration-outcome dt { color: var(--ant-color-text-secondary); font-size: 12px; }
+.registration-outcome dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.registration-id { font: 12px/1.5 ui-monospace, 'SF Mono', Menlo, monospace; }
+.registration-page time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .registration-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--ant-color-border-secondary);
+  margin-top: 12px;
 }
+.registration-actions:empty { display: none; }
+.registration-records-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 16px; border-bottom: 1px solid var(--ant-color-border-secondary); }
+.registration-records .ant-table-pagination { padding-inline: 16px; }
+.registration-records .registration-record-current > td { background: var(--ant-color-primary-bg); }
+.registration-page .ant-tag.ant-tag-filled.ant-tag-success:not(.ant-tag-disabled) { color: var(--ant-color-success-text); }
+.registration-page .ant-tag.ant-tag-filled.ant-tag-warning:not(.ant-tag-disabled) { color: var(--ant-color-warning-text); }
+.registration-page .ant-tag.ant-tag-filled.ant-tag-error:not(.ant-tag-disabled) { color: var(--ant-color-error-text); }
+.registration-page .ant-tag.ant-tag-filled.ant-tag-processing:not(.ant-tag-disabled) { color: var(--ant-color-info-text); }

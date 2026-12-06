@@ -19,7 +19,7 @@ test('cleans callback before retaining one-time parameters and preserves large I
 test('shares confirmation across mounts and announces the application in its original workspace', async () => {
   const callback = { tid: '100', id: '9007199254740995', state: 'once', ticket: 'ticket' }
   const attempt: RegistrationAttempt = { id: callback.id, status: 'succeeded', verification: 'unverified',
-    source_name: '示例公众号', source_appid: 'wxsource', expires_at: '2026-12-06T14:00:00Z', appid: 'wxnew' }
+    source_name: '示例公众号', source_appid: 'wxsource', created_at: '2026-12-06T13:50:00Z', expires_at: '2026-12-06T14:00:00Z', appid: 'wxnew' }
   request.mockResolvedValueOnce(attempt)
   const first = confirmRegistration(callback)
   expect(confirmRegistration({ ...callback })).toBe(first)

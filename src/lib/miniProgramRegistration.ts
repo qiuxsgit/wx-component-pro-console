@@ -14,6 +14,7 @@ export interface RegistrationAttempt {
   source_name: string
   status: 'awaiting_confirmation' | 'processing' | 'succeeded' | 'partial' | 'failed' | 'expired' | 'cancelled' | 'unknown'
   verification: 'unknown' | 'unverified' | 'verified'
+  created_at: string
   expires_at: string
   appid?: string
   recovery?: 'authorize_existing' | 'contact_platform'
@@ -35,9 +36,11 @@ export interface RegistrationConflict {
 }
 
 export type RegistrationStart = { attempt: RegistrationAttempt; url: string } | { conflict: RegistrationConflict }
+export interface RegistrationPageData { items: RegistrationAttempt[]; total: number }
 
 export const registrationAttemptsPath = (tid: string) => `${workspacePath(tid)}/mini-program-registrations` as const
-export const registrationResultPath = (tid: string, id: string) => `${workspacePath(tid)}/mini-program-registration/${encodeURIComponent(id)}` as const
+export const registrationPagePath = (tid: string) => `${workspacePath(tid)}/mini-program-registration` as const
+export const registrationResultPath = (tid: string, id: string) => `${registrationPagePath(tid)}/${encodeURIComponent(id)}` as const
 
 export function captureRegistrationReturn(url: URL, replace: (path: string) => void): RegistrationReturn | undefined {
   const match = /^\/tenants\/([1-9]\d*)\/mini-program-registration\/([1-9]\d*)\/?$/.exec(url.pathname)
@@ -50,10 +53,6 @@ export function captureRegistrationReturn(url: URL, replace: (path: string) => v
 
 export function registrationPending(attempt: RegistrationAttempt) {
   return attempt.status === 'awaiting_confirmation' || attempt.status === 'processing'
-}
-
-export function registrationNeedsAttention(attempt?: RegistrationAttempt | null) {
-  return !!attempt && (registrationPending(attempt) || attempt.status === 'partial' || attempt.status === 'unknown')
 }
 
 export function announceRegistration(tid: string, attempt: RegistrationAttempt) {

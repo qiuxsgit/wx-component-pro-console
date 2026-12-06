@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import type { RegistrationAttempt } from '../lib/miniProgramRegistration'
-import { RegistrationOutcome } from './MiniProgramRegistration'
+import { RegistrationOutcome, RegistrationSteps } from './MiniProgramRegistration'
 
 const sample: RegistrationAttempt = { id: '9007199254740993', source_name: '示例公众号', source_appid: 'wxsource',
-  status: 'partial', verification: 'unverified', appid: 'wxmini', recovery: 'authorize_existing', expires_at: '2026-12-06T14:00:00Z' }
+  status: 'partial', verification: 'unverified', appid: 'wxmini', recovery: 'authorize_existing',
+  created_at: '2026-12-06T13:50:00Z', expires_at: '2026-12-06T14:00:00Z' }
 
 it('保留已创建的 AppID，分别提示未获得授权和未完成归属', () => {
   const authorization = renderToStaticMarkup(<RegistrationOutcome attempt={sample} />)
@@ -23,4 +24,28 @@ it('结果待确认时提供来源及尝试编号', () => {
   expect(page).toContain('小程序管理')
   expect(page).toContain('9007199254740993')
   expect(page).not.toContain('wxmini')
+})
+
+it('分步展示扫码确认、微信创建与工作空间归属', () => {
+  const awaiting = renderToStaticMarkup(<RegistrationSteps attempt={{ ...sample, status: 'awaiting_confirmation', appid: undefined }} />)
+  expect(awaiting).toContain('等待扫码')
+  expect(awaiting).not.toContain('注册成功')
+
+  const processing = renderToStaticMarkup(<RegistrationSteps attempt={{ ...sample, status: 'processing' }} />)
+  expect(processing).toContain('注册成功')
+  expect(processing).toContain('正在处理')
+
+  const partial = renderToStaticMarkup(<RegistrationSteps attempt={sample} />)
+  expect(partial).toContain('注册成功')
+  expect(partial).toContain('待完成授权')
+  expect(partial).not.toContain('已加入')
+
+  const bound = renderToStaticMarkup(<RegistrationSteps attempt={{ ...sample, status: 'succeeded' }} />)
+  expect(bound).toContain('已确认')
+  expect(bound).toContain('注册成功')
+  expect(bound).toContain('已加入')
+
+  const expired = renderToStaticMarkup(<RegistrationSteps attempt={{ ...sample, status: 'expired', appid: undefined }} />)
+  expect(expired).toContain('已过期')
+  expect(expired).not.toContain('已确认')
 })
