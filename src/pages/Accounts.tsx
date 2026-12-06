@@ -4,11 +4,13 @@ import { Alert, Avatar, Button, Empty, List, Modal, Tabs, Typography } from 'ant
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { authorizationType, claimAuthorization, notifyAuthorized, watchAuthorization, type AuthorizationReturn } from '../lib/authorization'
+import { announceRegistration, registrationAttemptsPath, registrationNeedsAttention, type RegistrationAttempt } from '../lib/miniProgramRegistration'
 import { authorizerPath, roleLabels, wechatType, workspaceHome, workspacePath, type Invitation, type WeChatAccount, type WeChatAccountKind, type WorkspaceDetail } from '../lib/model'
 import { permissionName } from '../lib/permissionNames'
 import { useRequest } from '../lib/useRequest'
 import { AccountLabel, AccountStatus, Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools } from './AccountTools'
+import { MiniProgramRegistration } from './MiniProgramRegistration'
 import { LegacyMPSettingsNotice } from './MPSettings'
 import { ScanCode } from './ScanCode'
 
@@ -27,9 +29,19 @@ export function AuthorizationDialog({ workspace, account, onClose }: {
   const [pendingKind, setPendingKind] = useState<WeChatAccountKind>()
   const [scanKind, setScanKind] = useState<WeChatAccountKind>()
   const [error, setError] = useState('')
+  const [registration, setRegistration] = useState<{ attempt: RegistrationAttempt | null }>()
+  const [registrationTitle, setRegistrationTitle] = useState('注册小程序')
+  const registrationTrigger = useRef<HTMLButtonElement>(null)
   const pending = useRef<{ controller: AbortController; tab: Window }>(undefined)
   const accountKind = account ? wechatType(account) : undefined
   const adding = !account && !scanKind
+  const [latestRegistration, reloadLatest] = useRequest<RegistrationAttempt | null>(
+    adding && open ? `${registrationAttemptsPath(id)}/latest` : null)
+  const recent = latestRegistration.status === 'success' ? latestRegistration.data : null
+  const resume = registrationNeedsAttention(recent)
+  useEffect(() => {
+    if (recent) announceRegistration(id, recent)
+  }, [id, recent])
 
   const cancelPending = useCallback(() => {
     pending.current?.controller.abort()
@@ -95,14 +107,22 @@ export function AuthorizationDialog({ workspace, account, onClose }: {
       disabled={pendingKind !== undefined} onClick={() => setScanKind(kind)}>微信扫码</Button>
   }
 
-  return <Modal centered width={adding ? 840 : 470} className={adding ? 'authorization-add-modal' : undefined}
-    title={scanKind ? '微信扫码授权' : account ? '重新授权' : '添加微信账号'}
+  function backToAuthorization() {
+    setRegistration(undefined)
+    reloadLatest()
+    requestAnimationFrame(() => registrationTrigger.current?.focus())
+  }
+
+  return <Modal centered width={registration ? 560 : adding ? 840 : 470} className={adding && !registration ? 'authorization-add-modal' : undefined}
+    title={registration ? registrationTitle : scanKind ? '微信扫码授权' : account ? '重新授权' : '添加微信账号'}
     open={open} onCancel={close} afterClose={onClose} mask={{ closable: false }} focusable={{ focusTriggerAfterClose: true }}
-    footer={scanKind ? null : <div className="authorization-footer">
+    footer={scanKind || registration ? null : <div className="authorization-footer">
       {adding && <a href="https://mp.weixin.qq.com/" target="_blank" rel="noopener noreferrer">前往微信公众平台创建账号 <ExportOutlined aria-hidden /></a>}
       <Button onClick={close}>关闭</Button>
     </div>}>
-    {scanKind ? <>
+    {registration ? <MiniProgramRegistration workspace={workspace} initialAttempt={registration.attempt}
+      open={open} onTitle={setRegistrationTitle} onBack={backToAuthorization} onClose={close} onView={viewAccount} />
+      : scanKind ? <>
       <p className="authorization-workspace subtle">当前工作空间「{workspace.name}」</p>
       <ScanCode id={id} authType={authorizationType(scanKind)} open={open}
         onSuccess={appid => notifyAuthorized(id, appid)} onClose={close} onReturn={viewAccount} />
@@ -121,6 +141,15 @@ export function AuthorizationDialog({ workspace, account, onClose }: {
             <div className="authorization-card-actions">{computerButton(kind)}{scanButton(kind)}</div>
           </section>)}
         </div>
+        <section className="registration-entry">
+          <div><h3>复用公众号主体</h3><p className="subtle">使用当前工作空间符合条件的公众号或服务号注册。</p></div>
+          <div className="registration-entry-actions">
+            {recent && !resume && <Button type="link" disabled={pendingKind !== undefined}
+              onClick={() => setRegistration({ attempt: recent })}>查看上次结果</Button>}
+            <Button ref={registrationTrigger} disabled={pendingKind !== undefined}
+              onClick={() => setRegistration({ attempt: resume ? recent : null })}>{resume ? '查看注册进度' : '注册小程序'}</Button>
+          </div>
+        </section>
       </>}
       <div className="authorization-feedback" aria-live="polite">{error && <Alert type="error" title={error} showIcon />}</div>
     </>}

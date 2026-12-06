@@ -4,14 +4,17 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { WorkspaceApplication } from './workspace'
 import { captureAuthorization } from './lib/authorization'
+import { captureRegistrationReturn } from './lib/miniProgramRegistration'
 import { BrandProvider } from './ui'
 import 'antd/dist/reset.css'
 import './styles.css'
 
-const callback = captureAuthorization(new URL(window.location.href), path => window.history.replaceState(window.history.state, '', path))
+const cleanURL = (path: string) => window.history.replaceState(window.history.state, '', path)
+const callback = captureAuthorization(new URL(window.location.href), cleanURL)
+const registrationReturn = captureRegistrationReturn(new URL(window.location.href), cleanURL)
 createRoot(document.getElementById('root')!).render(
   <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={{ cssVar: { key: 'workspace' }, token: { colorPrimary: '#1677ff', borderRadius: 8, borderRadiusLG: 12, controlHeight: 32,
     fontFamily: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif' } }}>
-    <App><BrandProvider><BrowserRouter><WorkspaceApplication initialCallback={callback} /></BrowserRouter></BrandProvider></App>
+    <App><BrandProvider><BrowserRouter><WorkspaceApplication initialCallback={callback} initialRegistrationReturn={registrationReturn} /></BrowserRouter></BrandProvider></App>
   </ConfigProvider>,
 )

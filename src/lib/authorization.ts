@@ -9,17 +9,25 @@ export function authorizationType(kind: WeChatAccountKind): 1 | 2 {
 
 const authorizationChannel = (id: string) => new BroadcastChannel(`wechat-authorization:${id}`)
 
-export function notifyAuthorized(tid: string, appid?: string) {
+export function notifyAuthorized(tid: string, appid?: string, registrationAttemptID?: string) {
   const channel = authorizationChannel(tid)
-  channel.postMessage({ type: 'authorized', appid })
+  channel.postMessage({ type: 'authorized', appid, registrationAttemptID })
   channel.close()
 }
 
 export function watchAuthorization(tid: string, onAuthorized: (appid?: string) => void) {
   const channel = authorizationChannel(tid)
+  const registrations = new Set<string>()
   channel.onmessage = ({ data }) => {
     if (data === 'authorized') onAuthorized()
-    else if (data?.type === 'authorized') onAuthorized(data.appid)
+    else if (data?.type === 'authorized') {
+      const id = data.registrationAttemptID
+      if (typeof id === 'string') {
+        if (registrations.has(id)) return
+        registrations.add(id)
+      }
+      onAuthorized(data.appid)
+    }
   }
   return () => channel.close()
 }

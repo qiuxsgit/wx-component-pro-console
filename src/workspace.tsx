@@ -5,10 +5,12 @@ import { Link, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useP
 import { AccountNavigation } from './AccountNavigation'
 import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
+import type { RegistrationReturn } from './lib/miniProgramRegistration'
 import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
 import { useRequest } from './lib/useRequest'
 import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccounts, Workbench } from './pages/Accounts'
 import { Auth } from './pages/Auth'
+import { MiniProgramRegistrationReturn } from './pages/MiniProgramRegistration'
 import { Profile } from './pages/Profile'
 import { OperationLogs, Templates } from './pages/Records'
 import { CreateWorkspace, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
@@ -16,9 +18,12 @@ import { Team } from './pages/Team'
 import { WorkspaceSettings } from './pages/WorkspaceSettings'
 import { AccountIdentity, Brand, Loading, NotificationTrigger, RequestError } from './ui'
 
-export function WorkspaceApplication({ initialCallback }: { initialCallback?: AuthorizationReturn }) {
+export function WorkspaceApplication({ initialCallback, initialRegistrationReturn }: {
+  initialCallback?: AuthorizationReturn; initialRegistrationReturn?: RegistrationReturn
+}) {
   const [account, setAccount] = useState<Account | null>()
   const [callback, setCallback] = useState(initialCallback)
+  const [registrationReturn, setRegistrationReturn] = useState(initialRegistrationReturn)
   const [failure, setFailure] = useState<unknown>()
   const [banner, setBanner] = useState('')
   const [load, setLoad] = useState(0)
@@ -34,8 +39,10 @@ export function WorkspaceApplication({ initialCallback }: { initialCallback?: Au
       if (!controller.signal.aborted) setAccount(value)
     }).catch(error => {
       if (controller.signal.aborted) return
-      if (error instanceof ApiError && error.code === 401) setAccount(null)
-      else setFailure(error)
+      if (error instanceof ApiError && error.code === 401) {
+        setAccount(null)
+        setRegistrationReturn(undefined)
+      } else setFailure(error)
     })
     return () => controller.abort()
   }, [load])
@@ -45,6 +52,7 @@ export function WorkspaceApplication({ initialCallback }: { initialCallback?: Au
     function expired() {
       setAccount(null)
       setCallback(undefined)
+      setRegistrationReturn(undefined)
       setBanner('登录已过期，请重新登录。')
       const path = location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname
       void navigate('/login', { replace: true, state: { returnTo: path } })
@@ -69,6 +77,7 @@ export function WorkspaceApplication({ initialCallback }: { initialCallback?: Au
   function reset(message = '密码已保存，请重新登录。', nextPath = returnTo) {
     setAccount(null)
     setCallback(undefined)
+    setRegistrationReturn(undefined)
     setBanner(message)
     void navigate('/login', { replace: true, state: { returnTo: nextPath } })
   }
@@ -80,6 +89,7 @@ export function WorkspaceApplication({ initialCallback }: { initialCallback?: Au
       await api('/auth/logout', { method: 'POST' })
       setAccount(null)
       setCallback(undefined)
+      setRegistrationReturn(undefined)
       setLogout(false)
       setBanner('')
       await navigate('/login', { replace: true })
@@ -90,7 +100,7 @@ export function WorkspaceApplication({ initialCallback }: { initialCallback?: Au
     <Route path="/login" element={account ? <Navigate to={returnTo} replace /> : <Auth key="login" page="login" account={null} onLogin={logIn} onReset={reset} banner={banner} />} />
     <Route path="/register" element={account ? <Navigate to={returnTo} replace /> : <Auth key="register" page="register" account={null} onLogin={logIn} onReset={reset} />} />
     <Route path="/password" element={<Auth key="password" page="password" account={account} onLogin={logIn} onReset={reset} />} />
-    <Route path="/*" element={account ? <SignedIn key={account.account_id} account={account} callback={callback} onLogout={() => setLogout(true)}
+    <Route path="/*" element={account ? <SignedIn key={account.account_id} account={account} callback={callback} registrationReturn={registrationReturn} onLogout={() => setLogout(true)}
       onNicknameChange={nickname => setAccount(current => current && { ...current, nickname })}
       onReauthenticate={message => reset(message, location.pathname)} /> :
       <Navigate to="/login" replace state={{ returnTo: location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname }} />} />
@@ -109,7 +119,9 @@ interface AccountActions {
   onReauthenticate: (message: string) => void
 }
 
-function SignedIn({ account, callback, onLogout, ...profileActions }: AccountActions & { account: Account; callback?: AuthorizationReturn }) {
+function SignedIn({ account, callback, registrationReturn, onLogout, ...profileActions }: AccountActions & {
+  account: Account; callback?: AuthorizationReturn; registrationReturn?: RegistrationReturn
+}) {
   const [spaces, reload] = useRequest<Workspace[]>('/tenants')
   const [creating, setCreating] = useState(false)
   const navigate = useNavigate()
@@ -132,7 +144,7 @@ function SignedIn({ account, callback, onLogout, ...profileActions }: AccountAct
         onCreated={created} onAccepted={accepted} onLogout={onLogout} />} />
     <Route path="invitations" element={<Navigate to={{ pathname: '/notifications', search, hash }} replace />} />
     <Route path="notifications" element={<EntryNotifications account={account} onAccepted={accepted} onLogout={onLogout} />} />
-    <Route path="tenants/:tid/*" element={<WorkspaceRoute account={account} spaces={list} callback={callback}
+    <Route path="tenants/:tid/*" element={<WorkspaceRoute account={account} spaces={list} callback={callback} registrationReturn={registrationReturn}
       onSelect={open} onCreate={() => setCreating(true)} onInvitationAccepted={accepted} onLogout={onLogout} reload={reload} {...profileActions} />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
@@ -141,7 +153,7 @@ function SignedIn({ account, callback, onLogout, ...profileActions }: AccountAct
 }
 
 interface WorkspaceProps extends AccountActions {
-  account: Account; spaces: Workspace[]; callback?: AuthorizationReturn; onSelect: (id: string) => void
+  account: Account; spaces: Workspace[]; callback?: AuthorizationReturn; registrationReturn?: RegistrationReturn; onSelect: (id: string) => void
   onCreate: () => void; onInvitationAccepted: (id: string) => void; reload: () => void
 }
 
@@ -150,7 +162,7 @@ function WorkspaceRoute(props: WorkspaceProps) {
   return <WorkspaceShell key={tid} tid={tid} {...props} />
 }
 
-function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, onInvitationAccepted, onLogout, onNicknameChange, onReauthenticate, reload }: WorkspaceProps & { tid: string }) {
+function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, onSelect, onCreate, onInvitationAccepted, onLogout, onNicknameChange, onReauthenticate, reload }: WorkspaceProps & { tid: string }) {
   const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid))
   const [accounts, refreshAccounts] = useWeChatAccounts(detail.status === 'success' ? tid : null)
   const [authorization, setAuthorization] = useState<WeChatAccount | null | undefined>()
@@ -253,6 +265,9 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
         <Route index element={<Navigate to={`${base}/workbench`} replace />} />
         <Route path="workbench" element={<Workbench workspace={detail.data} accounts={accounts} retry={refreshAccounts} onAuthorize={setAuthorization} />} />
         <Route path="authorizers" element={<Navigate to={workspaceHome(tid)} replace />} />
+        <Route path="mini-program-registration/:attemptId" element={canAuthorize ?
+          <MiniProgramRegistrationReturn key={location.pathname} workspace={detail.data} callback={registrationReturn} />
+          : <Alert type="error" showIcon title="你没有查看注册进度的权限" />} />
         <Route path="authorizers/return" element={<ReturnPage id={tid} callback={callback} />} />
         <Route path="authorizers/:appid" element={<AccountRoute workspace={detail.data} onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />
         <Route path="authorizers/:appid/:detail" element={<AccountRoute workspace={detail.data} onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />

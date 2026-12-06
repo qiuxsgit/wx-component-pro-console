@@ -231,3 +231,59 @@ h2 { font-size: 16px; font-weight: 650; }
 .profile-code-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .profile-feedback { min-height: 34px; }
 .profile-feedback .ant-alert { padding: 5px 10px; }
+
+.registration-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-fill-quaternary);
+}
+.registration-entry-actions { display: flex; gap: 6px; }
+.registration-entry h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.registration-entry p { margin: 1px 0 0; }
+.registration-source { margin: 0 0 14px; }
+.registration-label { display: block; margin-bottom: 6px; font-weight: 600; }
+.registration-options {
+  margin-top: 8px;
+  max-height: 172px;
+  overflow: auto;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius);
+}
+.registration-options .ant-radio-group { display: flex; flex-direction: column; }
+.registration-options .ant-radio-wrapper { margin: 0; padding: 8px 12px; align-items: center; }
+.registration-options .ant-radio-wrapper + .ant-radio-wrapper { border-top: 1px solid var(--ant-color-border-secondary); }
+.registration-options .ant-radio-wrapper-checked { background: var(--ant-color-primary-bg); }
+.registration-options .ant-radio-wrapper .subtle { display: block; }
+.registration-note { margin: 12px 0 0; }
+.registration-outcome {
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius);
+}
+.registration-outcome > div {
+  display: grid;
+  grid-template-columns: 126px minmax(0, 1fr);
+  align-items: center;
+  min-height: 36px;
+}
+.registration-outcome > div + div { border-top: 1px solid var(--ant-color-border-secondary); }
+.registration-outcome dt { color: var(--ant-color-text-secondary); }
+.registration-outcome dd { margin: 0; }
+.registration-return { max-width: 560px; }
+.registration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ant-color-border-secondary);
+}
