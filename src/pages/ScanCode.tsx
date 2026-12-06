@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
 import { QRCodeSVG } from 'qrcode.react'
 import { api, errorText } from '../lib/api'
 import { workspacePath } from '../lib/model'
 
 interface Attempt { attempt_id: string; url: string }
-interface Result { status: 'pending' | 'processing' | 'succeeded' | 'failed' | 'expired'; message?: string }
+interface Result { status: 'pending' | 'processing' | 'succeeded' | 'failed' | 'expired'; message?: string; appid?: string }
 
 export function ScanCode({ id, authType, open, onSuccess, onClose, onReturn }: {
-  id: string; authType: number; open: boolean; onSuccess: () => void; onClose: () => void; onReturn: () => void
+  id: string; authType: number; open: boolean; onSuccess: (appid?: string) => void; onClose: () => void; onReturn: (appid: string) => void
 }) {
   const [attempt, setAttempt] = useState<Attempt>()
   const [generation, setGeneration] = useState(0)
@@ -16,6 +16,7 @@ export function ScanCode({ id, authType, open, onSuccess, onClose, onReturn }: {
   const [error, setError] = useState('')
   const intro = useRef<HTMLParagraphElement>(null)
   const base = `${workspacePath(id)}/authorizers/scan-attempts` as const
+  const notifySuccess = useEffectEvent(onSuccess)
 
   useEffect(() => {
     intro.current?.focus()
@@ -33,7 +34,7 @@ export function ScanCode({ id, authType, open, onSuccess, onClose, onReturn }: {
           if (controller.signal.aborted) return
           setResult(next)
           if (next.status === 'pending' || next.status === 'processing') poll(id)
-          else if (next.status === 'succeeded') onSuccess()
+          else if (next.status === 'succeeded') notifySuccess(next.appid)
         }, fail)
       }, 2500)
     }
@@ -43,9 +44,10 @@ export function ScanCode({ id, authType, open, onSuccess, onClose, onReturn }: {
       poll(next.attempt_id)
     }, fail)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [base, authType, generation, onSuccess, open])
+  }, [base, authType, generation, open])
 
   const success = result?.status === 'succeeded'
+  const appid = success ? result.appid : undefined
   const problem = error || (result?.status === 'expired' ? '二维码已过期' : result?.status === 'failed' ? result.message || '微信授权未完成' : '')
   function renew() {
     intro.current?.focus()
@@ -64,7 +66,9 @@ export function ScanCode({ id, authType, open, onSuccess, onClose, onReturn }: {
           <p>{result?.status === 'processing' ? '正在确认微信授权。' : '等待微信授权'}</p></> : <Spin aria-label="正在获取二维码" />}
     </div>
     <div className="scan-actions">
-      <Button type={success ? 'primary' : 'default'} onClick={success ? onReturn : onClose}>{success ? '返回账号列表' : '关闭'}</Button>
+      {appid
+        ? <Button type="primary" onClick={() => onReturn(appid)}>查看账号</Button>
+        : <Button type={success ? 'primary' : 'default'} onClick={onClose}>{success ? '完成' : '关闭'}</Button>}
       {problem && <Button type="primary" onClick={renew}>重新获取二维码</Button>}
     </div>
   </>

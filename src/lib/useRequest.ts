@@ -3,7 +3,7 @@ import { api, type ApiPath } from './api'
 
 type Result<T> = { status: 'loading' } | { status: 'success'; data: T } | { status: 'error'; error: unknown }
 
-export function useRequest<T>(path: ApiPath | null): [Result<T>, () => void] {
+export function useRequest<T>(path: ApiPath | null, { keepData = false } = {}): [Result<T>, () => void] {
   const [version, setVersion] = useState(0)
   const [loaded, setLoaded] = useState<{ path: ApiPath; version: number; result: Result<T> }>()
   const retry = useCallback(() => setVersion(previous => previous + 1), [])
@@ -21,5 +21,6 @@ export function useRequest<T>(path: ApiPath | null): [Result<T>, () => void] {
     return () => controller.abort()
   }, [path, version])
 
-  return [loaded?.path === path && loaded.version === version ? loaded.result : { status: 'loading' }, retry]
+  const current = loaded?.path === path && (loaded.version === version || (keepData && loaded.result.status === 'success'))
+  return [current ? loaded.result : { status: 'loading' }, retry]
 }

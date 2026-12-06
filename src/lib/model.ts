@@ -15,12 +15,13 @@ export interface WeChatAccount {
   head_img: string
   auth_status: number
 }
+export type WeChatAccountKind = '小程序' | '公众号' | '服务号' | '公众号类'
 
 export const workspacePath = (id: string): ApiPath => `/tenants/${encodeURIComponent(id)}`
 export const authorizerPath = (id: string, appid: string): ApiPath => `${workspacePath(id)}/authorizers/${encodeURIComponent(appid)}`
 export const workspaceHome = (id: string) => `${workspacePath(id)}/workbench`
 
-export function wechatType(account: WeChatAccount): string {
+export function wechatType(account: WeChatAccount): WeChatAccountKind {
   if (account.account_type === 2) return '小程序'
   if (account.service_type === 2) return '服务号'
   if (account.service_type === 0 || account.service_type === 1) return '公众号'

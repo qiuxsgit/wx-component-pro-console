@@ -28,7 +28,8 @@ const workspace: WorkspaceDetail = { tenant_id: '100', name: '示例工作空间
 
 function renderDetail(appid: string, detail = 'permissions') {
   return renderToStaticMarkup(<MemoryRouter initialEntries={[`/tenants/100/authorizers/${appid}/${detail}`]}>
-    <Routes><Route path="/tenants/:tid/authorizers/:appid/:detail" element={<AccountDetail workspace={workspace} />} /></Routes>
+    <Routes><Route path="/tenants/:tid/authorizers/:appid/:detail" element={<AccountDetail workspace={workspace}
+      onReauthorize={vi.fn()} onRemoved={vi.fn()} />} /></Routes>
   </MemoryRouter>)
 }
 

@@ -1,12 +1,13 @@
 import { Alert, Button, Dropdown, Menu, Modal } from 'antd'
 import { ApartmentOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
+import { AccountNavigation } from './AccountNavigation'
 import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
-import { workspaceHome, workspacePath, type Account, type Workspace, type WorkspaceDetail } from './lib/model'
+import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
 import { useRequest } from './lib/useRequest'
-import { AccountDetail, Accounts, ReturnPage, Workbench } from './pages/Accounts'
+import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccounts, Workbench } from './pages/Accounts'
 import { Auth } from './pages/Auth'
 import { Profile } from './pages/Profile'
 import { OperationLogs, Templates } from './pages/Records'
@@ -151,8 +152,12 @@ function WorkspaceRoute(props: WorkspaceProps) {
 
 function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, onInvitationAccepted, onLogout, onNicknameChange, onReauthenticate, reload }: WorkspaceProps & { tid: string }) {
   const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid))
+  const [accounts, refreshAccounts] = useWeChatAccounts(detail.status === 'success' ? tid : null)
+  const [authorization, setAuthorization] = useState<WeChatAccount | null | undefined>()
   const location = useLocation()
   const navigate = useNavigate()
+  const accountMatch = useMatch('/tenants/:tid/authorizers/:appid/*')
+  const appid = accountMatch?.params.appid === 'return' ? undefined : accountMatch?.params.appid
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
@@ -160,10 +165,11 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
   const accountTrigger = useRef<HTMLButtonElement>(null)
   const base = workspacePath(tid)
   const can = (key: string) => detail.status === 'success' && detail.data.permissions.includes(key)
+  const canAuthorize = can('authorizer.authorize')
   const detailName = detail.status === 'success' ? detail.data.name.trim() : ''
   const workspaceName = detailName || spaces.find(space => space.tenant_id === tid)?.name.trim() || '工作空间'
   const names: [string, string, ReactNode][] = [
-    ['workbench', '工作台', <AppstoreOutlined />], ['authorizers', '微信账号', <WechatOutlined />], ['templates', '代码模板', <BookOutlined />],
+    ['templates', '代码模板', <BookOutlined />],
     ['team', '团队', <TeamOutlined />], ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
     ['settings', '工作空间设置', <SettingOutlined />],
   ]
@@ -172,6 +178,7 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
   const profileActive = route === profileRoute
   const active = profileActive ? profileRoute : route.split('/')[0] || 'workbench'
   const changed = () => { refresh(); reload() }
+  const accountRemoved = () => { refreshAccounts(); void navigate(workspaceHome(tid), { replace: true }) }
 
   return <div className="workspace-layout">
     <header className="top-bar"><Brand /><div className="top-bar-actions">
@@ -218,21 +225,37 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
         </Button>
       </Dropdown>
     </div></header>
-    <aside className="workspace-nav"><Menu mode="inline" selectedKeys={[active]} openKeys={profileActive || settingsOpen ? ['account-settings'] : []}
+    <aside className="workspace-nav"><nav aria-label="工作空间导航">
+      <Link className="workspace-home-link" to={workspaceHome(tid)} aria-current={active === 'workbench' ? 'page' : undefined}>
+        <AppstoreOutlined aria-hidden />工作台
+      </Link>
+      {detail.status === 'success' && <section className="account-nav" aria-labelledby="workspace-account-nav-title">
+        <div className="account-nav-heading"><h2 id="workspace-account-nav-title"><WechatOutlined aria-hidden />微信账号</h2>
+          {canAuthorize && <Button type="text" size="small" className="account-nav-add" icon={<PlusOutlined aria-hidden />}
+            aria-label="添加账号" title="添加账号" onClick={() => setAuthorization(null)} />}
+        </div>
+        {accounts.status === 'loading' && <p className="account-nav-state" role="status">正在加载微信账号…</p>}
+        {accounts.status === 'error' && <div className="account-nav-state"><p role="status">微信账号加载失败</p>
+          <Button type="link" size="small" onClick={refreshAccounts}>重试</Button></div>}
+        {accounts.status === 'success' && (accounts.data.items.length
+          ? <AccountNavigation tid={tid} accounts={accounts.data.items} appid={appid} />
+          : <p className="account-nav-state">{detail.data.role === 'user' ? '你还没有可管理的微信账号' : '这里还没有微信账号'}</p>)}
+      </section>}
+      <Menu mode="inline" selectedKeys={[active]} openKeys={profileActive || settingsOpen ? ['account-settings'] : []}
       onOpenChange={keys => setSettingsOpen(keys.includes('account-settings'))}
       items={[...names.map(([key, label, icon]) => ({ key, label, icon })),
         { key: 'account-settings', label: '设置', icon: <SettingOutlined />, children: [{ key: profileRoute, label: '账号与安全' }] }]}
-      onClick={({ key }) => { void navigate(`${base}/${key}`) }} /></aside>
+      onClick={({ key }) => { void navigate(`${base}/${key}`) }} /></nav></aside>
     <main className="work-main">
       {detail.status === 'loading' && <Loading />}
       {detail.status === 'error' && <><RequestError error={detail.error} retry={refresh} /><Button type="link" onClick={() => void navigate('/tenants')}>切换工作空间</Button></>}
       {detail.status === 'success' && <Routes>
         <Route index element={<Navigate to={`${base}/workbench`} replace />} />
-        <Route path="workbench" element={<Workbench workspace={detail.data} />} />
-        <Route path="authorizers" element={<Accounts workspace={detail.data} />} />
+        <Route path="workbench" element={<Workbench workspace={detail.data} accounts={accounts} retry={refreshAccounts} onAuthorize={setAuthorization} />} />
+        <Route path="authorizers" element={<Navigate to={workspaceHome(tid)} replace />} />
         <Route path="authorizers/return" element={<ReturnPage id={tid} callback={callback} />} />
-        <Route path="authorizers/:appid" element={<AccountRoute workspace={detail.data} />} />
-        <Route path="authorizers/:appid/:detail" element={<AccountRoute workspace={detail.data} />} />
+        <Route path="authorizers/:appid" element={<AccountRoute workspace={detail.data} onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />
+        <Route path="authorizers/:appid/:detail" element={<AccountRoute workspace={detail.data} onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />
         <Route path="team" element={<Team workspace={detail.data} section="members" onChanged={changed} />} />
         <Route path="team/invitations" element={<Team workspace={detail.data} section="invitations" onChanged={changed} />} />
         <Route path="team/roles" element={<Team workspace={detail.data} section="roles" onChanged={changed} />} />
@@ -244,10 +267,12 @@ function WorkspaceShell({ tid, account, spaces, callback, onSelect, onCreate, on
         <Route path="*" element={<Navigate to={`${base}/workbench`} replace />} />
       </Routes>}
     </main>
+    {detail.status === 'success' && canAuthorize && authorization !== undefined && <AuthorizationDialog workspace={detail.data}
+      account={authorization} onClose={() => setAuthorization(undefined)} />}
   </div>
 }
 
-function AccountRoute({ workspace }: { workspace: WorkspaceDetail }) {
+function AccountRoute(props: Parameters<typeof AccountDetail>[0]) {
   const { appid } = useParams()
-  return <AccountDetail key={appid} workspace={workspace} />
+  return <AccountDetail key={appid} {...props} />
 }
