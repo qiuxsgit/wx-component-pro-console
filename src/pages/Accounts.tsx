@@ -10,7 +10,7 @@ import { permissionName } from '../lib/permissionNames'
 import { useRequest } from '../lib/useRequest'
 import { AccountLabel, AccountStatus, Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools } from './AccountTools'
-import { LegacyMPSettingsNotice } from './MPSettings'
+import { LegacyMPSettingsNotice, PrivacySettings } from './MPSettings'
 import { ScanCode } from './ScanCode'
 import { OfficialContentPage } from './officialContent/ContentPage'
 
@@ -240,7 +240,9 @@ export function AccountDetail({ workspace, onReauthorize, onRemoved }: Props & {
   const canRemove = workspace.permissions.includes('authorizer.unbind')
   const items = [{ key: 'overview', label: '账号概览' },
     ...(row.account_type === 1 ? [{ key: 'content', label: '内容管理' }] : []),
-    ...(row.account_type === 2 ? [{ key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }] : []),
+    ...(row.account_type === 2 ? [
+      { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'privacy', label: '隐私' },
+    ] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
   const selection = items.some(item => item.key === detail) ? detail : 'overview'
@@ -253,7 +255,7 @@ export function AccountDetail({ workspace, onReauthorize, onRemoved }: Props & {
 
   const content = <>
     {selection === 'overview' && <>
-      {row.account_type === 2 && (detail === 'domain' || detail === 'privacy') && <LegacyMPSettingsNotice />}
+      {row.account_type === 2 && detail === 'domain' && <LegacyMPSettingsNotice />}
       {row.auth_status !== 1 && <Alert className="account-detail-notice" type="warning" showIcon
         title={canAuthorize ? '此账号的微信授权已失效。' : '此账号的微信授权已失效，请联系管理员重新授权。'}
         action={canAuthorize && <Button size="small" onClick={() => onReauthorize(row)}>重新授权</Button>} />}
@@ -277,6 +279,7 @@ export function AccountDetail({ workspace, onReauthorize, onRemoved }: Props & {
       </section>}
     </>}
     {selection === 'content' && <OfficialContentPage workspace={workspace} account={row} onReauthorize={() => onReauthorize(row)} />}
+    {selection === 'privacy' && <PrivacySettings path={path} />}
     {selection === 'permissions' && <section className="panel"><PanelHeading title="已授权给服务商的权限集" />
       {permissions.status === 'loading' && <Loading />}
       {permissions.status === 'error' && <RequestError error={permissions.error} />}

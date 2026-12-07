@@ -15,6 +15,11 @@ beforeEach(() => {
     if (path?.endsWith('/funcinfo')) data = { func_ids: accountType === 2 ? [17, 195] : [1, 17] }
     if (path?.endsWith('/slots')) data = { trial: null, auditing: null, approved: null, released: null }
     if (path?.endsWith('/versions')) data = { items: [], total: 0 }
+    if (path?.endsWith('/privacy')) data = {
+      code_exist: 1, update_time: 0, privacy_list: [], privacy_desc: [],
+      owner_setting: { contact_email: 'privacy@example.com' },
+      setting_list: [{ privacy_key: 'Album', privacy_label: '相册', privacy_text: '用于保存作品' }],
+    }
     if (path?.endsWith('/audits')) data = { items: [
       { id: '5', audit_id: '9007199254740993', stage: 'released', user_version: '2.7.9', user_desc: '', audit_reason: '', audited_at: null },
       { id: '6', audit_id: '9007199254740995', stage: 'auditing', user_version: '3.0.0', user_desc: '', audit_reason: '',
@@ -56,13 +61,21 @@ it('账号类型待识别时只确认权限集编号', () => {
   expect(page).not.toContain('消息管理')
 })
 
-it.each(['domain', 'privacy'])('旧 %s 链接显示账号概览且不查询设置', (detail) => {
-  const page = renderDetail('wx-mini', detail)
+it('旧域名链接显示账号概览且不查询设置', () => {
+  const page = renderDetail('wx-mini', 'domain')
   expect(page).toContain('账号信息')
   expect(page).not.toContain('>域名<')
-  expect(page).not.toContain('>隐私<')
   expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/domain')
-  expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/privacy')
+  expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/privacy?privacy_ver=1')
+})
+
+it('小程序隐私深链默认查询现网版并展示只读设置', () => {
+  const page = renderDetail('wx-mini', 'privacy')
+  expect(page).toContain('用户隐私保护指引')
+  expect(page).toContain('由服务商维护')
+  expect(page).toContain('用于保存作品')
+  expect(page).not.toContain('编辑开发版指引')
+  expect(read).toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/privacy?privacy_ver=1')
 })
 
 it('线上版本在审核记录里显示审核通过并保留完整审核单号', () => {
@@ -91,7 +104,7 @@ it.each([['wx-official', 'privacy'], ['wx-mini', 'dispatch'], ['wx-mini', 'unkno
   '无法访问 %s 的 %s 页签时显示概览', (appid, detail) => {
     const page = renderDetail(appid, detail)
     expect(page).toContain('账号信息')
-    expect(read).not.toHaveBeenCalledWith(`/tenants/100/authorizers/${appid}/${detail}`)
+    expect(read.mock.calls.some(([path]) => path?.split('?')[0] === `/tenants/100/authorizers/${appid}/${detail}`)).toBe(false)
     if (detail === 'dispatch') expect(read).not.toHaveBeenCalledWith(`/tenants/100/authorizers/${appid}/endpoint`)
   },
 )
