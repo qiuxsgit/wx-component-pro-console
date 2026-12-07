@@ -13,13 +13,14 @@ import { Auth } from './pages/Auth'
 import { MiniProgramRegistrationPage } from './pages/MiniProgramRegistration'
 import { Profile } from './pages/Profile'
 import { OperationLogs, Templates } from './pages/Records'
-import { CreateWorkspace, EntryHeader, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
+import { CreateWorkspace, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
 import { Team } from './pages/Team'
 import { WorkspaceSettings } from './pages/WorkspaceSettings'
-import { AccountIdentity, Brand, Loading, NotificationTrigger, PageHeading, RequestError, WeChatAccountHeading } from './ui'
+import { AccountIdentity, Brand, Loading, NotificationTrigger, RequestError, WeChatAccountHeading } from './ui'
 
 const OfficialDraftEditor = lazy(() => import('./pages/officialContent/DraftEditor').then(module => ({ default: module.OfficialDraftEditor })))
-const profilePath = '/settings/profile'
+const profileRoute = 'settings/profile'
+const profilePath = `/${profileRoute}`
 
 export function WorkspaceApplication({ initialCallback, initialRegistrationReturn }: {
   initialCallback?: AuthorizationReturn; initialRegistrationReturn?: RegistrationReturn
@@ -132,6 +133,8 @@ function SignedIn({ account, callback, registrationReturn, onLogout, ...profileA
   const { search, hash } = useLocation()
   const preference = `wechat-workspace:recent:${account.account_id}`
   const list = spaces.status === 'success' ? spaces.data : []
+  const defaultWorkspace = spaces.status === 'success' ? firstWorkspace(list, localStorage.getItem(preference)) : undefined
+  const profileWorkspace = defaultWorkspace ?? list.find(space => space.status === 1)
 
   function open(id: string) {
     localStorage.setItem(preference, id)
@@ -142,19 +145,14 @@ function SignedIn({ account, callback, registrationReturn, onLogout, ...profileA
 
   return <><Routes>
     <Route index element={spaces.status === 'loading' ? <Loading /> : spaces.status === 'error' ? <RequestError error={spaces.error} retry={reload} /> :
-      <Navigate to={firstWorkspace(list, localStorage.getItem(preference)) ?? '/tenants'} replace />} />
+      <Navigate to={defaultWorkspace ? workspaceHome(defaultWorkspace.tenant_id) : '/tenants'} replace />} />
     <Route path="tenants" element={spaces.status === 'loading' ? <Loading /> : spaces.status === 'error' ? <RequestError error={spaces.error} retry={reload} /> :
       <SpaceSelection account={account} spaces={list} onOpen={space => open(space.tenant_id)} onCreate={() => setCreating(true)}
         onCreated={created} onAccepted={accepted} onLogout={onLogout} />} />
     <Route path="invitations" element={<Navigate to={{ pathname: '/notifications', search, hash }} replace />} />
     <Route path="notifications" element={<EntryNotifications account={account} onAccepted={accepted} onLogout={onLogout} />} />
-    <Route path={profilePath} element={<div className="entry-layout">
-      <EntryHeader account={account} onLogout={onLogout} />
-      <main className="entry-main">
-        <PageHeading title="账号与安全" action={<Link to="/">返回工作台</Link>} />
-        <Profile account={account} {...profileActions} />
-      </main>
-    </div>} />
+    <Route path={profilePath} element={spaces.status === 'loading' ? <Loading /> : spaces.status === 'error' ? <RequestError error={spaces.error} retry={reload} /> :
+      <Navigate to={profileWorkspace ? `${workspacePath(profileWorkspace.tenant_id)}${profilePath}` : '/tenants'} replace />} />
     <Route path="tenants/:tid/*" element={<WorkspaceRoute account={account} spaces={list} callback={callback} registrationReturn={registrationReturn}
       onSelect={open} onCreate={() => setCreating(true)} onInvitationAccepted={accepted} onLogout={onLogout} reload={reload} {...profileActions} />} />
     <Route path="*" element={<Navigate to="/" replace />} />
@@ -200,7 +198,6 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
     ['team', '团队', <TeamOutlined />], ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
     ['settings', '工作空间设置', <SettingOutlined />],
   ]
-  const profileRoute = 'settings/profile'
   const route = location.pathname.slice(base.length + 1).replace(/\/$/, '')
   const profileActive = route === profileRoute
   const active = profileActive ? profileRoute : route.split('/')[0] || 'workbench'

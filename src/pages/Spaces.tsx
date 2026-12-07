@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Form, Input, List, Modal, Space, Tag } from 'antd'
 import { Link, useLocation } from 'react-router-dom'
 import { ApiError, api, errorText } from '../lib/api'
-import { roleLabels, type Account, type Invitation, type Workspace, workspaceHome } from '../lib/model'
+import { roleLabels, type Account, type Invitation, type Workspace } from '../lib/model'
 import { useRequest } from '../lib/useRequest'
 import { AccountIdentity, Brand, Loading, NotificationTrigger, PageHeading, RequestError } from '../ui'
 
@@ -266,9 +266,8 @@ export function EntryNotifications({ account, onAccepted, onLogout }: { account:
   </div>
 }
 
-export function firstWorkspace(spaces: Workspace[], recent: string | null): string | undefined {
+export function firstWorkspace(spaces: Workspace[], recent: string | null): Workspace | undefined {
   const available = spaces.filter(space => space.status === 1)
   const preferred = available.find(space => space.tenant_id === recent)
-  const workspace = preferred ?? (available.length === 1 ? available[0] : undefined)
-  return workspace && workspaceHome(workspace.tenant_id)
+  return preferred ?? (available.length === 1 ? available[0] : undefined)
 }
