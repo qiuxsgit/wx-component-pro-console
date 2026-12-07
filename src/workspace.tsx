@@ -13,13 +13,14 @@ import { Auth } from './pages/Auth'
 import { MiniProgramRegistrationPage } from './pages/MiniProgramRegistration'
 import { Profile } from './pages/Profile'
 import { OperationLogs, Templates } from './pages/Records'
-import { CreateWorkspace, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
+import { CreateWorkspace, EntryHeader, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
 import { Team } from './pages/Team'
 import { WorkspaceSettings } from './pages/WorkspaceSettings'
 import { OfficialContentIdentity } from './pages/officialContent/ArticleDetail'
-import { AccountIdentity, Brand, Loading, NotificationTrigger, RequestError } from './ui'
+import { AccountIdentity, Brand, Loading, NotificationTrigger, PageHeading, RequestError } from './ui'
 
 const OfficialDraftEditor = lazy(() => import('./pages/officialContent/DraftEditor').then(module => ({ default: module.OfficialDraftEditor })))
+const profilePath = '/settings/profile'
 
 export function WorkspaceApplication({ initialCallback, initialRegistrationReturn }: {
   initialCallback?: AuthorizationReturn; initialRegistrationReturn?: RegistrationReturn
@@ -69,7 +70,8 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
 
   const requestedPath: unknown = location.state?.returnTo
   const returnTo = typeof requestedPath === 'string' && !requestedPath.includes('\\') &&
-    (requestedPath === '/notifications' || requestedPath === '/invitations' || /^\/tenants\/\d+(?:\/|$)/.test(requestedPath))
+    (requestedPath === profilePath || requestedPath === '/notifications' || requestedPath === '/invitations' ||
+      /^\/tenants\/\d+(?:\/|$)/.test(requestedPath))
     ? requestedPath : '/'
 
   function logIn(next: Account) {
@@ -147,6 +149,13 @@ function SignedIn({ account, callback, registrationReturn, onLogout, ...profileA
         onCreated={created} onAccepted={accepted} onLogout={onLogout} />} />
     <Route path="invitations" element={<Navigate to={{ pathname: '/notifications', search, hash }} replace />} />
     <Route path="notifications" element={<EntryNotifications account={account} onAccepted={accepted} onLogout={onLogout} />} />
+    <Route path={profilePath} element={<div className="entry-layout">
+      <EntryHeader account={account} onLogout={onLogout} />
+      <main className="entry-main">
+        <PageHeading title="账号与安全" action={<Link to="/">返回工作台</Link>} />
+        <Profile account={account} {...profileActions} />
+      </main>
+    </div>} />
     <Route path="tenants/:tid/*" element={<WorkspaceRoute account={account} spaces={list} callback={callback} registrationReturn={registrationReturn}
       onSelect={open} onCreate={() => setCreating(true)} onInvitationAccepted={accepted} onLogout={onLogout} reload={reload} {...profileActions} />} />
     <Route path="*" element={<Navigate to="/" replace />} />

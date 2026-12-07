@@ -91,7 +91,7 @@ export function CreateWorkspace({ open, onClose, onCreated }: { open: boolean; o
   </Modal>
 }
 
-function EntryHeader({ account, onLogout }: { account: Account; onLogout: () => void }) {
+export function EntryHeader({ account, onLogout }: { account: Account; onLogout: () => void }) {
   return <header className="top-bar"><Brand />
     <div className="entry-account-actions">
       <NotificationTrigger to="/notifications" />
