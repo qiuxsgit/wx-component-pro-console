@@ -8,7 +8,7 @@ import type { AuthorizationReturn } from './lib/authorization'
 import type { RegistrationReturn } from './lib/miniProgramRegistration'
 import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
 import { useRequest } from './lib/useRequest'
-import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccounts, Workbench } from './pages/Accounts'
+import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWeChatAccounts, Workbench } from './pages/Accounts'
 import { Auth } from './pages/Auth'
 import { MiniProgramRegistrationPage } from './pages/MiniProgramRegistration'
 import { Profile } from './pages/Profile'
@@ -16,8 +16,7 @@ import { OperationLogs, Templates } from './pages/Records'
 import { CreateWorkspace, EntryHeader, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
 import { Team } from './pages/Team'
 import { WorkspaceSettings } from './pages/WorkspaceSettings'
-import { OfficialContentIdentity } from './pages/officialContent/ArticleDetail'
-import { AccountIdentity, Brand, Loading, NotificationTrigger, PageHeading, RequestError } from './ui'
+import { AccountIdentity, Brand, Loading, NotificationTrigger, PageHeading, RequestError, WeChatAccountHeading } from './ui'
 
 const OfficialDraftEditor = lazy(() => import('./pages/officialContent/DraftEditor').then(module => ({ default: module.OfficialDraftEditor })))
 const profilePath = '/settings/profile'
@@ -180,10 +179,11 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const [authorization, setAuthorization] = useState<WeChatAccount | null | undefined>()
   const location = useLocation()
   const navigate = useNavigate()
-  const accountMatch = useMatch('/tenants/:tid/authorizers/:appid/*')
+  const accountMatch = useMatch('/tenants/:tid/authorizers/:appid/:detail?')
   const editorMatch = useMatch('/tenants/:tid/authorizers/:appid/content/editor')
-  const contentMatch = useMatch('/tenants/:tid/authorizers/:appid/content')
   const appid = accountMatch?.params.appid === 'return' ? undefined : accountMatch?.params.appid
+  const profileRequest = useWeChatAccount(tid, detail.status === 'success' ? appid : undefined)
+  const [profile] = profileRequest
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
@@ -207,7 +207,6 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const changed = () => { refresh(); reload() }
   const accountRemoved = () => { refreshAccounts(); void navigate(workspaceHome(tid), { replace: true }) }
 
-  const contentAccount = contentMatch && accounts.status === 'success' ? accounts.data.items.find(item => item.appid === appid && item.account_type === 1) : undefined
   if (editorMatch?.params.appid) {
     if (detail.status === 'error') return <main className="work-main"><RequestError error={detail.error} retry={refresh} /></main>
     if (detail.status === 'loading') return <Loading />
@@ -215,7 +214,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   }
 
   return <div className="workspace-layout">
-    <header className="top-bar"><Brand />{contentAccount && <OfficialContentIdentity account={contentAccount} />}<div className="top-bar-actions">
+    <header className="top-bar"><Brand />{profile.status === 'success' && <WeChatAccountHeading account={profile.data} />}<div className="top-bar-actions">
       <NotificationTrigger to={`${base}/notifications`} />
       <Dropdown trigger={['click']} placement="bottomRight" autoFocus open={workspaceMenuOpen} onOpenChange={setWorkspaceMenuOpen}
         popupRender={menu => <div className="top-bar-popup top-bar-workspace-popup"><div className="top-bar-popup-title">切换工作空间</div>{menu}</div>}
@@ -291,8 +290,8 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
           <MiniProgramRegistrationPage workspace={detail.data} accounts={accounts.status === 'success' ? accounts.data.items : []} callback={registrationReturn} />
           : <Alert type="error" showIcon title="你没有查看注册进度的权限" />} />
         <Route path="authorizers/return" element={<ReturnPage id={tid} callback={callback} />} />
-        <Route path="authorizers/:appid" element={<AccountRoute workspace={detail.data} onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />
-        <Route path="authorizers/:appid/:detail" element={<AccountRoute workspace={detail.data} onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />
+        <Route path="authorizers/:appid/:detail?" element={<AccountDetail key={appid} workspace={detail.data} profileRequest={profileRequest}
+          onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />
         <Route path="team" element={<Team workspace={detail.data} section="members" onChanged={changed} />} />
         <Route path="team/invitations" element={<Team workspace={detail.data} section="invitations" onChanged={changed} />} />
         <Route path="team/roles" element={<Team workspace={detail.data} section="roles" onChanged={changed} />} />
@@ -307,9 +306,4 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
     {detail.status === 'success' && canAuthorize && authorization !== undefined && <AuthorizationDialog workspace={detail.data}
       account={authorization} onClose={() => setAuthorization(undefined)} />}
   </div>
-}
-
-function AccountRoute(props: Parameters<typeof AccountDetail>[0]) {
-  const { appid } = useParams()
-  return <AccountDetail key={appid} {...props} />
 }

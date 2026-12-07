@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { WorkspaceDetail } from '../lib/model'
-import { AccountDetail } from './Accounts'
+import { AccountDetail, useWeChatAccount } from './Accounts'
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }))
 vi.mock('../lib/useRequest', () => ({ useRequest: read }))
@@ -31,10 +31,15 @@ beforeEach(() => {
 
 const workspace: WorkspaceDetail = { tenant_id: '100', name: '示例工作空间', status: 1, permissions: [], role: 'user' }
 
+function AccountDetailPage() {
+  const { appid } = useParams()
+  const profileRequest = useWeChatAccount(workspace.tenant_id, appid)
+  return <AccountDetail workspace={workspace} profileRequest={profileRequest} onReauthorize={vi.fn()} onRemoved={vi.fn()} />
+}
+
 function renderDetail(appid: string, detail = 'permissions') {
   return renderToStaticMarkup(<MemoryRouter initialEntries={[`/tenants/100/authorizers/${appid}/${detail}`]}>
-    <Routes><Route path="/tenants/:tid/authorizers/:appid/:detail" element={<AccountDetail workspace={workspace}
-      onReauthorize={vi.fn()} onRemoved={vi.fn()} />} /></Routes>
+    <Routes><Route path="/tenants/:tid/authorizers/:appid/:detail" element={<AccountDetailPage />} /></Routes>
   </MemoryRouter>)
 }
 

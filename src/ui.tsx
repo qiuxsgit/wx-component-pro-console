@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useMatch, useNavigate } from 'react-router-dom'
 import brand from './assets/brand.png'
 import { ApiError, errorText, getSiteBrand } from './lib/api'
-import type { Account, WeChatAccount } from './lib/model'
+import { wechatType, type Account, type WeChatAccount } from './lib/model'
 
 const defaultBrand = { name: '微信工作台', icon: brand }
 const BrandContext = createContext(defaultBrand)
@@ -83,6 +83,20 @@ export function Loading() { return <div className="loading"><Spin /></div> }
 export function AccountLabel({ account }: { account: WeChatAccount }) {
   return <div className="account-label"><strong>{account.nick_name || '微信账号'}</strong>
     <Typography.Text className="account-appid" copyable={{ text: account.appid }}>{account.appid}</Typography.Text>
+  </div>
+}
+
+export function WeChatAccountHeading({ account }: { account: WeChatAccount }) {
+  const name = account.nick_name || account.appid
+  return <div className="wechat-account-heading">
+    {account.head_img ? <img src={account.head_img} alt="" referrerPolicy="no-referrer" />
+      : <span className="wechat-account-heading-avatar" aria-hidden>{Array.from(name)[0]}</span>}
+    <div className="wechat-account-heading-text">
+      <div className="wechat-account-heading-title"><h1 title={name}>{name}</h1><AccountStatus account={account} /></div>
+      <div className="wechat-account-heading-id"><span>{wechatType(account)}</span><span aria-hidden>·</span>
+        <Typography.Text title={account.appid} copyable={{ text: account.appid, tooltips: ['复制', '已复制'] }}>{account.appid}</Typography.Text>
+      </div>
+    </div>
   </div>
 }
 

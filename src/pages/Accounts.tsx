@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppstoreAddOutlined, CustomerServiceOutlined, DesktopOutlined, ExportOutlined, FileTextOutlined, ScanOutlined } from '@ant-design/icons'
-import { Alert, Avatar, Button, Empty, List, Modal, Tabs, Typography } from 'antd'
+import { Alert, Button, Empty, List, Modal, Tabs, Typography } from 'antd'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { authorizationType, claimAuthorization, notifyAuthorized, watchAuthorization, type AuthorizationReturn } from '../lib/authorization'
@@ -212,25 +212,34 @@ export function Workbench({ workspace, accounts, retry, onAuthorize }: Props & {
   </>
 }
 
-interface Profile extends WeChatAccount { principal_name?: string; alias?: string }
+interface AccountProfile extends WeChatAccount { principal_name?: string; alias?: string }
 
-export function AccountDetail({ workspace, onReauthorize, onRemoved }: Props & {
+export function useWeChatAccount(tid: string, appid?: string) {
+  const [profile, retry] = useRequest<AccountProfile>(appid ? authorizerPath(tid, appid) : null, { keepData: true })
+  useEffect(() => {
+    if (!appid) return
+    return watchAuthorization(tid, updated => { if (updated === appid) retry() })
+  }, [tid, appid, retry])
+  return [profile, retry] as const
+}
+
+export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemoved }: Props & {
+  profileRequest: ReturnType<typeof useWeChatAccount>
   onReauthorize: (account: WeChatAccount) => void; onRemoved: () => void
 }) {
   const { appid = '', detail = 'overview' } = useParams()
   const path = authorizerPath(workspace.tenant_id, appid)
-  const [profile, retry] = useRequest<Profile>(path, { keepData: true })
+  const [profile, retry] = profileRequest
   const showPermissions = detail === 'permissions'
   const [permissions, refreshPermissions] = useRequest<{ func_ids: number[] }>(showPermissions ? `${path}/funcinfo` : null, { keepData: true })
   const [expiry, setExpiry] = useState<string>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
-  useEffect(() => watchAuthorization(workspace.tenant_id, updated => {
-    if (updated !== appid) return
-    retry()
-    if (showPermissions) refreshPermissions()
-  }), [workspace.tenant_id, appid, retry, showPermissions, refreshPermissions])
+  useEffect(() => {
+    if (!showPermissions) return
+    return watchAuthorization(workspace.tenant_id, updated => { if (updated === appid) refreshPermissions() })
+  }, [workspace.tenant_id, appid, showPermissions, refreshPermissions])
   if (profile.status === 'loading') return <Loading />
   if (profile.status === 'error') return <RequestError error={profile.error} retry={retry} />
   const row = profile.data
@@ -295,18 +304,6 @@ export function AccountDetail({ workspace, onReauthorize, onRemoved }: Props & {
   </>
 
   return <div className="account-detail">
-    {selection !== 'content' && <header className="account-detail-header">
-      <div className="account-detail-identity">
-        <Avatar className="account-detail-avatar" shape="square" size={44} src={row.head_img || undefined} aria-hidden>
-          {Array.from(name)[0]}
-        </Avatar>
-        <div className="account-detail-identity-text">
-          <div className="account-detail-title"><h1>{name}</h1><AccountStatus account={row} /></div>
-          <div className="account-detail-meta subtle"><span>{wechatType(row)}</span><span aria-hidden>·</span>
-            <Typography.Text className="account-detail-mono" copyable={{ text: row.appid }}>{row.appid}</Typography.Text></div>
-        </div>
-      </div>
-    </header>}
     <Tabs activeKey={selection} items={items.map(item => ({ ...item, children: item.key === selection ? content : undefined }))}
       onChange={key => void navigate(key === 'overview' ? path : `${path}/${key}`)} />
   </div>

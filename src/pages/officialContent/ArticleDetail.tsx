@@ -2,8 +2,6 @@ import { ExportOutlined } from '@ant-design/icons'
 import { Button, Empty, Modal, Tag, Typography } from 'antd'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ApiPath } from '../../lib/api'
-import { wechatType, type WeChatAccount } from '../../lib/model'
-import { AccountStatus } from '../../ui'
 import { articleSummary, commentLabels, commentSetting, dateText, previewCover, safeExternalURL, sanitizedArticle, statusLabels, type Article, type ContentItem, type PublishJob } from '../../lib/officialContent'
 
 export function CopyID({ value }: { value?: string }) {
@@ -115,15 +113,4 @@ export function ArticleDetail({ path, kind, item, job, onClose, actions, account
       <section key={index} className="oa-detail-preview" aria-label="手机预览"><ArticlePreview article={article} path={path} accountName={accountName} /></section>
     </div> : <Empty description="微信未返回文章" />}
   </Modal>
-}
-
-export function OfficialContentIdentity({ account }: { account: WeChatAccount }) {
-  const label = account.nick_name || account.appid
-  return <div className="oa-header-account">
-    {account.head_img ? <img src={account.head_img} alt="" referrerPolicy="no-referrer" /> : <span className="oa-header-avatar">{Array.from(label)[0]}</span>}
-    <div><div className="oa-header-account-title"><strong title={label}>{label}</strong><AccountStatus account={account} /></div>
-      <div className="oa-header-account-id"><span>{wechatType(account)}</span><span aria-hidden>·</span>
-        <CopyID value={account.appid} /></div>
-    </div>
-  </div>
 }

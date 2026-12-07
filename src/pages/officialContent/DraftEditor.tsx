@@ -6,8 +6,8 @@ import { api, ApiError, errorText, type ApiPath } from '../../lib/api'
 import { authorizerPath, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
 import { commentLabels, commentSetting, contentPath, draftEditorPath, notifyContent, previewCover, safeExternalURL, uploadContentFile, type Article, type Capabilities, type CommentSetting, type Draft, type PublishJob } from '../../lib/officialContent'
 import { useRequest } from '../../lib/useRequest'
-import { Loading, RequestError } from '../../ui'
-import { ArticleCard, ArticlePreview, ExternalLink, OfficialContentIdentity } from './ArticleDetail'
+import { Loading, RequestError, WeChatAccountHeading } from '../../ui'
+import { ArticleCard, ArticlePreview, ExternalLink } from './ArticleDetail'
 import { ConfirmAction } from './ContentActions'
 import { contentDetail } from './ContentList'
 import { useObjectURL } from './CoverCrop'
@@ -262,7 +262,7 @@ function DraftWorkspace({ path, initialDraft, account, canPublish }: {
     (!base || entries.length > base.articles.length || pending === 'add')
   return <div className="oa-editor">
     <header className="oa-editor-header">
-      <OfficialContentIdentity account={account} />
+      <WeChatAccountHeading account={account} />
       <div className="oa-editor-status" role="status">{saving ? '正在保存…' : notice || (dirty ? '有未保存的修改' : base ? '已保存到微信' : '新建图文')}</div>
       <Space size={8}>
         <Button icon={<EyeOutlined aria-hidden />} onClick={() => setPreview(true)}>预览</Button>

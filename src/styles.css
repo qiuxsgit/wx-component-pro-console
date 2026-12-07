@@ -17,6 +17,15 @@ h1 { font-size: 28px; font-weight: 650; line-height: 1.25; }
 h2 { font-size: 16px; font-weight: 650; }
 .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 0 20px 0 16px; background: var(--paper); border-bottom: 1px solid var(--ant-color-border-secondary); }
 .top-bar-actions, .entry-account-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.wechat-account-heading { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; padding-left: 14px; border-left: 1px solid var(--ant-color-border-secondary); }
+.wechat-account-heading > :is(img, .wechat-account-heading-avatar) { width: 32px; height: 32px; flex: none; border-radius: 7px; object-fit: cover; }
+.wechat-account-heading-avatar { display: grid; place-items: center; color: var(--ant-color-primary-text); background: var(--ant-color-primary-bg); font-weight: 650; }
+.wechat-account-heading-text { min-width: 0; }
+.wechat-account-heading-title, .wechat-account-heading-id { display: flex; gap: 6px; align-items: center; }
+.wechat-account-heading-title h1 { overflow: hidden; max-width: 300px; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+.wechat-account-heading-title .ant-tag { flex: none; margin: 0; font-size: 11px; line-height: 16px; padding-inline: 5px; }
+.wechat-account-heading-id, .wechat-account-heading-id .ant-typography { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.wechat-account-heading-id .ant-typography { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .top-bar .top-bar-menu-trigger { height: 34px; gap: 8px; padding-block: 0; font-size: 13px; font-weight: 600; }
 .top-bar .top-bar-workspace-trigger { padding-inline: 7px 9px; background: var(--sidebar); border-color: var(--ant-color-border-secondary); }
 .top-bar .top-bar-workspace-trigger:is(:hover, [aria-expanded="true"]) { background: var(--ant-color-fill-tertiary); border-color: var(--ant-color-border); }
@@ -91,13 +100,6 @@ h2 { font-size: 16px; font-weight: 650; }
 .account-permissions { display: grid; grid-template-columns: repeat(auto-fill, minmax(242px, 1fr)); column-gap: 24px; margin: 0; padding: 0; list-style: none; }
 .account-permissions > li { display: flex; align-items: center; gap: 12px; min-height: 42px; padding-block: 8px; border-block-start: 1px solid var(--ant-color-border-secondary); font-size: 14px; }
 .account-permission-id { flex: 0 0 48px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.account-detail-header { margin-bottom: 10px; }
-.account-detail-identity { display: flex; gap: 12px; align-items: center; margin-top: 7px; }
-.account-detail .account-detail-avatar { flex: none; background: var(--ant-color-primary-bg); color: var(--ant-color-primary-text); }
-.account-detail-identity-text { min-width: 0; }
-.account-detail-title, .account-detail-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.account-detail-title h1 { overflow-wrap: anywhere; }
-.account-detail-meta { margin-top: 2px; }
 .account-detail-mono { font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, monospace; font-variant-numeric: tabular-nums; }
 .account-detail h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .account-detail .panel-heading { margin-bottom: 8px; }
