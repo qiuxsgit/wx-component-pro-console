@@ -18,18 +18,57 @@ interface Options extends Omit<RequestInit, 'body'> {
   body?: object
 }
 
-export async function api<T>(path: ApiPath, { body, ...options }: Options = {}): Promise<T> {
+function workspaceRequest(path: ApiPath, { body, ...options }: Options = {}) {
   const headers = new Headers(options.headers)
   const form = body instanceof FormData
   if (body !== undefined && !form) headers.set('Content-Type', 'application/json')
   if (path.includes('/content/') && options.method && options.method !== 'GET') headers.set('X-Workspace-Request', '1')
-  const response = await fetch(`/api/v1${path}`, {
+  return fetch(`/api/v1${path}`, {
     ...options,
     credentials: 'same-origin',
     headers,
     body: form ? body : body === undefined ? undefined : JSON.stringify(body),
   })
-  return readEnvelope<T>(response)
+}
+
+export async function api<T>(path: ApiPath, options?: Options): Promise<T> {
+  return readEnvelope<T>(await workspaceRequest(path, options))
+}
+
+export async function postNDJSON(path: ApiPath, body: object, signal: AbortSignal, onEvent: (value: unknown) => void) {
+  const response = await workspaceRequest(path, { method: 'POST', body, signal })
+  if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/x-ndjson')) {
+    await readEnvelope(response)
+    throw new ApiError('AI 返回了无法读取的响应。', 502)
+  }
+  const reader = response.body?.getReader()
+  if (!reader) throw new ApiError('AI 连接已中断，请重试。', 502)
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let pending = ''
+  function accept(line: string) {
+    if (line.length > 256 * 1024) throw new ApiError('AI 返回的内容过长。', 502)
+    if (line.trim()) onEvent(JSON.parse(line) as unknown)
+  }
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      signal.throwIfAborted()
+      if (done) {
+        accept(pending + decoder.decode())
+        break
+      }
+      const lines = (pending + decoder.decode(value, { stream: true })).split('\n')
+      pending = lines.pop() ?? ''
+      for (const line of lines) accept(line)
+      if (pending.length > 256 * 1024) throw new ApiError('AI 返回的内容过长。', 502)
+    }
+  } catch (cause) {
+    if (cause instanceof ApiError || signal.aborted) throw cause
+    throw new ApiError('AI 连接已中断，请重试。', 502)
+  } finally {
+    void reader.cancel().catch(() => undefined)
+    reader.releaseLock()
+  }
 }
 
 export async function imageApi(path: ApiPath, signal?: AbortSignal): Promise<Blob> {

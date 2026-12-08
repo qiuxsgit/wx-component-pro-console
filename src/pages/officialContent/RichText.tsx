@@ -1,12 +1,17 @@
 import { AlignCenterOutlined, AlignLeftOutlined, AlignRightOutlined, BoldOutlined, ClearOutlined, FileImageOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, RedoOutlined, UnderlineOutlined, UndoOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import Image from '@tiptap/extension-image'
 import TextAlign from '@tiptap/extension-text-align'
-import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
+import { EditorContent, Extension, useEditor, useEditorState, type Editor } from '@tiptap/react'
+import { closeHistory } from '@tiptap/pm/history'
+import type { Node } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import { Alert, Button, Input, Modal, Select, Tooltip } from 'antd'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorText, type ApiPath } from '../../lib/api'
 import { safeExternalURL, sanitizedArticle, uploadContentFile, wechatImage } from '../../lib/officialContent'
+import { AiSlashMenu, type SlashCommand } from './AiSlashMenu'
+import type { AiAnchor } from './AiPopup'
+import { aiHistoryPlugin, continuationTarget, type AiTarget } from './aiEditor'
 import { hasUnsupportedBody } from './draftEditing'
 
 const InlineImage = Image.extend({
@@ -21,33 +26,56 @@ function sanitizePastedBody(html: string) {
   return doc.body.innerHTML
 }
 
-export function RichText({ path, html, onChange, focused, disabled, locked }: {
+const AiHistory = Extension.create({ name: 'oaAiHistory', addProseMirrorPlugins: () => [aiHistoryPlugin()] })
+
+export function RichText({ path, html, onChange, focused, disabled, locked, onEditor, toolbar, onContinue }: {
   path: ApiPath; html?: string; onChange: (value: string) => void
   focused: React.RefObject<HTMLDivElement | null>; disabled?: boolean; locked?: boolean
+  onEditor: (editor: Editor | null) => void; toolbar?: ReactNode
+  onContinue?: (target: AiTarget, anchor: AiAnchor) => void
 }) {
   const [original] = useState(html ?? '')
+  const originalDoc = useRef<Node | null>(null)
   const [tool, setTool] = useState<'link' | 'image'>()
   const [link, setLink] = useState('')
   const [file, setFile] = useState<File>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [slash, setSlash] = useState<{ doc: Node; position: number; block: number }>()
   const unsupported = hasUnsupportedBody(original)
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, link: { openOnClick: false, defaultProtocol: 'https' } }),
-      TextAlign.configure({ types: ['heading', 'paragraph'] }), InlineImage,
+      TextAlign.configure({ types: ['heading', 'paragraph'] }), InlineImage, AiHistory,
     ],
     content: sanitizedArticle(original),
     editable: !locked && !disabled && !unsupported,
     editorProps: {
       attributes: { 'aria-label': '正文', role: 'textbox', 'aria-multiline': 'true', class: 'oa-rich-body' },
       transformPastedHTML: sanitizePastedBody,
+      handleKeyDown(view, event) {
+        if (!view.editable || event.key !== '/' || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return false
+        const { doc, selection } = view.state
+        const { $from } = selection
+        if (!selection.empty || $from.depth !== 1 || $from.parent.type.name !== 'paragraph') return false
+        const prefix = $from.parent.textBetween(0, $from.parentOffset, '', '\uFFFC')
+        if (prefix && !/\s$/.test(prefix)) return false
+        setSlash({ doc, position: selection.from, block: $from.index(0) })
+        return true
+      },
     },
-    onUpdate: ({ editor: current }) => onChange(current.isEmpty ? '' : current.getHTML()),
+    onTransaction: ({ transaction }) => {
+      if (transaction.docChanged && !originalDoc.current) originalDoc.current = transaction.before
+    },
+    onUpdate: ({ editor: current }) => onChange(originalDoc.current?.eq(current.state.doc) ? original : current.isEmpty ? '' : current.getHTML()),
   })
   useEffect(() => {
     editor?.setEditable(!locked && !disabled && !unsupported, false)
   }, [editor, locked, disabled, unsupported])
+  useEffect(() => {
+    onEditor(disabled || unsupported ? null : editor)
+    return () => onEditor(null)
+  }, [editor, disabled, unsupported, onEditor])
   const selection = useEditorState({
     editor,
     selector: ({ editor: active }) => {
@@ -67,6 +95,23 @@ export function RichText({ path, html, onChange, focused, disabled, locked }: {
     <Alert type="info" showIcon title={disabled ? '此类微信内容请在微信公众平台编辑' : '原文含特殊排版或嵌入内容，正文仅供预览'} />
     <div className="oa-rich-body" dangerouslySetInnerHTML={{ __html: sanitizedArticle(original) }} />
   </div>
+
+  function runSlash(command: SlashCommand | 'literal') {
+    setSlash(undefined)
+    if (!editor || !slash || locked || slash.doc !== editor.state.doc) return
+    const { position, block, doc } = slash
+    if (command === 'continue') {
+      onContinue?.(continuationTarget(doc, block), () => editor.isDestroyed || editor.state.doc !== doc ? undefined : editor.view.coordsAtPos(position))
+      return
+    }
+    if (command === 'literal') editor.view.dispatch(closeHistory(editor.state.tr.insertText('/', position)))
+    else {
+      const chain = editor.chain().setTextSelection(position).command(({ tr }) => { closeHistory(tr); return true })
+      if (command === 'heading') chain.setHeading({ level: 2 }).run()
+      else chain.toggleBlockquote().run()
+    }
+    editor.view.focus()
+  }
 
   function button(label: string, icon: ReactNode, run: () => void, pressed?: boolean, inactive = false) {
     return <Tooltip title={label}><Button type="text" size="small" aria-label={label} aria-pressed={pressed} disabled={locked || inactive}
@@ -106,6 +151,7 @@ export function RichText({ path, html, onChange, focused, disabled, locked }: {
 
   return <div className="oa-rich-editor" ref={focused} tabIndex={-1}>
     <div className="oa-rich-toolbar" role="toolbar" aria-label="正文格式">
+      {toolbar && <div>{toolbar}</div>}
       <div>{button('撤销', <UndoOutlined aria-hidden />, () => editor.chain().focus().undo().run(), undefined, !selection?.undo)}
         {button('重做', <RedoOutlined aria-hidden />, () => editor.chain().focus().redo().run(), undefined, !selection?.redo)}</div>
       <div><Select size="small" disabled={locked} aria-label="段落样式" value={selection?.heading ?? 0}
@@ -126,6 +172,10 @@ export function RichText({ path, html, onChange, focused, disabled, locked }: {
     </div>
     <EditorContent editor={editor} className="oa-prosemirror" />
     <div className="oa-word-count subtle">{selection?.count ?? 0} 字</div>
+    <div className="oa-ai-slash-hint subtle">在正文新起一行输入 <kbd>/</kbd> 使用指令</div>
+    {slash && !locked && slash.doc === editor.state.doc && <AiSlashMenu
+      anchor={() => editor.view.coordsAtPos(slash.position)} canContinue={!!onContinue}
+      onDismiss={() => setSlash(undefined)} onLiteral={() => runSlash('literal')} onCommand={runSlash} />}
     {tool && <Modal open centered title={tool === 'link' ? '插入链接' : '上传正文图片'} okText={tool === 'link' ? '插入链接' : '上传并插入'}
       cancelText="取消" confirmLoading={busy} onOk={() => void applyTool()} onCancel={() => { if (!busy) setTool(undefined) }}>
       <div className="oa-form">

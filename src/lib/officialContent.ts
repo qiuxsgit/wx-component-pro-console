@@ -49,7 +49,7 @@ export interface Draft extends ContentItem {
 
 export interface Page<T> { items: T[]; total: number }
 export interface Capability { available: boolean; reason?: string }
-export interface Capabilities { material: Capability; draft: Capability; publish: Capability }
+export interface Capabilities { material: Capability; draft: Capability; publish: Capability; ai?: Capability }
 
 export const statusLabels = {
   submitting: '正在提交', processing: '微信处理中', succeeded: '发布成功', failed: '发布失败',

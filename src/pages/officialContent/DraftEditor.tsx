@@ -1,19 +1,25 @@
 import { CloseOutlined, EyeOutlined, PlusOutlined, SaveOutlined, SendOutlined } from '@ant-design/icons'
 import { Alert, Button, Input, Modal, Radio, Space } from 'antd'
+import type { Editor } from '@tiptap/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError, errorText, type ApiPath } from '../../lib/api'
+import type { AIOperation, AIRequest } from '../../lib/officialAi'
 import { authorizerPath, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
 import { commentLabels, commentSetting, contentPath, draftEditorPath, notifyContent, previewCover, safeExternalURL, uploadContentFile, type Article, type Capabilities, type CommentSetting, type Draft, type PublishJob } from '../../lib/officialContent'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError, WeChatAccountHeading } from '../../ui'
 import { ArticleCard, ArticlePreview, ExternalLink } from './ArticleDetail'
+import { AiResults } from './AiResults'
+import { AiToolbar, AiWriting, type AiPrompt } from './AiWriting'
+import { aiTarget } from './aiEditor'
 import { ConfirmAction } from './ContentActions'
 import { contentDetail } from './ContentList'
 import { useObjectURL } from './CoverCrop'
 import { CoverPicker } from './CoverPicker'
 import { editFields, stageArticle, targetDraftSave, type DraftEntry } from './draftEditing'
 import { RichText } from './RichText'
+import { useAiEditing } from './useAiEditing'
 import './content.css'
 
 export function OfficialDraftEditor({ workspace, appid }: { workspace: WorkspaceDetail; appid: string }) {
@@ -36,7 +42,7 @@ export function OfficialDraftEditor({ workspace, appid }: { workspace: Workspace
   if (account.status !== 'success' || caps.status !== 'success' || mediaID && draft.status === 'loading') return <Loading />
   if (mediaID && draft.status === 'error') return gate(<RequestError error={draft.error} retry={retryDraft} />)
   const initialDraft = mediaID && draft.status === 'success' ? draft.data : undefined
-  return <DraftWorkspace key={mediaID ?? 'new'} path={path} account={account.data} initialDraft={initialDraft}
+  return <DraftWorkspace key={`${path}/${mediaID ?? 'new'}`} path={path} account={account.data} initialDraft={initialDraft} canAI={!!caps.data.ai?.available}
     canPublish={caps.data.publish.available && workspace.permissions.includes('oa.publish')} />
 }
 
@@ -47,8 +53,8 @@ type InvalidField = 'title' | 'body' | 'cover' | 'source'
 const blank = (): DraftEntry => ({ article: {} })
 const entriesFrom = (draft?: Draft) => draft?.articles?.length ? draft.articles.map(article => ({ article })) : [blank()]
 
-function DraftWorkspace({ path, initialDraft, account, canPublish }: {
-  path: ApiPath; initialDraft?: Draft; account: WeChatAccount; canPublish: boolean
+function DraftWorkspace({ path, initialDraft, account, canPublish, canAI }: {
+  path: ApiPath; initialDraft?: Draft; account: WeChatAccount; canPublish: boolean; canAI: boolean
 }) {
   const [base, setBase] = useState(initialDraft)
   const [entries, setEntries] = useState<DraftEntry[]>(() => entriesFrom(initialDraft))
@@ -57,13 +63,16 @@ function DraftWorkspace({ path, initialDraft, account, canPublish }: {
   const [generation, setGeneration] = useState(0)
   const [pending, setPending] = useState<Next>()
   const [removeIndex, setRemoveIndex] = useState<number>()
-  const [preview, setPreview] = useState(false)
+  const [preview, setPreview] = useState<{ html?: string }>()
   const [publish, setPublish] = useState(false)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [failure, setFailure] = useState('')
   const [refreshRequired, setRefreshRequired] = useState(false)
   const [fieldError, setFieldError] = useState<{ field: InvalidField; message: string }>()
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const [aiPrompt, setAiPrompt] = useState<AiPrompt>()
+  const [aiTab, setAiTab] = useState<string>()
   const title = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const coverField = useRef<HTMLDivElement>(null)
@@ -75,6 +84,8 @@ function DraftWorkspace({ path, initialDraft, account, canPublish }: {
   const dirty = currentDirty || groupDirty
   const currentHasChanges = !!entry.cover || Object.keys(editFields(entry.article, base?.articles[index])).length > 0
   const readOnly = !!entry.article.article_type && entry.article.article_type !== 'news'
+  const aiLocked = saving || readOnly || refreshRequired || !canAI
+  const ai = useAiEditing({ path, editor, locked: aiLocked })
   const localCover = useObjectURL(entry.cover)
   const coverURL = localCover || previewCover(path, entry.article)
 
@@ -92,6 +103,9 @@ function DraftWorkspace({ path, initialDraft, account, canPublish }: {
   }
 
   function switchTo(next: number, list: DraftEntry[]) {
+    ai.reset()
+    setAiPrompt(undefined)
+    setAiTab(undefined)
     setIndex(next)
     setEntry(list[next])
     setGeneration(previous => previous + 1)
@@ -102,6 +116,7 @@ function DraftWorkspace({ path, initialDraft, account, canPublish }: {
   function proceed(next: Next, stage = false) {
     setPending(undefined)
     if (next === 'close') {
+      ai.stop()
       window.close()
       void navigate(`${path}?view=drafts`, { replace: true })
       return
@@ -134,6 +149,7 @@ function DraftWorkspace({ path, initialDraft, account, canPublish }: {
 
   function go(next: Next) {
     if (saving || next === index || next === 'add' && entries.length >= 8) return
+    ai.stop()
     const leaving = next === 'close' || next === 'reload'
     if (leaving ? dirty : currentDirty) setPending(next)
     else proceed(next)
@@ -196,6 +212,8 @@ function DraftWorkspace({ path, initialDraft, account, canPublish }: {
         return
       }
     }
+    ai.stop()
+    setAiPrompt(undefined)
     setSaving(true)
     setFailure('')
     setNotice('')
@@ -252,9 +270,56 @@ function DraftWorkspace({ path, initialDraft, account, canPublish }: {
       setBase(saved)
       setEntries(list)
       setEntry(list[index])
-      if (list[index].article.content !== articles[index].content) setGeneration(previous => previous + 1)
+      if (list[index].article.content !== articles[index].content) {
+        ai.reset()
+        setGeneration(previous => previous + 1)
+      }
       setNotice('已保存到微信')
     } catch (cause) { setFailure(errorText(cause)) } finally { setSaving(false) }
+  }
+
+  function openAI(operation: Exclude<AIOperation, 'continue'>) {
+    if (!editor || aiLocked || ai.state?.status === 'running') return
+    const target = aiTarget(editor.state, operation === 'format' ? 'selection' : 'all')
+    if (operation === 'format') {
+      setAiTab('preview')
+      void ai.start({ operation, blocks: target.blocks }, target)
+    } else setAiPrompt({ operation, target })
+  }
+
+  function closeAiPrompt() {
+    if (aiPrompt?.operation === 'continue') {
+      if (ai.state?.request.operation === 'continue') ai.stop()
+      if (editor && !editor.isDestroyed) editor.view.focus()
+    }
+    setAiPrompt(undefined)
+  }
+
+  function submitAI(instruction: string, direction: string) {
+    if (!editor || !aiPrompt || aiLocked) return
+    const { operation, target } = aiPrompt
+    const title = entry.article.title ?? ''
+    const request: AIRequest = { operation, title, instruction, direction }
+    if (operation === 'continue') {
+      request.context_heading = target.heading
+      request.blocks = target.blocks
+      setAiTab('preview')
+      void ai.start(request, target).then(ok => { if (ok) setAiPrompt(previous => previous === aiPrompt ? undefined : previous) })
+      return
+    }
+    if (operation === 'write' && target.from !== target.to) request.selection = target.doc.textBetween(target.from, target.to, '\n')
+    else if (operation !== 'draft' && !editor.isEmpty) request.blocks = target.blocks
+    setAiPrompt(undefined)
+    setAiTab(undefined)
+    void ai.start(request, target)
+  }
+
+  function phonePreview(html?: string) {
+    return <>
+      <div className="oa-preview-heading">{!canAI && <h2>实时预览</h2>}
+        <Button type="text" size="small" onClick={() => setPreview({ html })}>放大</Button></div>
+      <ArticlePreview article={html === undefined ? entry.article : { ...entry.article, content: html }} path={path} cover={coverURL} accountName={account.nick_name} />
+    </>
   }
 
   const creatingCopy = !!base && entries.length > base.articles.length
@@ -265,7 +330,7 @@ function DraftWorkspace({ path, initialDraft, account, canPublish }: {
       <WeChatAccountHeading account={account} />
       <div className="oa-editor-status" role="status">{saving ? '正在保存…' : notice || (dirty ? '有未保存的修改' : base ? '已保存到微信' : '新建图文')}</div>
       <Space size={8}>
-        <Button icon={<EyeOutlined aria-hidden />} onClick={() => setPreview(true)}>预览</Button>
+        <Button icon={<EyeOutlined aria-hidden />} onClick={() => setPreview({})}>预览</Button>
         {base && (failure || refreshRequired) && <Button disabled={saving} onClick={() => go('reload')}>重新读取</Button>}
         <Button type={canPublish && !dirty && base ? 'default' : 'primary'} icon={<SaveOutlined aria-hidden />} loading={saving}
           disabled={readOnly || refreshRequired || !!base && !creatingCopy && !currentHasChanges} onClick={() => void save()}>{creatingCopy ? '保存为新草稿' : '保存草稿'}</Button>
@@ -318,22 +383,30 @@ function DraftWorkspace({ path, initialDraft, account, canPublish }: {
         <div className="oa-editor-paper">
           {failure && <Alert className="oa-editor-alert" type="error" showIcon title={failure} />}
           <input ref={title} className="oa-draft-title" aria-label="标题" placeholder="请输入标题" maxLength={32}
-            value={entry.article.title ?? ''} readOnly={saving || readOnly || refreshRequired} onChange={event => update({ title: event.target.value })} />
+            value={entry.article.title ?? ''} readOnly={saving || readOnly || refreshRequired} onChange={event => { ai.invalidate(); update({ title: event.target.value }) }} />
           {fieldError?.field === 'title' && <p className="oa-inline-error">{fieldError.message}</p>}
           <Input className="oa-draft-author" aria-label="作者" placeholder="作者（选填）" maxLength={16} value={entry.article.author ?? ''}
             readOnly={saving || readOnly || refreshRequired} onChange={event => update({ author: event.target.value })} />
           <RichText key={generation} path={path} html={entry.article.content} focused={body} disabled={readOnly} locked={saving || refreshRequired}
+            onEditor={setEditor}
+            toolbar={canAI && editor && <AiToolbar empty={editor.isEmpty} locked={aiLocked || ai.state?.status === 'running'} onAction={openAI} />}
+            onContinue={aiLocked || ai.state?.status === 'running' ? undefined : (target, anchor) => {
+              ai.reset()
+              setAiPrompt({ operation: 'continue', target, anchor })
+            }}
             onChange={value => { if (!saving && !refreshRequired) update({ content: value }) }} />
           {fieldError?.field === 'body' && <p className="oa-inline-error">{fieldError.message}</p>}
         </div>
       </main>
       <aside className="oa-editor-preview">
-        <div className="oa-preview-heading"><h2>实时预览</h2><Button type="text" size="small" onClick={() => setPreview(true)}>放大</Button></div>
-        <ArticlePreview article={entry.article} path={path} cover={coverURL} accountName={account.nick_name} />
+        {canAI && editor ? <AiResults ai={ai} editor={editor} locked={aiLocked} title={entry.article.title ?? ''} tab={aiTab} onTabChange={setAiTab}
+          preview={phonePreview} locateTitle={(from, to) => { title.current?.focus(); title.current?.setSelectionRange(from, to) }} /> : phonePreview()}
       </aside>
     </div>
-    {preview && <Modal open centered title="手机预览" width={466} onCancel={() => setPreview(false)} footer={<Button onClick={() => setPreview(false)}>关闭</Button>}>
-      <ArticlePreview article={entry.article} path={path} cover={coverURL} accountName={account.nick_name} />
+    {aiPrompt && !aiLocked && <AiWriting key={aiPrompt.operation} prompt={aiPrompt} title={entry.article.title ?? ''}
+      state={ai.state} onClose={closeAiPrompt} onSubmit={submitAI} />}
+    {preview && <Modal open centered title="手机预览" width={466} onCancel={() => setPreview(undefined)} footer={<Button onClick={() => setPreview(undefined)}>关闭</Button>}>
+      <ArticlePreview article={preview.html === undefined ? entry.article : { ...entry.article, content: preview.html }} path={path} cover={coverURL} accountName={account.nick_name} />
     </Modal>}
     {pending !== undefined && <Modal open centered title="还有内容未保存" onCancel={() => setPending(undefined)} footer={[
       <Button key="continue" onClick={() => setPending(undefined)}>继续编辑</Button>,

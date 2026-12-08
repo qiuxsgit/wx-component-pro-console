@@ -1,0 +1,84 @@
+import { ApiError, postNDJSON, type ApiPath } from './api'
+
+export type AIStage = 'write' | 'continue' | 'format' | 'review'
+export type AIOperation = AIStage | 'draft'
+export type AIBlock = { id: number; kind: string; text: string }
+
+export interface AIRequest {
+  operation: AIOperation
+  title?: string
+  direction?: string
+  instruction?: string
+  selection?: string
+  context_heading?: string
+  blocks?: AIBlock[]
+}
+
+const styles = ['paragraph', 'heading', 'bullet_list', 'ordered_list', 'blockquote'] as const
+const issueKinds = ['typo', 'expression', 'consistency', 'verify'] as const
+const stages: readonly AIStage[] = ['write', 'continue', 'format', 'review']
+
+export interface AIChange { block: number; style?: typeof styles[number]; level?: number; bold?: boolean }
+export interface AIIssue {
+  field: 'title' | 'body'; block?: number; kind: typeof issueKinds[number]
+  quote: string; reason: string; replacement?: string
+}
+
+export type AIEvent =
+  | { type: 'stage'; stage: AIStage }
+  | { type: 'paragraph'; text: string }
+  | { type: 'layout'; changes: AIChange[] }
+  | { type: 'review'; issues: AIIssue[] }
+  | { type: 'error'; stage: AIStage; code: string; message: string }
+  | { type: 'done' }
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function blockID(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function change(value: unknown): value is AIChange {
+  return record(value) && blockID(value.block) &&
+    (value.style === undefined || styles.some(style => style === value.style)) &&
+    (value.level === undefined || blockID(value.level)) &&
+    (value.bold === undefined || typeof value.bold === 'boolean')
+}
+
+function issue(value: unknown): value is AIIssue {
+  return record(value) && (value.field === 'body' ? blockID(value.block) : value.field === 'title') &&
+    issueKinds.some(kind => kind === value.kind) && typeof value.quote === 'string' && !!value.quote.trim() &&
+    typeof value.reason === 'string' && (value.replacement === undefined || typeof value.replacement === 'string')
+}
+
+function isStage(value: unknown): value is AIStage { return stages.some(stage => stage === value) }
+
+function parseEvent(value: unknown): AIEvent | undefined {
+  if (record(value)) {
+    if (value.type === 'heartbeat') return
+    if (value.type === 'done') return { type: 'done' }
+    if (value.type === 'stage' && isStage(value.stage)) return { type: 'stage', stage: value.stage }
+    if (value.type === 'paragraph' && typeof value.text === 'string' && value.text.trim() && !/[\r\n]/.test(value.text)) return { type: 'paragraph', text: value.text }
+    if (value.type === 'layout' && Array.isArray(value.changes) && value.changes.every(change)) return { type: 'layout', changes: value.changes }
+    if (value.type === 'review' && Array.isArray(value.issues) && value.issues.every(issue)) return { type: 'review', issues: value.issues }
+    if (value.type === 'error' && isStage(value.stage) && typeof value.code === 'string' && typeof value.message === 'string') {
+      return { type: 'error', stage: value.stage, code: value.code, message: value.message }
+    }
+  }
+  throw new ApiError('AI 返回的内容格式无效，请重试。', 502)
+}
+
+export async function runOfficialAI(path: ApiPath, request: AIRequest, signal: AbortSignal, onEvent: (event: AIEvent) => void) {
+  let done = false
+  await postNDJSON(`${path}/ai`, request, signal, value => {
+    if (done) throw new ApiError('AI 返回的内容格式无效，请重试。', 502)
+    const event = parseEvent(value)
+    if (!event) return
+    if (event.type === 'done') done = true
+    onEvent(event)
+    if (event.type === 'error') throw new ApiError(event.message, event.code === 'timeout' ? 408 : 502)
+  })
+  if (!done) throw new ApiError('AI 连接已中断，请重试。', 502)
+}
