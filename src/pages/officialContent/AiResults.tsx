@@ -2,7 +2,7 @@ import { Alert, Button, Segmented, Space, Tabs, Tag } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { DOMSerializer, type Node } from '@tiptap/pm/model'
 import type { Editor } from '@tiptap/react'
-import { resolveIssue } from './aiReview'
+import { checkedIssueRange } from './aiReview'
 import type { AiEditing, AiEditingState } from './useAiEditing'
 
 const stageLabel = { write: '写文案', continue: '续写', format: '排版', review: '审稿' }
@@ -33,13 +33,13 @@ function AiReviewList({ state, ai, editor, title, locateTitle, disabled }: {
 }) {
   const review = state.review
   if (!review) return null
-  const pending = review.items.filter(row => !row.handled)
-  if (!pending.length) return <p className="subtle">{review.items.length ? '建议已处理' : '未发现需要修改的问题'}</p>
+  const pending = review.filter(row => !row.handled)
+  if (!pending.length) return <p className="subtle">{review.length ? '建议已处理' : '未发现需要修改的问题'}</p>
   return <div className="oa-ai-result-list">{pending.map(item => {
     const { issue } = item
     const titleStart = issue.field === 'title' ? title.indexOf(issue.quote) : -1
     const uniqueTitle = titleStart >= 0 && title.indexOf(issue.quote, titleStart + 1) < 0
-    const location = editor && resolveIssue(editor.state.doc, issue, review.ranges)
+    const location = editor && checkedIssueRange(editor.state.doc, issue, item.range)
     const linked = !!(location && editor?.state.doc.rangeHasMark(location.from, location.to, editor.schema.marks.link))
     const verify = issue.kind === 'verify'
     const editable = !verify && issue.field === 'body' && !!issue.replacement && !linked
@@ -74,8 +74,9 @@ export function AiResults({ ai, editor, locked, title, tab, onTabChange, preview
   return <>
     <div className="oa-ai-status" aria-live="polite">
       {running && !continuation && <Space wrap><span>正在{stageLabel[state.stage]}…</span><Button size="small" onClick={ai.stop}>停止</Button></Space>}
-      {error && <Alert type={state.status === 'error' ? 'error' : 'warning'} showIcon title={state.message}
-        action={<Button size="small" disabled={locked} onClick={() => ai.retry(title)}>重试</Button>} />}
+      {error && <Alert type={state.status === 'error' ? 'error' : 'warning'} showIcon
+        title={state.status === 'stale' && !ai.retryAvailable ? '原选区已变化，请重新选中内容后发起。' : state.message}
+        action={ai.retryAvailable && <Button size="small" disabled={locked} onClick={() => ai.retry(title)}>重试</Button>} />}
       {!running && !error && state?.message && (!continuation || state.status === 'done') && <p className="subtle">{state.message}</p>}
     </div>
     <Tabs size="small" activeKey={activeTab} onChange={onTabChange} items={[

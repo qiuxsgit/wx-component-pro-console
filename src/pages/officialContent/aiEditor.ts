@@ -1,7 +1,7 @@
 import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
-import type { AIBlock } from '../../lib/officialAi'
+import type { AIBlock, AIOperation } from '../../lib/officialAi'
 
 export const aiTransaction = 'oa-ai-edit'
 const streamHistory = new PluginKey<boolean>('oa-ai-write-history')
@@ -45,6 +45,12 @@ export function aiTarget(state: EditorState, scope: 'selection' | 'all' = 'all')
     blocks: publicBlocks(scope === 'selection' && from !== to ? blocks.filter(block => block.from < to && block.to > from) : blocks) }
 }
 
+export function retryAiTarget(state: EditorState, previous: AiTarget, operation: AIOperation) {
+  if (state.doc === previous.doc && operation !== 'draft') return previous
+  if ((operation === 'write' || operation === 'format') && previous.from !== previous.to) return
+  return aiTarget(state)
+}
+
 export function continuationTarget(doc: Node, blockIndex: number): AiTarget {
   const all = documentBlocks(doc)
   const active = all[blockIndex]
@@ -60,7 +66,7 @@ function paragraph(state: EditorState, text: string) {
 }
 
 export function aiEdit(tr: Transaction) {
-  return closeHistory(tr.setMeta(aiTransaction, true))
+  return closeHistory(tr.setMeta(aiTransaction, true).setMeta(streamHistory, true))
 }
 
 export function appendAIParagraph(state: EditorState, text: string, index: number, started: number) {

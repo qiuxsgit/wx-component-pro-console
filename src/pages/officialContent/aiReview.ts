@@ -28,6 +28,11 @@ export function resolveIssue(doc: Node, issue: AIIssue, ranges: Map<number, Bloc
   return ambiguous ? undefined : found
 }
 
-export function mapRanges(ranges: Map<number, BlockRange>, mapping: Mapping) {
-  return new Map([...ranges].map(([id, range]) => [id, { from: mapping.map(range.from, -1), to: mapping.map(range.to, 1) }]))
+export function checkedIssueRange(doc: Node, issue: AIIssue, range?: BlockRange) {
+  if (range && range.from < range.to && range.to <= doc.content.size && doc.textBetween(range.from, range.to, '', '\uFFFC') === issue.quote) return range
+}
+
+export function movedIssueRange(range: BlockRange | undefined, edited: BlockRange, mapping: Mapping) {
+  if (!range || edited.from < range.to && range.from < edited.to) return
+  return { from: mapping.map(range.from, 1), to: mapping.map(range.to, -1) }
 }

@@ -1,8 +1,8 @@
 import { history, undo } from '@tiptap/pm/history'
 import { Schema } from '@tiptap/pm/model'
-import { EditorState, type Transaction } from '@tiptap/pm/state'
+import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { expect, it } from 'vitest'
-import { aiHistoryPlugin, appendAIParagraph, continuationTarget, insertContinuation, type AiTarget } from './aiEditor'
+import { aiHistoryPlugin, aiTarget, appendAIParagraph, continuationTarget, insertContinuation, retryAiTarget, type AiTarget } from './aiEditor'
 
 export const testSchema = new Schema({ nodes: {
   doc: { content: 'block+' }, paragraph: { group: 'block', content: 'inline*' },
@@ -38,4 +38,26 @@ it('continues below the heading and never reads or replaces following blocks', (
   expect(tr.doc.childCount).toBe(3)
   expect(tr.doc.textBetween(0, tr.doc.content.size, '/')).toBe('小标题/新的一段/后文')
   expect(continuationTarget(testSchema.node('doc', null, [paragraph('')]), 0).blocks).toEqual([])
+})
+
+it('undoes typing immediately after a continuation before undoing the continuation', () => {
+  let state = EditorState.create({ schema: testSchema, plugins: [history(), aiHistoryPlugin()] })
+  const dispatch = (tr: Transaction) => { state = state.apply(tr) }
+  dispatch(insertContinuation(state, continuationTarget(state.doc, 0), '续写'))
+  dispatch(state.tr.insertText('手写', state.selection.from))
+  expect(undo(state, dispatch)).toBe(true)
+  expect(state.doc.textContent).toBe('续写')
+  expect(undo(state, dispatch)).toBe(true)
+  expect(state.doc.textContent).toBe('')
+})
+
+it('never broadens a selected write or layout to the full draft after the selected revision changes', () => {
+  const doc = testSchema.node('doc', null, [paragraph('第一段'), paragraph('第二段')])
+  const state = EditorState.create({ schema: testSchema, doc, selection: TextSelection.create(doc, 1, 4) })
+  const target = aiTarget(state, 'selection')
+  const updated = state.apply(state.tr.insertText('改', 2))
+  expect(retryAiTarget(state, target, 'format')).toBe(target)
+  expect(retryAiTarget(updated, target, 'format')).toBeUndefined()
+  expect(retryAiTarget(updated, target, 'write')).toBeUndefined()
+  expect(retryAiTarget(updated, target, 'review')?.blocks.map(block => block.text)).toEqual(['第改一段', '第二段'])
 })

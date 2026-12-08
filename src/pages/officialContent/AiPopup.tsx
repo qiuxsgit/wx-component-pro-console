@@ -43,6 +43,7 @@ export function AiPopup({ anchor, label, menu = false, onDismiss, onKeyDown, chi
     return () => document.removeEventListener('pointerdown', outside)
   }, [])
 
+  const container = document.querySelector('.oa-editor') ?? document.body
   return createPortal(<section ref={popup} className={`oa-ai-popup${menu ? ' oa-ai-popup-menu' : ''}`} role="dialog"
-    aria-label={label} onKeyDown={onKeyDown}>{children}</section>, document.body)
+    aria-label={label} onKeyDown={onKeyDown}>{children}</section>, container)
 }

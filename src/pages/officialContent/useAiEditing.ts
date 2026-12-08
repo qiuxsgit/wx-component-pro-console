@@ -4,12 +4,12 @@ import { type Node } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { ApiError, errorText, type ApiPath } from '../../lib/api'
 import { runOfficialAI, type AIIssue, type AIRequest, type AIStage } from '../../lib/officialAi'
-import { aiEdit, aiTarget, aiTransaction, appendAIParagraph, documentBlocks, insertCandidate, insertContinuation, stopAIHistory, type AiTarget, type BlockRange } from './aiEditor'
+import { aiEdit, aiTransaction, appendAIParagraph, documentBlocks, insertCandidate, insertContinuation, retryAiTarget, stopAIHistory, type AiTarget, type BlockRange } from './aiEditor'
 import { previewLayout } from './aiLayout'
-import { bodyRanges, mapRanges, resolveIssue } from './aiReview'
+import { bodyRanges, checkedIssueRange, movedIssueRange, resolveIssue } from './aiReview'
 
 type Status = 'running' | 'done' | 'stopped' | 'error' | 'stale'
-type ReviewItem = { id: number; issue: AIIssue; handled?: 'applied' | 'ignored' | 'verified' }
+type ReviewItem = { id: number; issue: AIIssue; range?: BlockRange; handled?: 'applied' | 'ignored' | 'verified' }
 
 export interface AiEditingState {
   status: Status
@@ -19,7 +19,7 @@ export interface AiEditingState {
   message?: string
   paragraphs?: string[]
   layout?: { original: Node; draft: Node }
-  review?: { ranges: Map<number, BlockRange>; items: ReviewItem[] }
+  review?: ReviewItem[]
 }
 
 type Run = { controller: AbortController; editor: Editor; expected: Node }
@@ -116,10 +116,10 @@ export function useAiEditing({ path, editor, locked }: { path: ApiPath; editor: 
           else if (request.operation === 'format') setState(previous => previous && { ...previous,
             layout: doc.eq(formatted.doc) ? undefined : { original: doc, draft: formatted.doc }, message: doc.eq(formatted.doc) ? '排版无需调整' : undefined })
         } else if (event.type === 'review') {
-          const items = event.issues.map((issue, id) => ({ issue, id })).sort((left, right) =>
+          const items = event.issues.map((issue, id) => ({ issue, id, range: resolveIssue(editor.state.doc, issue, ranges) })).sort((left, right) =>
             (left.issue.block ?? -1) - (right.issue.block ?? -1) ||
-            (resolveIssue(editor.state.doc, left.issue, ranges)?.from ?? 0) - (resolveIssue(editor.state.doc, right.issue, ranges)?.from ?? 0))
-          setState(previous => previous && { ...previous, message: items.length ? undefined : '未发现需要修改的问题', review: { items, ranges } })
+            (left.range?.from ?? 0) - (right.range?.from ?? 0))
+          setState(previous => previous && { ...previous, message: items.length ? undefined : '未发现需要修改的问题', review: items })
         } else if (event.type === 'error') stage = event.stage
       })
       if (!current()) return false
@@ -139,12 +139,14 @@ export function useAiEditing({ path, editor, locked }: { path: ApiPath; editor: 
     }
   }
 
+  const retryTarget = state && editor && retryAiTarget(editor.state, state.target, state.request.operation)
+
   function retry(title: string) {
     if (!state || !editor) return
     const operation = state.request.operation === 'draft' ? state.stage : state.request.operation
     if (operation === 'continue') return
-    const reuseRange = editor.state.doc === state.target.doc && state.request.operation !== 'draft'
-    const target = reuseRange ? state.target : aiTarget(editor.state)
+    const target = retryAiTarget(editor.state, state.target, state.request.operation)
+    if (!target) return
     const blocks = editor.isEmpty ? [] : target.blocks
     const request: AIRequest = { operation, blocks }
     if (operation !== 'format') {
@@ -152,7 +154,7 @@ export function useAiEditing({ path, editor, locked }: { path: ApiPath; editor: 
       request.direction = state.request.direction
       if (state.request.operation !== 'draft' || operation === 'write') request.instruction = state.request.instruction
     }
-    if (operation === 'write' && reuseRange && state.request.selection) {
+    if (operation === 'write' && target === state.target && state.request.selection) {
       request.selection = state.request.selection
       delete request.blocks
     }
@@ -174,7 +176,7 @@ export function useAiEditing({ path, editor, locked }: { path: ApiPath; editor: 
 
   function locate(item: ReviewItem) {
     if (!editor || !state?.review || state.status === 'stale' || locked) return
-    const range = resolveIssue(editor.state.doc, item.issue, state.review.ranges)
+    const range = checkedIssueRange(editor.state.doc, item.issue, item.range)
     if (range) {
       editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, range.from, range.to)).scrollIntoView())
       editor.view.focus()
@@ -183,18 +185,18 @@ export function useAiEditing({ path, editor, locked }: { path: ApiPath; editor: 
 
   function handleIssue(item: ReviewItem, status: NonNullable<ReviewItem['handled']>) {
     if (!editor || locked || !editor.isEditable || !state?.review || state.status === 'stale') return
-    let ranges = state.review.ranges
+    let review = state.review
     if (status === 'applied') {
-      const range = resolveIssue(editor.state.doc, item.issue, ranges)
+      const range = checkedIssueRange(editor.state.doc, item.issue, item.range)
       if (!range || !item.issue.replacement || item.issue.kind === 'verify' || editor.state.doc.rangeHasMark(range.from, range.to, editor.schema.marks.link)) return
       const tr = aiEdit(editor.state.tr.insertText(item.issue.replacement, range.from, range.to))
-      ranges = mapRanges(ranges, tr.mapping)
+      review = review.map(other => ({ ...other, range: movedIssueRange(other.range, range, tr.mapping) }))
       editor.view.dispatch(tr)
     }
-    setState({ ...state, review: { ranges, items: state.review.items.map(other => other.id === item.id ? { ...other, handled: status } : other) } })
+    setState({ ...state, review: review.map(other => other.id === item.id ? { ...other, handled: status } : other) })
   }
 
-  return { state, start, stop, reset, retry, invalidate, applyLayout, applyCandidate, locate, handleIssue }
+  return { state, start, stop, reset, retry, retryAvailable: !!retryTarget, invalidate, applyLayout, applyCandidate, locate, handleIssue }
 }
 
 export type AiEditing = ReturnType<typeof useAiEditing>

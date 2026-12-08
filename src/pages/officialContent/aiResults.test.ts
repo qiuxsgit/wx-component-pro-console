@@ -1,7 +1,8 @@
 import { Schema } from '@tiptap/pm/model'
+import { EditorState } from '@tiptap/pm/state'
 import { expect, it } from 'vitest'
 import { previewLayout } from './aiLayout'
-import { resolveIssue } from './aiReview'
+import { movedIssueRange, resolveIssue } from './aiReview'
 
 const schema = new Schema({ nodes: {
   doc: { content: 'block+' }, paragraph: { group: 'block', content: 'inline*' },
@@ -32,4 +33,20 @@ it('matches text across marks using editor positions and refuses ambiguous match
   const ranges = new Map([[0, { from: 0, to: node.nodeSize }]])
   expect(resolveIssue(doc, { ...issue, quote: '先試喝' }, ranges)).toEqual({ from: 3, to: 6 })
   expect(resolveIssue(doc, { ...issue, quote: '試喝' }, ranges)).toBeUndefined()
+})
+
+it('invalidates overlapping review anchors instead of matching replacement text elsewhere in the same paragraph', () => {
+  const before = '甲组周一，乙组周二'
+  const after = '甲组周三，乙组周一'
+  const node = schema.node('paragraph', null, schema.text(`${before}。丙组周三`))
+  const doc = schema.node('doc', null, [node])
+  const ranges = new Map([[0, { from: 0, to: node.nodeSize }]])
+  const issue = { block: 0, field: 'body', kind: 'expression', reason: '调整安排' } as const
+  const original = resolveIssue(doc, { ...issue, quote: '周一' }, ranges)
+  const later = resolveIssue(doc, { ...issue, quote: '丙组周三' }, ranges)
+  const changed = { from: 1, to: before.length + 1 }
+  const tr = EditorState.create({ doc, schema }).tr.insertText(after, changed.from, changed.to)
+  expect(resolveIssue(tr.doc, { ...issue, quote: '周一' }, ranges)).toBeDefined()
+  expect(movedIssueRange(original, changed, tr.mapping)).toBeUndefined()
+  expect(movedIssueRange(later, changed, tr.mapping)).toEqual(later)
 })
