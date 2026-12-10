@@ -9,6 +9,8 @@ import { authorizerPath, type WeChatAccount, type WorkspaceDetail } from '../../
 import { commentLabels, commentSetting, contentPath, draftEditorPath, notifyContent, previewCover, safeExternalURL, uploadContentFile, type Article, type Capabilities, type CommentSetting, type Draft, type PublishJob } from '../../lib/officialContent'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError, WeChatAccountHeading } from '../../ui'
+import { WorkspaceCredits } from '../../WorkspaceCredits'
+import { notifyWorkspaceCredits } from '../../lib/workspaceCredits'
 import { ArticleCard, ArticlePreview, ExternalLink } from './ArticleDetail'
 import { AiResults } from './AiResults'
 import { AiToolbar, AiWriting, type AiPrompt } from './AiWriting'
@@ -42,7 +44,7 @@ export function OfficialDraftEditor({ workspace, appid }: { workspace: Workspace
   if (account.status !== 'success' || caps.status !== 'success' || mediaID && draft.status === 'loading') return <Loading />
   if (mediaID && draft.status === 'error') return gate(<RequestError error={draft.error} retry={retryDraft} />)
   const initialDraft = mediaID && draft.status === 'success' ? draft.data : undefined
-  return <DraftWorkspace key={`${path}/${mediaID ?? 'new'}`} path={path} account={account.data} initialDraft={initialDraft} canAI={!!caps.data.ai?.available}
+  return <DraftWorkspace key={`${path}/${mediaID ?? 'new'}`} path={path} workspace={workspace} account={account.data} initialDraft={initialDraft} canAI={!!caps.data.ai?.available}
     canPublish={caps.data.publish.available && workspace.permissions.includes('oa.publish')} />
 }
 
@@ -53,8 +55,8 @@ type InvalidField = 'title' | 'body' | 'cover' | 'source'
 const blank = (): DraftEntry => ({ article: {} })
 const entriesFrom = (draft?: Draft) => draft?.articles?.length ? draft.articles.map(article => ({ article })) : [blank()]
 
-function DraftWorkspace({ path, initialDraft, account, canPublish, canAI }: {
-  path: ApiPath; initialDraft?: Draft; account: WeChatAccount; canPublish: boolean; canAI: boolean
+function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, canAI }: {
+  path: ApiPath; workspace: WorkspaceDetail; initialDraft?: Draft; account: WeChatAccount; canPublish: boolean; canAI: boolean
 }) {
   const [base, setBase] = useState(initialDraft)
   const [entries, setEntries] = useState<DraftEntry[]>(() => entriesFrom(initialDraft))
@@ -85,7 +87,7 @@ function DraftWorkspace({ path, initialDraft, account, canPublish, canAI }: {
   const currentHasChanges = !!entry.cover || Object.keys(editFields(entry.article, base?.articles[index])).length > 0
   const readOnly = !!entry.article.article_type && entry.article.article_type !== 'news'
   const aiLocked = saving || readOnly || refreshRequired || !canAI
-  const ai = useAiEditing({ path, editor, locked: aiLocked })
+  const ai = useAiEditing({ path, editor, locked: aiLocked, onCreditActivity: activity => notifyWorkspaceCredits(workspace.tenant_id, activity) })
   const localCover = useObjectURL(entry.cover)
   const coverURL = localCover || previewCover(path, entry.article)
 
@@ -330,6 +332,7 @@ function DraftWorkspace({ path, initialDraft, account, canPublish, canAI }: {
       <WeChatAccountHeading account={account} />
       <div className="oa-editor-status" role="status">{saving ? '正在保存…' : notice || (dirty ? '有未保存的修改' : base ? '已保存到微信' : '新建图文')}</div>
       <Space size={8}>
+        <WorkspaceCredits workspaceId={workspace.tenant_id} name={workspace.name} />
         <Button icon={<EyeOutlined aria-hidden />} onClick={() => setPreview({})}>预览</Button>
         {base && (failure || refreshRequired) && <Button disabled={saving} onClick={() => go('reload')}>重新读取</Button>}
         <Button type={canPublish && !dirty && base ? 'default' : 'primary'} icon={<SaveOutlined aria-hidden />} loading={saving}

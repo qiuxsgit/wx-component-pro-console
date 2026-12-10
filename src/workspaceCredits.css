@@ -1,0 +1,76 @@
+.workspace-credit-trigger.ant-btn {
+  height: 34px;
+  gap: 7px;
+  padding-inline: 10px;
+  font-size: 13px;
+}
+.workspace-credit-trigger strong { color: var(--ant-color-primary-text); font-variant-numeric: tabular-nums; font-weight: 650; }
+.workspace-credit-unit { margin-left: -4px; color: var(--ant-color-text-secondary); }
+.workspace-credit-chip {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ant-color-primary-text);
+  background:
+    linear-gradient(currentColor, currentColor) 6px 0 / 1.5px 4px no-repeat,
+    linear-gradient(currentColor, currentColor) 11px 0 / 1.5px 4px no-repeat,
+    linear-gradient(currentColor, currentColor) 6px 100% / 1.5px 4px no-repeat,
+    linear-gradient(currentColor, currentColor) 11px 100% / 1.5px 4px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 6px / 4px 1.5px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 11px / 4px 1.5px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 6px / 4px 1.5px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 11px / 4px 1.5px no-repeat;
+}
+.workspace-credit-chip::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  background: var(--ant-color-primary-bg);
+}
+.workspace-credit-chip::after {
+  content: '';
+  position: relative;
+  width: 4.5px;
+  height: 4.5px;
+  background: var(--ant-color-primary);
+  border-radius: .5px;
+  transform: rotate(45deg);
+  box-shadow: 0 0 4px var(--ant-color-primary-border);
+}
+.credit-dialog-context { margin-top: 3px; color: var(--ant-color-text-secondary); font-size: 13px; font-weight: 400; }
+.credit-dialog-body { max-height: calc(100vh - 200px); overflow-y: auto; }
+.credit-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; overflow: hidden; border: 1px solid var(--ant-color-border-secondary); border-radius: 9px; }
+.credit-summary > div { padding: 12px 15px; }
+.credit-summary > div + div { border-left: 1px solid var(--ant-color-border-secondary); }
+.credit-summary > :first-child { background: var(--ant-color-primary-bg); }
+.credit-summary > :first-child strong { color: var(--ant-color-primary-text); }
+.credit-summary dt, .credit-summary dd { color: var(--ant-color-text-secondary); font-size: 13px; }
+.credit-summary dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+.credit-summary strong { color: var(--ant-color-text); font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.credit-ledger-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 7px; }
+.credit-ledger-heading h2 { font-size: 15px; }
+.credit-rules { margin: 0 0 9px; padding: 9px 12px; background: var(--ant-color-fill-quaternary); border-radius: 7px; font-size: 13px; }
+.credit-rules p + p { margin-top: 5px; }
+.credit-rules strong { margin-right: 8px; }
+.credit-filters { display: flex; gap: 3px; width: fit-content; margin-bottom: 9px; padding: 2px; border-radius: 7px; background: var(--ant-color-fill-tertiary); }
+.credit-filters button { padding: 3px 13px; border: 0; border-radius: 6px; background: transparent; color: var(--ant-color-text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
+.credit-filters button[aria-pressed='true'] { color: var(--ant-color-text); background: var(--ant-color-bg-container); box-shadow: var(--ant-box-shadow-tertiary); }
+.credit-table-wrap { overflow: hidden; border: 1px solid var(--ant-color-border-secondary); border-radius: 8px; }
+.credit-ledger { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.credit-ledger :is(th, td) { padding: 8px 12px; text-align: left; }
+.credit-ledger th { color: var(--ant-color-text-secondary); background: var(--ant-color-fill-quaternary); font-size: 12px; font-weight: 550; }
+.credit-ledger td { border-top: 1px solid var(--ant-color-border-secondary); }
+.credit-ledger th:first-child { width: 132px; }
+.credit-ledger th:nth-last-child(-n+2) { width: 24%; }
+.credit-ledger :is(th, td):nth-last-child(-n+2) { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.credit-ledger time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.credit-ledger time, .credit-ledger-title small, .credit-muted { color: var(--ant-color-text-secondary); font-size: 12px; }
+.credit-ledger-title { display: grid; gap: 1px; font-weight: 550; }
+.credit-ledger-title small { font-weight: 400; }
+.credit-gain { color: var(--ant-color-success-text); font-weight: 650; }
+.credit-ledger-footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; min-height: 24px; margin-top: 7px; color: var(--ant-color-text-secondary); font-size: 12px; }

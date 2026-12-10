@@ -3,6 +3,7 @@ import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined,
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { AccountNavigation } from './AccountNavigation'
+import { WorkspaceCredits } from './WorkspaceCredits'
 import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
 import type { RegistrationReturn } from './lib/miniProgramRegistration'
@@ -212,6 +213,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
 
   return <div className="workspace-layout">
     <header className="top-bar"><Brand />{profile.status === 'success' && <WeChatAccountHeading account={profile.data} />}<div className="top-bar-actions">
+      {detail.status === 'success' && <WorkspaceCredits workspaceId={tid} name={workspaceName} />}
       <NotificationTrigger to={`${base}/notifications`} />
       <Dropdown trigger={['click']} placement="bottomRight" autoFocus open={workspaceMenuOpen} onOpenChange={setWorkspaceMenuOpen}
         popupRender={menu => <div className="top-bar-popup top-bar-workspace-popup"><div className="top-bar-popup-title">切换工作空间</div>{menu}</div>}

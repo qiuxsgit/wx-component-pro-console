@@ -4,6 +4,7 @@ import { type Node } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { ApiError, errorText, type ApiPath } from '../../lib/api'
 import { runOfficialAI, type AIIssue, type AIRequest, type AIStage } from '../../lib/officialAi'
+import type { CreditActivity } from '../../lib/workspaceCredits'
 import { aiEdit, aiTransaction, appendAIParagraph, documentBlocks, insertCandidate, insertContinuation, retryAiTarget, stopAIHistory, type AiTarget, type BlockRange } from './aiEditor'
 import { previewLayout } from './aiLayout'
 import { bodyRanges, checkedIssueRange, movedIssueRange, resolveIssue } from './aiReview'
@@ -24,7 +25,9 @@ export interface AiEditingState {
 
 type Run = { controller: AbortController; editor: Editor; expected: Node }
 
-export function useAiEditing({ path, editor, locked }: { path: ApiPath; editor: Editor | null; locked: boolean }) {
+export function useAiEditing({ path, editor, locked, onCreditActivity }: {
+  path: ApiPath; editor: Editor | null; locked: boolean; onCreditActivity: (activity: CreditActivity) => void
+}) {
   const [state, setState] = useState<AiEditingState>()
   const active = useRef<Run | undefined>(undefined)
 
@@ -77,6 +80,8 @@ export function useAiEditing({ path, editor, locked }: { path: ApiPath; editor: 
     const lines: string[] = []
     let ranges = bodyRanges(run.expected)
     let stage: AIStage = request.operation === 'draft' ? 'write' : request.operation
+    let startedNotified = false
+    let settled = false
     setState({ status: 'running', request, stage, target })
     const current = () => active.current === run && !editor.isDestroyed && editor.isEditable && editor.state.doc === run.expected
     const dispatch = (tr: Transaction) => {
@@ -90,6 +95,10 @@ export function useAiEditing({ path, editor, locked }: { path: ApiPath; editor: 
           return
         }
         if (event.type === 'stage') {
+          if (!startedNotified) {
+            startedNotified = true
+            onCreditActivity('started')
+          }
           stage = event.stage
           if (stage !== 'write') {
             const boundary = stopAIHistory(editor.state)
@@ -120,7 +129,10 @@ export function useAiEditing({ path, editor, locked }: { path: ApiPath; editor: 
             (left.issue.block ?? -1) - (right.issue.block ?? -1) ||
             (left.range?.from ?? 0) - (right.range?.from ?? 0))
           setState(previous => previous && { ...previous, message: items.length ? undefined : '未发现需要修改的问题', review: items })
-        } else if (event.type === 'error') stage = event.stage
+        } else if (event.type === 'error') {
+          settled = true
+          stage = event.stage
+        } else if (event.type === 'done') settled = true
       })
       if (!current()) return false
       if (request.operation === 'continue') {
@@ -136,6 +148,7 @@ export function useAiEditing({ path, editor, locked }: { path: ApiPath; editor: 
       return false
     } finally {
       if (active.current === run) abort()
+      onCreditActivity(settled ? 'finished' : 'aborted')
     }
   }
 
