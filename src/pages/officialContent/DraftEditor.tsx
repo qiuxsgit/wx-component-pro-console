@@ -1,7 +1,7 @@
 import { CloseOutlined, EyeOutlined, PlusOutlined, SaveOutlined, SendOutlined } from '@ant-design/icons'
 import { Alert, Button, Input, Modal, Radio, Space } from 'antd'
 import type { Editor } from '@tiptap/react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError, errorText, type ApiPath } from '../../lib/api'
 import type { AIOperation, AIRequest } from '../../lib/officialAi'
@@ -13,14 +13,17 @@ import { WorkspaceCredits } from '../../WorkspaceCredits'
 import { notifyWorkspaceCredits } from '../../lib/workspaceCredits'
 import { ArticleCard, ArticlePreview, ExternalLink } from './ArticleDetail'
 import { AiResults } from './AiResults'
+import { AiPopup } from './AiPopup'
+import { AiThinking } from './AiThinking'
 import { AiToolbar, AiWriting, type AiPrompt } from './AiWriting'
-import { aiTarget } from './aiEditor'
+import { aiTarget, selectedAiText } from './aiEditor'
 import { ConfirmAction } from './ContentActions'
 import { contentDetail } from './ContentList'
 import { useObjectURL } from './CoverCrop'
 import { CoverPicker } from './CoverPicker'
 import { editFields, stageArticle, targetDraftSave, type DraftEntry } from './draftEditing'
 import { RichText } from './RichText'
+import { aiStageLabel } from './thinkingLine'
 import { useAiEditing } from './useAiEditing'
 import './content.css'
 
@@ -75,6 +78,7 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
   const [editor, setEditor] = useState<Editor | null>(null)
   const [aiPrompt, setAiPrompt] = useState<AiPrompt>()
   const [aiTab, setAiTab] = useState<string>()
+  const [caretPopupVisible, setCaretPopupVisible] = useState(false)
   const title = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const coverField = useRef<HTMLDivElement>(null)
@@ -88,6 +92,17 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
   const readOnly = !!entry.article.article_type && entry.article.article_type !== 'news'
   const aiLocked = saving || readOnly || refreshRequired || !canAI
   const ai = useAiEditing({ path, editor, locked: aiLocked, onCreditActivity: activity => notifyWorkspaceCredits(workspace.tenant_id, activity) })
+  const aiState = ai.state
+  const caretTarget = aiState?.status === 'running' && aiState.thinking && !aiState.request.selection &&
+    (aiState.request.operation === 'write' || aiState.request.operation === 'continue') ? aiState.target : undefined
+  const thinkingAnchor = useCallback(() => {
+    if (!editor || !caretTarget || editor.isDestroyed || editor.state.doc !== caretTarget.doc) return
+    const caret = editor.view.coordsAtPos(caretTarget.caret ?? caretTarget.to)
+    const bounds = body.current?.closest('.oa-editor-body')?.getBoundingClientRect()
+    if (bounds && (caret.bottom < Math.max(0, bounds.top) || caret.top > Math.min(window.innerHeight, bounds.bottom) ||
+      caret.right < Math.max(0, bounds.left) || caret.left > Math.min(window.innerWidth, bounds.right))) return
+    return caret
+  }, [editor, caretTarget])
   const localCover = useObjectURL(entry.cover)
   const coverURL = localCover || previewCover(path, entry.article)
 
@@ -297,6 +312,11 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
     setAiPrompt(undefined)
   }
 
+  function stopAI() {
+    ai.stop()
+    setAiPrompt(previous => previous?.operation === 'continue' ? undefined : previous)
+  }
+
   function submitAI(instruction: string, direction: string) {
     if (!editor || !aiPrompt || aiLocked) return
     const { operation, target } = aiPrompt
@@ -306,13 +326,16 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
       request.context_heading = target.heading
       request.blocks = target.blocks
       setAiTab('preview')
-      void ai.start(request, target).then(ok => { if (ok) setAiPrompt(previous => previous === aiPrompt ? undefined : previous) })
+      editor.view.focus()
+      void ai.start(request, target).then(() => {
+        if (editor.isDestroyed || editor.state.doc !== target.doc) setAiPrompt(previous => previous === aiPrompt ? undefined : previous)
+      })
       return
     }
-    if (operation === 'write' && target.from !== target.to) request.selection = target.doc.textBetween(target.from, target.to, '\n')
-    else if (operation !== 'draft' && !editor.isEmpty) request.blocks = target.blocks
+    if (operation === 'write') request.selection = selectedAiText(target)
+    if (!request.selection && operation !== 'draft' && !editor.isEmpty) request.blocks = target.blocks
     setAiPrompt(undefined)
-    setAiTab(undefined)
+    setAiTab(request.selection || operation === 'review' ? 'results' : 'preview')
     void ai.start(request, target)
   }
 
@@ -327,7 +350,16 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
   const creatingCopy = !!base && entries.length > base.articles.length
   const canStage = pending !== undefined && pending !== 'close' && pending !== 'reload' &&
     (!base || entries.length > base.articles.length || pending === 'add')
-  return <div className="oa-editor">
+  const promptVisible = aiPrompt && (aiPrompt.operation !== 'continue' || aiPrompt.target.doc === editor?.state.doc)
+  return <div className="oa-editor" onKeyDownCapture={event => {
+    if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing &&
+      aiState?.status === 'running' && (caretTarget || aiState.request.operation === 'continue') &&
+      event.target instanceof Element && !event.target.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) {
+      event.preventDefault()
+      event.stopPropagation()
+      stopAI()
+    }
+  }}>
     <header className="oa-editor-header">
       <WeChatAccountHeading account={account} />
       <div className="oa-editor-status" role="status">{saving ? '正在保存…' : notice || (dirty ? '有未保存的修改' : base ? '已保存到微信' : '新建图文')}</div>
@@ -391,8 +423,8 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
           <Input className="oa-draft-author" aria-label="作者" placeholder="作者（选填）" maxLength={16} value={entry.article.author ?? ''}
             readOnly={saving || readOnly || refreshRequired} onChange={event => update({ author: event.target.value })} />
           <RichText key={generation} path={path} html={entry.article.content} focused={body} disabled={readOnly} locked={saving || refreshRequired}
-            onEditor={setEditor}
-            toolbar={canAI && editor && <AiToolbar empty={editor.isEmpty} locked={aiLocked || ai.state?.status === 'running'} onAction={openAI} />}
+            onEditor={setEditor} rewriteTarget={ai.rewriteTarget}
+            toolbar={canAI && editor && <AiToolbar editor={editor} locked={aiLocked || ai.state?.status === 'running'} onAction={openAI} />}
             onContinue={aiLocked || ai.state?.status === 'running' ? undefined : (target, anchor) => {
               ai.reset()
               setAiPrompt({ operation: 'continue', target, anchor })
@@ -402,11 +434,15 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
         </div>
       </main>
       <aside className="oa-editor-preview">
-        {canAI && editor ? <AiResults ai={ai} editor={editor} locked={aiLocked} title={entry.article.title ?? ''} tab={aiTab} onTabChange={setAiTab}
+        {canAI && editor ? <AiResults ai={ai} editor={editor} locked={aiLocked}
+          caretThinking={!!caretTarget} caretPopupVisible={!!caretTarget && caretPopupVisible} title={entry.article.title ?? ''} tab={aiTab} onTabChange={setAiTab} onStop={stopAI}
           preview={phonePreview} locateTitle={(from, to) => { title.current?.focus(); title.current?.setSelectionRange(from, to) }} /> : phonePreview()}
       </aside>
     </div>
-    {aiPrompt && !aiLocked && <AiWriting key={aiPrompt.operation} prompt={aiPrompt} title={entry.article.title ?? ''}
+    {caretTarget && aiState?.thinking && <AiPopup anchor={thinkingAnchor} label="AI 思考" thinking onVisibilityChange={setCaretPopupVisible}>
+      <AiThinking line={aiState.thinking} label={aiStageLabel[aiState.stage]} stop={stopAI} />
+    </AiPopup>}
+    {aiPrompt && promptVisible && !aiLocked && <AiWriting key={aiPrompt.operation} prompt={aiPrompt} title={entry.article.title ?? ''}
       state={ai.state} onClose={closeAiPrompt} onSubmit={submitAI} />}
     {preview && <Modal open centered title="手机预览" width={466} onCancel={() => setPreview(undefined)} footer={<Button onClick={() => setPreview(undefined)}>关闭</Button>}>
       <ArticlePreview article={preview.html === undefined ? entry.article : { ...entry.article, content: preview.html }} path={path} cover={coverURL} accountName={account.nick_name} />

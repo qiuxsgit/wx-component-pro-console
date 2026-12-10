@@ -149,7 +149,25 @@
 .oa-ai-slash-menu button[aria-selected="true"] { background: var(--ant-color-primary-bg); color: var(--ant-color-primary-text); }
 .oa-ai-slash-hint { padding: 0 8px 5px; font-size: 12px; }
 .oa-ai-status:empty { display: none; }
+.oa-rich-body .oa-ai-rewrite-target { background: var(--ant-color-warning-bg); box-shadow: inset 0 -1px var(--ant-color-warning-border); }
 .oa-ai-status { margin-bottom: 6px; }
+.oa-ai-thinking { border: 1px solid var(--ant-color-border-secondary); border-radius: 10px; background: var(--paper); padding: 7px 10px; box-shadow: var(--ant-box-shadow-secondary); }
+.oa-ai-thinking-header { display: flex; align-items: center; gap: 6px; min-height: 24px; font-size: 13px; white-space: nowrap; }
+.oa-ai-thinking-header strong { font-weight: 650; }
+.oa-ai-thinking-header .anticon { color: var(--ant-color-primary); }
+.oa-ai-thinking-header small, .oa-ai-thinking-window { color: var(--ant-color-text-secondary); }
+.oa-ai-thinking-header .ant-btn { margin-left: auto; }
+.oa-ai-thinking-window { display: flex; flex-direction: column; justify-content: flex-end; height: 19px; margin-top: 2px; overflow: hidden; font-size: 12px; }
+.oa-ai-thinking-line { flex: 0 0 auto; line-height: 19px; overflow-wrap: anywhere; white-space: pre-wrap; animation: oa-ai-thought-in .2s ease-out both; }
+.oa-ai-thinking-popup { width: 310px; padding: 0; background: transparent; border: 0; box-shadow: none; overflow: visible; }
+.oa-ai-thinking-popup::after { content: ''; position: absolute; width: 7px; height: 7px; left: var(--oa-thinking-arrow-x, 10px); top: -3px; transform: rotate(45deg); background: var(--paper); border-top: 1px solid var(--ant-color-border-secondary); border-left: 1px solid var(--ant-color-border-secondary); pointer-events: none; }
+.oa-ai-thinking-popup[data-side="above"]::after { top: auto; bottom: -3px; transform: rotate(225deg); }
+.oa-ai-thinking-slot { position: relative; z-index: 2; }
+.oa-ai-thinking-slot > .oa-ai-thinking { position: absolute; inset: 0 0 auto; }
+.oa-ai-thinking-slot-format > .oa-ai-thinking { inset: 34px 5px auto; }
+.oa-ai-thinking-slot-rewrite > .oa-ai-thinking { border-inline-start: 2px solid var(--ant-color-warning-border); }
+@keyframes oa-ai-thought-in { from { transform: translateY(10px); opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .oa-ai-thinking-line, .oa-ai-thinking-header .anticon { animation: none; } }
 .oa-ai-comparison { margin-bottom: 8px; }
 .oa-ai-result-list { display: grid; gap: 8px; }
 .oa-ai-result-card { background: var(--paper); border: 1px solid var(--ant-color-border-secondary); border-radius: 8px; padding: 9px; overflow-wrap: anywhere; }

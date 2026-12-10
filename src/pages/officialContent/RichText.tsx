@@ -11,7 +11,7 @@ import { errorText, type ApiPath } from '../../lib/api'
 import { safeExternalURL, sanitizedArticle, uploadContentFile, wechatImage } from '../../lib/officialContent'
 import { AiSlashMenu, type SlashCommand } from './AiSlashMenu'
 import type { AiAnchor } from './AiPopup'
-import { aiHistoryPlugin, continuationTarget, type AiTarget } from './aiEditor'
+import { aiHistoryPlugin, aiRewriteHighlightPlugin, continuationTarget, highlightAiRewrite, type AiTarget } from './aiEditor'
 import { hasUnsupportedBody } from './draftEditing'
 
 const InlineImage = Image.extend({
@@ -26,13 +26,14 @@ function sanitizePastedBody(html: string) {
   return doc.body.innerHTML
 }
 
-const AiHistory = Extension.create({ name: 'oaAiHistory', addProseMirrorPlugins: () => [aiHistoryPlugin()] })
+const AiEditing = Extension.create({ name: 'oaAiEditing', addProseMirrorPlugins: () => [aiHistoryPlugin(), aiRewriteHighlightPlugin()] })
 
-export function RichText({ path, html, onChange, focused, disabled, locked, onEditor, toolbar, onContinue }: {
+export function RichText({ path, html, onChange, focused, disabled, locked, onEditor, toolbar, onContinue, rewriteTarget }: {
   path: ApiPath; html?: string; onChange: (value: string) => void
   focused: React.RefObject<HTMLDivElement | null>; disabled?: boolean; locked?: boolean
   onEditor: (editor: Editor | null) => void; toolbar?: ReactNode
   onContinue?: (target: AiTarget, anchor: AiAnchor) => void
+  rewriteTarget?: AiTarget
 }) {
   const [original] = useState(html ?? '')
   const originalDoc = useRef<Node | null>(null)
@@ -46,7 +47,7 @@ export function RichText({ path, html, onChange, focused, disabled, locked, onEd
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, link: { openOnClick: false, defaultProtocol: 'https' } }),
-      TextAlign.configure({ types: ['heading', 'paragraph'] }), InlineImage, AiHistory,
+      TextAlign.configure({ types: ['heading', 'paragraph'] }), InlineImage, AiEditing,
     ],
     content: sanitizedArticle(original),
     editable: !locked && !disabled && !unsupported,
@@ -72,6 +73,9 @@ export function RichText({ path, html, onChange, focused, disabled, locked, onEd
   useEffect(() => {
     editor?.setEditable(!locked && !disabled && !unsupported, false)
   }, [editor, locked, disabled, unsupported])
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(highlightAiRewrite(editor.state, rewriteTarget))
+  }, [editor, rewriteTarget])
   useEffect(() => {
     onEditor(disabled || unsupported ? null : editor)
     return () => onEditor(null)
@@ -101,7 +105,8 @@ export function RichText({ path, html, onChange, focused, disabled, locked, onEd
     if (!editor || !slash || locked || slash.doc !== editor.state.doc) return
     const { position, block, doc } = slash
     if (command === 'continue') {
-      onContinue?.(continuationTarget(doc, block), () => editor.isDestroyed || editor.state.doc !== doc ? undefined : editor.view.coordsAtPos(position))
+      onContinue?.({ ...continuationTarget(doc, block), caret: position },
+        () => editor.isDestroyed || editor.state.doc !== doc ? undefined : editor.view.coordsAtPos(position))
       return
     }
     if (command === 'literal') editor.view.dispatch(closeHistory(editor.state.tr.insertText('/', position)))

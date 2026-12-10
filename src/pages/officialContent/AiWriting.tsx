@@ -1,8 +1,9 @@
 import { CloseOutlined, DownOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import { Alert, Button, Dropdown, Input, Modal, Space } from 'antd'
+import { useEditorState, type Editor } from '@tiptap/react'
 import { useState, type KeyboardEvent } from 'react'
 import type { AIOperation } from '../../lib/officialAi'
-import type { AiTarget } from './aiEditor'
+import { selectedAiText, type AiTarget } from './aiEditor'
 import { AiPopup, type AiAnchor } from './AiPopup'
 import type { AiEditingState } from './useAiEditing'
 
@@ -11,12 +12,16 @@ export type AiPrompt = { operation: 'write' | 'review' | 'draft'; target: AiTarg
 
 const labels = { write: '写文案', format: '智能排版', review: 'AI 审稿', draft: '生成初稿', continue: 'AI 续写' } as const
 
-export function AiToolbar({ empty, locked, onAction }: {
-  empty: boolean; locked: boolean; onAction: (operation: Exclude<AIOperation, 'continue'>) => void
+export function AiToolbar({ editor, locked, onAction }: {
+  editor: Editor; locked: boolean; onAction: (operation: Exclude<AIOperation, 'continue'>) => void
 }) {
+  const rewrite = useEditorState({ editor, selector: ({ editor: current }) => {
+    const { doc, selection } = current.state
+    return !selection.empty && !!doc.textBetween(selection.from, selection.to, '\n').trim()
+  } })
   const operations = ['write', 'format', 'review'] as const
-  return <Dropdown trigger={['click']} disabled={locked} menu={{ items: operations.map(key => ({ key, label: labels[key],
-    disabled: key === 'format' && empty })),
+  return <Dropdown trigger={['click']} disabled={locked} menu={{ items: operations.map(key => ({ key,
+    label: key === 'write' && rewrite ? '改稿' : labels[key], disabled: key === 'format' && editor.isEmpty })),
     onClick: ({ key }) => { const action = operations.find(operation => operation === key); if (action) onAction(action) },
   }}><Button size="small" disabled={locked} icon={<ThunderboltOutlined aria-hidden />} onMouseDown={event => event.preventDefault()}>
     AI 编辑 <DownOutlined aria-hidden />
@@ -33,13 +38,15 @@ export function AiWriting({ prompt, title, state, onClose, onSubmit }: {
   const isMac = /Mac/i.test(navigator.platform)
   const busy = state?.status === 'running'
   const continuation = prompt.operation === 'continue'
+  const rewrite = prompt.operation === 'write' && !!selectedAiText(prompt.target)
   const paragraph = [...prompt.target.blocks].reverse().find(block => block.text.trim())?.text
   const context = prompt.target.heading || paragraph || title.trim()
   const canSubmit = !busy && (isReview || !!instruction.trim()) && (!continuation || !!context)
   const submit = () => { if (canSubmit) onSubmit(instruction.trim(), direction.trim()) }
 
   if (prompt.operation === 'continue') {
-    const issue = state?.request.operation === 'continue' && (state.status === 'error' || state.status === 'stale') ? state.message : undefined
+    if (busy) return null
+    const issue = state?.request.operation === 'continue' && state.status === 'error' ? state.message : undefined
     function onKeyDown(event: KeyboardEvent<HTMLElement>) {
       if (event.nativeEvent.isComposing) return
       if (event.key === 'Escape') {
@@ -61,19 +68,20 @@ export function AiWriting({ prompt, title, state, onClose, onSubmit }: {
       {issue && <Alert type="error" showIcon title={issue} />}
       <div className="oa-ai-popup-actions">
         <Button size="small" aria-keyshortcuts="Escape" onClick={onClose}>取消 <kbd aria-hidden>Esc</kbd></Button>
-        <Button size="small" type="primary" loading={busy} disabled={!canSubmit} onClick={submit} aria-keyshortcuts="Meta+Enter Control+Enter">
+        <Button size="small" type="primary" disabled={!canSubmit} onClick={submit} aria-keyshortcuts="Meta+Enter Control+Enter">
           {issue ? '重试续写' : '续写一段'} <kbd aria-hidden>{isMac ? '⌘ Enter' : 'Ctrl+Enter'}</kbd>
         </Button>
       </div>
     </AiPopup>
   }
 
-  return <Modal open centered title={labels[prompt.operation]} okText={isReview ? '开始审稿' : prompt.operation === 'draft' ? '生成初稿' : '开始写作'}
+  return <Modal open centered title={rewrite ? '改稿' : labels[prompt.operation]}
+    okText={rewrite ? '生成改稿' : isReview ? '开始审稿' : prompt.operation === 'draft' ? '生成初稿' : '开始写作'}
     cancelText="取消" onCancel={onClose} onOk={submit} okButtonProps={{ disabled: !canSubmit }}>
     <Space orientation="vertical" size={12} className="oa-ai-writing-form">
-      <label className="oa-ai-prompt-label">{isReview ? '审稿要求（选填）' : '写作要求'}
+      <label className="oa-ai-prompt-label">{rewrite ? '改稿要求' : isReview ? '审稿要求（选填）' : '写作要求'}
         <Input.TextArea rows={4} autoFocus value={instruction} onChange={event => setInstruction(event.target.value)}
-          placeholder={isReview ? '例如：重点核对报名条件和容易误解的表述' : '写下主题、要点或要保留的事实'} />
+          placeholder={rewrite ? '写下选中内容需要怎么改' : isReview ? '例如：重点核对报名条件和容易误解的表述' : '写下主题、要点或要保留的事实'} />
       </label>
       <label className="oa-ai-prompt-label">文案方向（选填）<Input value={direction} onChange={event => setDirection(event.target.value)}
         placeholder="例如：写给第一次报名的店铺运营者，语气轻松" /></label>

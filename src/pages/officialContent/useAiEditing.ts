@@ -5,9 +5,10 @@ import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { ApiError, errorText, type ApiPath } from '../../lib/api'
 import { runOfficialAI, type AIIssue, type AIRequest, type AIStage } from '../../lib/officialAi'
 import type { CreditActivity } from '../../lib/workspaceCredits'
-import { aiEdit, aiTransaction, appendAIParagraph, documentBlocks, insertCandidate, insertContinuation, retryAiTarget, stopAIHistory, type AiTarget, type BlockRange } from './aiEditor'
+import { aiEdit, aiTextChunks, aiTransaction, appendAIParagraph, appendAIText, documentBlocks, insertCandidate, retryAiTarget, stopAIHistory, type AiTarget, type BlockRange } from './aiEditor'
 import { previewLayout } from './aiLayout'
 import { bodyRanges, checkedIssueRange, movedIssueRange, resolveIssue } from './aiReview'
+import { appendThinkingLine, emptyThinkingLine, type ThinkingLine } from './thinkingLine'
 
 type Status = 'running' | 'done' | 'stopped' | 'error' | 'stale'
 type ReviewItem = { id: number; issue: AIIssue; range?: BlockRange; handled?: 'applied' | 'ignored' | 'verified' }
@@ -17,6 +18,7 @@ export interface AiEditingState {
   request: AIRequest
   stage: AIStage
   target: AiTarget
+  thinking?: ThinkingLine
   message?: string
   paragraphs?: string[]
   layout?: { original: Node; draft: Node }
@@ -45,7 +47,7 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
 
   function stop() {
     abort()
-    setState(previous => previous?.status === 'running' ? { ...previous, status: 'stopped', paragraphs: undefined, message: '已停止' } : previous)
+    setState(previous => previous?.status === 'running' ? { ...previous, status: 'stopped', thinking: undefined, paragraphs: undefined, message: '已停止' } : previous)
   }
 
   function reset() {
@@ -56,7 +58,7 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
   const invalidate = useCallback(() => {
     abort()
     setState(previous => previous && (previous.status === 'running' || previous.layout || previous.paragraphs || previous.review)
-      ? { ...previous, status: 'stale', layout: undefined, paragraphs: undefined, message: '文章已修改，请重新运行 AI 编辑。' } : undefined)
+      ? { ...previous, status: 'stale', thinking: undefined, layout: undefined, paragraphs: undefined, message: '文章已修改，请重新运行 AI 编辑。' } : undefined)
   }, [abort])
 
   useEffect(() => {
@@ -75,18 +77,47 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
     if (!editor || locked || !editor.isEditable || active.current || target.doc !== editor.state.doc) return false
     const run: Run = { controller: new AbortController(), editor, expected: target.doc }
     active.current = run
-    const writeDirectly = request.operation === 'draft' || request.operation === 'write' && editor.isEmpty
+    const continuing = request.operation === 'continue'
+    const rewrite = request.operation === 'write' && !!request.selection
+    const readText = aiTextChunks(continuing)
     const started = Date.now()
     const lines: string[] = []
+    let cursor: number | undefined
     let ranges = bodyRanges(run.expected)
     let stage: AIStage = request.operation === 'draft' ? 'write' : request.operation
     let startedNotified = false
     let settled = false
-    setState({ status: 'running', request, stage, target })
+    let thinking = request.operation === 'draft' ? undefined : emptyThinkingLine
+    let thinkingFrame = 0
+    setState({ status: 'running', request, stage, target, thinking })
     const current = () => active.current === run && !editor.isDestroyed && editor.isEditable && editor.state.doc === run.expected
     const dispatch = (tr: Transaction) => {
       editor.view.dispatch(tr)
       run.expected = editor.state.doc
+    }
+    const endThinking = () => {
+      if (!thinking) return
+      thinking = undefined
+      window.cancelAnimationFrame(thinkingFrame)
+      thinkingFrame = 0
+      setState(previous => previous && { ...previous, thinking: undefined })
+    }
+    const receiveText = (chunks: ReturnType<typeof readText>) => {
+      if (!chunks.length) return
+      endThinking()
+      if (rewrite) {
+        for (const chunk of chunks) {
+          if (!lines.length || chunk.newParagraph) lines.push(chunk.text)
+          else lines[lines.length - 1] += chunk.text
+        }
+        setState(previous => previous && { ...previous, paragraphs: [...lines] })
+      } else {
+        const result = appendAIText(editor.state, target, chunks, cursor, started, continuing)
+        const first = cursor === undefined
+        dispatch(result.tr)
+        cursor = result.cursor
+        if (continuing && first) editor.view.focus()
+      }
     }
     try {
       await runOfficialAI(path, request, run.controller.signal, event => {
@@ -105,11 +136,25 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
             if (boundary) dispatch(boundary)
           }
           setState(previous => previous && { ...previous, stage })
+        } else if (event.type === 'reasoning') {
+          if (!thinking) return
+          thinking = appendThinkingLine(thinking, event.text)
+          if (!thinkingFrame) thinkingFrame = window.requestAnimationFrame(() => {
+            thinkingFrame = 0
+            const line = thinking
+            if (current() && line) setState(previous => previous && { ...previous, thinking: line })
+          })
+        } else if (event.type === 'delta') {
+          receiveText(readText(event.text))
         } else if (event.type === 'paragraph') {
-          if (writeDirectly) dispatch(appendAIParagraph(editor.state, event.text, lines.length, started))
-          lines.push(event.text)
-          if (!writeDirectly && request.operation === 'write') setState(previous => previous && { ...previous, paragraphs: [...lines] })
+          if (request.operation === 'draft') {
+            dispatch(appendAIParagraph(editor.state, event.text, lines.length, started))
+            lines.push(event.text)
+          } else {
+            receiveText([{ text: event.text, newParagraph: cursor !== undefined || lines.length > 0 }])
+          }
         } else if (event.type === 'layout') {
+          endThinking()
           const doc = editor.state.doc
           if (request.operation === 'draft') {
             const blocks = documentBlocks(doc)
@@ -125,6 +170,7 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
           else if (request.operation === 'format') setState(previous => previous && { ...previous,
             layout: doc.eq(formatted.doc) ? undefined : { original: doc, draft: formatted.doc }, message: doc.eq(formatted.doc) ? '排版无需调整' : undefined })
         } else if (event.type === 'review') {
+          endThinking()
           const items = event.issues.map((issue, id) => ({ issue, id, range: resolveIssue(editor.state.doc, issue, ranges) })).sort((left, right) =>
             (left.issue.block ?? -1) - (right.issue.block ?? -1) ||
             (left.range?.from ?? 0) - (right.range?.from ?? 0))
@@ -135,30 +181,27 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
         } else if (event.type === 'done') settled = true
       })
       if (!current()) return false
-      if (request.operation === 'continue') {
-        if (lines.length !== 1) throw new ApiError('未生成可用的续写段落，请重试。', 502)
-        dispatch(insertContinuation(editor.state, target, lines[0]))
-        editor.view.focus()
-      }
-      const message = request.operation === 'continue' ? '已续写一段，可撤销。' : writeDirectly && !lines.length ? '未生成内容' : undefined
-      setState(previous => previous && { ...previous, status: 'done', message: message ?? previous.message })
+      const message = continuing ? '已续写一段，可撤销。' : undefined
+      setState(previous => previous && { ...previous, status: 'done', thinking: undefined, message: message ?? previous.message })
       return true
     } catch (cause) {
-      if (current()) setState(previous => previous && { ...previous, stage, status: 'error', paragraphs: undefined, message: errorText(cause) })
+      if (current()) setState(previous => previous && { ...previous, stage, status: 'error', thinking: undefined, paragraphs: undefined, message: errorText(cause) })
       return false
     } finally {
+      window.cancelAnimationFrame(thinkingFrame)
       if (active.current === run) abort()
       onCreditActivity(settled ? 'finished' : 'aborted')
     }
   }
 
-  const retryTarget = state && editor && retryAiTarget(editor.state, state.target, state.request.operation)
+  const retryTarget = state && editor && (
+    (state.request.operation === 'continue' || state.request.operation === 'write' && !state.request.selection) && state.target.doc !== editor.state.doc
+      ? undefined : retryAiTarget(editor.state, state.target, state.request.operation))
 
   function retry(title: string) {
     if (!state || !editor) return
     const operation = state.request.operation === 'draft' ? state.stage : state.request.operation
-    if (operation === 'continue') return
-    const target = retryAiTarget(editor.state, state.target, state.request.operation)
+    const target = retryTarget
     if (!target) return
     const blocks = editor.isEmpty ? [] : target.blocks
     const request: AIRequest = { operation, blocks }
@@ -171,10 +214,14 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
       request.selection = state.request.selection
       delete request.blocks
     }
+    if (operation === 'continue') {
+      request.context_heading = target.heading
+      request.blocks = target.blocks
+    }
     void start(request, target)
   }
 
-  function applyCandidate(action: 'replace' | 'insert' | 'below') {
+  function applyCandidate(action: 'replace' | 'below') {
     if (!editor || locked || !editor.isEditable || state?.status !== 'done' || !state.paragraphs?.length || editor.state.doc !== state.target.doc) return
     editor.view.dispatch(insertCandidate(editor.state, state.target, state.paragraphs, action))
     editor.view.focus()
@@ -209,7 +256,8 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
     setState({ ...state, review: review.map(other => other.id === item.id ? { ...other, handled: status } : other) })
   }
 
-  return { state, start, stop, reset, retry, retryAvailable: !!retryTarget, invalidate, applyLayout, applyCandidate, locate, handleIssue }
+  const rewriteTarget = state?.request.selection && (state.status === 'running' || state.status === 'done' && state.paragraphs) ? state.target : undefined
+  return { state, start, stop, reset, retry, retryAvailable: !!retryTarget, rewriteTarget, invalidate, applyLayout, applyCandidate, locate, handleIssue }
 }
 
 export type AiEditing = ReturnType<typeof useAiEditing>

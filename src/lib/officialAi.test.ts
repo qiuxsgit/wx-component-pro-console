@@ -3,6 +3,46 @@ import { runOfficialAI, type AIEvent } from './officialAi'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('opts in to reasoning events and dispatches them separately from generated text', async () => {
+  const payload = [
+    { type: 'reasoning', text: '第一行\n第二行' },
+    { type: 'delta', text: '正文' },
+    { type: 'done' },
+  ]
+  const fetch = vi.fn().mockResolvedValue(new Response(payload.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''), {
+    headers: { 'Content-Type': 'text/event-stream' },
+  }))
+  vi.stubGlobal('fetch', fetch)
+  const events: AIEvent[] = []
+  await runOfficialAI('/content', { operation: 'write' }, new AbortController().signal, event => events.push(event))
+  expect(events).toEqual(payload)
+  expect(fetch.mock.calls[0][1].headers.get('X-AI-Reasoning')).toBe('1')
+})
+
+it('delivers a split SSE text chunk before the server sends the remainder', async () => {
+  const { readable, writable } = new TransformStream<Uint8Array>()
+  const writer = writable.getWriter()
+  const fetch = vi.fn().mockResolvedValue(new Response(readable, { headers: { 'Content-Type': 'text/event-stream' } }))
+  vi.stubGlobal('fetch', fetch)
+  const events: AIEvent[] = []
+  let notifyFirst!: (event: AIEvent) => void
+  const first = new Promise<AIEvent>(resolve => { notifyFirst = resolve })
+  const run = runOfficialAI('/content', { operation: 'continue' }, new AbortController().signal, event => {
+    events.push(event)
+    notifyFirst(event)
+  })
+  const initial = new TextEncoder().encode('data: {"type":"delta","text":"第"}\n\n')
+  const interrupted = run.then(() => { throw new Error('Unexpected EOF') })
+  await Promise.race([writer.write(initial.slice(0, -6)), interrupted])
+  await Promise.race([writer.write(initial.slice(-6)), interrupted])
+  await expect(Promise.race([first, interrupted])).resolves.toEqual({ type: 'delta', text: '第' })
+  await writer.write(new TextEncoder().encode('data: {"type":"delta","text":"一句"}\n\ndata: {"type":"done"}\n\n'))
+  await writer.close()
+  await run
+  expect(events).toEqual([{ type: 'delta', text: '第' }, { type: 'delta', text: '一句' }, { type: 'done' }])
+  expect(fetch.mock.calls[0][1].headers.get('Accept')).toBe('text/event-stream')
+})
+
 it('decodes split UTF-8 and rejects streams without a terminal event', async () => {
   const headers = { 'Content-Type': 'application/x-ndjson; charset=utf-8' }
   const bytes = new TextEncoder().encode('{"type":"paragraph","text":"正文"}\n{"type":"heartbeat"}\n')

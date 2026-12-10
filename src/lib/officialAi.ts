@@ -1,4 +1,4 @@
-import { ApiError, postNDJSON, type ApiPath } from './api'
+import { ApiError, postEventStream, type ApiPath } from './api'
 
 export type AIStage = 'write' | 'continue' | 'format' | 'review'
 export type AIOperation = AIStage | 'draft'
@@ -26,6 +26,7 @@ export interface AIIssue {
 
 export type AIEvent =
   | { type: 'stage'; stage: AIStage }
+  | { type: 'delta' | 'reasoning'; text: string }
   | { type: 'paragraph'; text: string }
   | { type: 'layout'; changes: AIChange[] }
   | { type: 'review'; issues: AIIssue[] }
@@ -60,6 +61,7 @@ function parseEvent(value: unknown): AIEvent | undefined {
     if (value.type === 'heartbeat') return
     if (value.type === 'done') return { type: 'done' }
     if (value.type === 'stage' && isStage(value.stage)) return { type: 'stage', stage: value.stage }
+    if ((value.type === 'delta' || value.type === 'reasoning') && typeof value.text === 'string' && value.text) return { type: value.type, text: value.text }
     if (value.type === 'paragraph' && typeof value.text === 'string' && value.text.trim() && !/[\r\n]/.test(value.text)) return { type: 'paragraph', text: value.text }
     if (value.type === 'layout' && Array.isArray(value.changes) && value.changes.every(change)) return { type: 'layout', changes: value.changes }
     if (value.type === 'review' && Array.isArray(value.issues) && value.issues.every(issue)) return { type: 'review', issues: value.issues }
@@ -72,13 +74,13 @@ function parseEvent(value: unknown): AIEvent | undefined {
 
 export async function runOfficialAI(path: ApiPath, request: AIRequest, signal: AbortSignal, onEvent: (event: AIEvent) => void) {
   let done = false
-  await postNDJSON(`${path}/ai`, request, signal, value => {
+  await postEventStream(`${path}/ai`, request, signal, value => {
     if (done) throw new ApiError('AI 返回的内容格式无效，请重试。', 502)
     const event = parseEvent(value)
     if (!event) return
     if (event.type === 'done') done = true
     onEvent(event)
     if (event.type === 'error') throw new ApiError(event.message, event.code === 'timeout' ? 408 : 502)
-  }, { 'X-AI-Run-ID': crypto.randomUUID() })
+  }, { Accept: 'text/event-stream', 'X-AI-Reasoning': '1', 'X-AI-Run-ID': crypto.randomUUID() })
   if (!done) throw new ApiError('AI 连接已中断，请重试。', 502)
 }

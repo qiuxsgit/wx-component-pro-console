@@ -2,10 +2,11 @@ import { Alert, Button, Segmented, Space, Tabs, Tag } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { DOMSerializer, type Node } from '@tiptap/pm/model'
 import type { Editor } from '@tiptap/react'
+import { AiThinking } from './AiThinking'
 import { checkedIssueRange } from './aiReview'
+import { aiStageLabel } from './thinkingLine'
 import type { AiEditing, AiEditingState } from './useAiEditing'
 
-const stageLabel = { write: '写文案', continue: '续写', format: '排版', review: '审稿' }
 const issueLabel = { typo: '错别字', expression: '表达', consistency: '一致性', verify: '待核实' }
 
 function markup(doc: Node) {
@@ -61,36 +62,45 @@ function AiReviewList({ state, ai, editor, title, locateTitle, disabled }: {
   })}</div>
 }
 
-export function AiResults({ ai, editor, locked, title, tab, onTabChange, preview, locateTitle }: {
-  ai: AiEditing; editor: Editor | null; locked: boolean; title: string; tab?: string
+export function AiResults({ ai, editor, locked, caretThinking, caretPopupVisible, title, tab, onTabChange, onStop, preview, locateTitle }: {
+  ai: AiEditing; editor: Editor | null; locked: boolean; caretThinking: boolean; caretPopupVisible: boolean; title: string; tab?: string
   onTabChange: (key: string) => void; preview: (html?: string) => ReactNode
+  onStop: () => void
   locateTitle: (from: number, to: number) => void
 }) {
   const state = ai.state
   const activeTab = tab ?? (state?.paragraphs || state?.request.operation === 'review' || state?.review ? 'results' : 'preview')
   const running = state?.status === 'running'
-  const continuation = state?.request.operation === 'continue'
-  const error = !continuation && (state?.status === 'error' || state?.status === 'stale')
+  const thinkingTab = state?.stage === 'format' ? 'preview' : 'results'
+  const label = state && (state.request.selection ? '改稿' : aiStageLabel[state.stage])
+  const panelThinking = running && !caretThinking && activeTab === thinkingTab ? state.thinking : undefined
+  const placement = state?.request.selection ? 'rewrite' : state?.stage
+  const thinkingPanel = panelThinking && label && <div className={`oa-ai-thinking-slot oa-ai-thinking-slot-${placement}`}>
+    <AiThinking line={panelThinking} label={label} stop={onStop} />
+  </div>
+  const error = state?.status === 'error' || state?.status === 'stale'
   return <>
     <div className="oa-ai-status" aria-live="polite">
-      {running && !continuation && <Space wrap><span>正在{stageLabel[state.stage]}…</span><Button size="small" onClick={ai.stop}>停止</Button></Space>}
+      {running && !caretPopupVisible && !panelThinking && <Space wrap><span>正在{label}…</span><Button size="small" onClick={onStop}>停止</Button></Space>}
       {error && <Alert type={state.status === 'error' ? 'error' : 'warning'} showIcon
-        title={state.status === 'stale' && !ai.retryAvailable ? '原选区已变化，请重新选中内容后发起。' : state.message}
+        title={state.status === 'stale' && !ai.retryAvailable && state.request.selection ? '原选区已变化，请重新选中内容后发起。' : state.message}
         action={ai.retryAvailable && <Button size="small" disabled={locked} onClick={() => ai.retry(title)}>重试</Button>} />}
-      {!running && !error && state?.message && (!continuation || state.status === 'done') && <p className="subtle">{state.message}</p>}
+      {!running && !error && state?.message && <p className="subtle">{state.message}</p>}
     </div>
     <Tabs size="small" activeKey={activeTab} onChange={onTabChange} items={[
-      { key: 'preview', label: '实时预览', children: state?.layout && state.status === 'done'
-        ? <AiComparison draft={state.layout.draft} preview={preview} apply={ai.applyLayout} locked={locked} /> : preview() },
+      { key: 'preview', label: '实时预览', children: <>
+        {thinkingTab === 'preview' && thinkingPanel}
+        {state?.layout && state.status === 'done'
+          ? <AiComparison draft={state.layout.draft} preview={preview} apply={ai.applyLayout} locked={locked} /> : preview()}
+      </> },
       { key: 'results', label: 'AI 结果', children: <>
+        {thinkingTab === 'results' && thinkingPanel}
         {!state?.paragraphs && !state?.review && !running && <p className="subtle">暂无 AI 结果</p>}
         {state?.paragraphs && <article className="oa-ai-result-card">
           <h3>候选文案</h3>{state.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
           {state.status === 'done' && <Space wrap size={5}>
-            {state.target.from !== state.target.to ? <>
-              <Button size="small" disabled={locked} onClick={() => ai.applyCandidate('below')}>插入下方</Button>
-              <Button size="small" type="primary" disabled={locked} onClick={() => ai.applyCandidate('replace')}>替换选中内容</Button>
-            </> : <Button size="small" type="primary" disabled={locked} onClick={() => ai.applyCandidate('insert')}>插入正文</Button>}
+            <Button size="small" disabled={locked} onClick={() => ai.applyCandidate('below')}>插入下方</Button>
+            <Button size="small" type="primary" disabled={locked} onClick={() => ai.applyCandidate('replace')}>替换高亮原文</Button>
             <Button size="small" type="link" onClick={ai.reset}>丢弃</Button>
           </Space>}
         </article>}

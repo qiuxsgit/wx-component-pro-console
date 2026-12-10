@@ -35,9 +35,11 @@ export async function api<T>(path: ApiPath, options?: Options): Promise<T> {
   return readEnvelope<T>(await workspaceRequest(path, options))
 }
 
-export async function postNDJSON(path: ApiPath, body: object, signal: AbortSignal, onEvent: (value: unknown) => void, headers?: HeadersInit) {
+export async function postEventStream(path: ApiPath, body: object, signal: AbortSignal, onEvent: (value: unknown) => void, headers?: HeadersInit) {
   const response = await workspaceRequest(path, { method: 'POST', body, signal, headers })
-  if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/x-ndjson')) {
+  const contentType = response.headers.get('Content-Type')
+  const sse = contentType?.startsWith('text/event-stream')
+  if (!response.ok || (!sse && !contentType?.startsWith('application/x-ndjson'))) {
     await readEnvelope(response)
     throw new ApiError('AI 返回了无法读取的响应。', 502)
   }
@@ -45,22 +47,34 @@ export async function postNDJSON(path: ApiPath, body: object, signal: AbortSigna
   if (!reader) throw new ApiError('AI 连接已中断，请重试。', 502)
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let pending = ''
-  function accept(line: string) {
-    if (line.length > 256 * 1024) throw new ApiError('AI 返回的内容过长。', 502)
-    if (line.trim()) onEvent(JSON.parse(line) as unknown)
+  let data = ''
+  const maxLength = 256 * 1024
+  function accept(raw: string) {
+    if (raw.length > maxLength) throw new ApiError('AI 返回的内容过长。', 502)
+    const line = raw.replace(/\r$/, '')
+    if (!sse) {
+      if (line.trim()) onEvent(JSON.parse(line) as unknown)
+    } else if (line.startsWith('data:')) {
+      data += line.slice(5).replace(/^ /, '') + '\n'
+      if (data.length > maxLength) throw new ApiError('AI 返回的内容过长。', 502)
+    } else if (!line && data) {
+      onEvent(JSON.parse(data) as unknown)
+      data = ''
+    }
   }
   try {
     for (;;) {
       const { value, done } = await reader.read()
       signal.throwIfAborted()
       if (done) {
-        accept(pending + decoder.decode())
+        const trailing = pending + decoder.decode()
+        if (!sse) accept(trailing)
         break
       }
       const lines = (pending + decoder.decode(value, { stream: true })).split('\n')
       pending = lines.pop() ?? ''
       for (const line of lines) accept(line)
-      if (pending.length > 256 * 1024) throw new ApiError('AI 返回的内容过长。', 502)
+      if (pending.length > maxLength) throw new ApiError('AI 返回的内容过长。', 502)
     }
   } catch (cause) {
     if (cause instanceof ApiError || signal.aborted) throw cause
