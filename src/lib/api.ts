@@ -35,8 +35,8 @@ export async function api<T>(path: ApiPath, options?: Options): Promise<T> {
   return readEnvelope<T>(await workspaceRequest(path, options))
 }
 
-export async function postNDJSON(path: ApiPath, body: object, signal: AbortSignal, onEvent: (value: unknown) => void) {
-  const response = await workspaceRequest(path, { method: 'POST', body, signal })
+export async function postNDJSON(path: ApiPath, body: object, signal: AbortSignal, onEvent: (value: unknown) => void, headers?: HeadersInit) {
+  const response = await workspaceRequest(path, { method: 'POST', body, signal, headers })
   if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/x-ndjson')) {
     await readEnvelope(response)
     throw new ApiError('AI 返回了无法读取的响应。', 502)

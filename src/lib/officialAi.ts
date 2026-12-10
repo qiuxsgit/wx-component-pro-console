@@ -79,6 +79,6 @@ export async function runOfficialAI(path: ApiPath, request: AIRequest, signal: A
     if (event.type === 'done') done = true
     onEvent(event)
     if (event.type === 'error') throw new ApiError(event.message, event.code === 'timeout' ? 408 : 502)
-  })
+  }, { 'X-AI-Run-ID': crypto.randomUUID() })
   if (!done) throw new ApiError('AI 连接已中断，请重试。', 502)
 }
