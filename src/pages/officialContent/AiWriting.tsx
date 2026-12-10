@@ -14,9 +14,9 @@ const labels = { write: '写文案', format: '智能排版', review: 'AI 审稿'
 export function AiToolbar({ empty, locked, onAction }: {
   empty: boolean; locked: boolean; onAction: (operation: Exclude<AIOperation, 'continue'>) => void
 }) {
-  const operations = ['write', 'format', 'review', 'draft'] as const
+  const operations = ['write', 'format', 'review'] as const
   return <Dropdown trigger={['click']} disabled={locked} menu={{ items: operations.map(key => ({ key, label: labels[key],
-    disabled: key === 'draft' ? !empty : key === 'format' && empty })),
+    disabled: key === 'format' && empty })),
     onClick: ({ key }) => { const action = operations.find(operation => operation === key); if (action) onAction(action) },
   }}><Button size="small" disabled={locked} icon={<ThunderboltOutlined aria-hidden />} onMouseDown={event => event.preventDefault()}>
     AI 编辑 <DownOutlined aria-hidden />
