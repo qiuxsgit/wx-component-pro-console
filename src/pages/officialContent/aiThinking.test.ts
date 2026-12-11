@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { AiResults } from './AiResults'
+import { AiThinking } from './AiThinking'
 import { aiTarget } from './aiEditor'
 import { appendThinkingLine, emptyThinkingLine } from './thinkingLine'
 import { useAiEditing } from './useAiEditing'
@@ -27,7 +28,7 @@ it('bounds long lines by Unicode code points and ignores text after the float cl
 
 it.each([
   ['format', 'preview'], ['review', 'results'],
-] as const)('shows standalone %s thinking in the %s tab', (stage, tab) => {
+] as const)('shows standalone %s thinking while the %s tab is active', (stage, tab) => {
   const schema = new Schema({ nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'text*' }, text: {} } })
   const target = aiTarget(EditorState.create({ schema }))
   function Preview() {
@@ -35,9 +36,34 @@ it.each([
     return createElement(AiResults, {
       ai: { ...ai, state: { status: 'running', request: { operation: stage }, stage, target,
         thinking: appendThinkingLine(emptyThinkingLine, '正在核对产品事实') } },
-      editor: null, caretPopupVisible: false, caretThinking: false, locked: false, title: '', tab,
+      editor: null, caretPopupVisible: false, locked: false, title: '', tab,
       onTabChange: () => {}, onStop: () => {}, preview: () => null, locateTitle: () => {},
     })
   }
   expect(renderToStaticMarkup(createElement(Preview))).toContain('正在核对产品事实')
+})
+
+it('shows the estimate and stop control while writing without reasoning text', () => {
+  const html = renderToStaticMarkup(createElement(AiThinking, {
+    label: '写文案', credit: { enabled: true, points: '1234', status: 'estimated' }, stop: () => {},
+  }))
+  expect(html).toContain('正在写文案')
+  expect(html).toContain('本次预计消耗 1,234 点')
+  expect(html).toContain('停止')
+  expect(html).not.toContain('等待模型返回')
+})
+
+it('keeps a running estimate reachable when the writing caret is outside the visible area', () => {
+  const schema = new Schema({ nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'text*' }, text: {} } })
+  const target = aiTarget(EditorState.create({ schema }))
+  function Preview() {
+    const ai = useAiEditing({ path: '/test', editor: null, locked: false, platform: true, onCreditActivity: () => {} })
+    return createElement(AiResults, {
+      ai: { ...ai, state: { status: 'running', request: { operation: 'compose' }, stage: 'write', target,
+        credit: { enabled: false, points: null, status: 'disabled' } } },
+      editor: null, caretPopupVisible: false, locked: false, title: '', tab: 'preview',
+      onTabChange: () => {}, onStop: () => {}, preview: () => null, locateTitle: () => {},
+    })
+  }
+  expect(renderToStaticMarkup(createElement(Preview))).toContain('本次不扣点')
 })

@@ -135,20 +135,20 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
     }),
   })
   const aiState = ai.state
-  const caretTarget = aiState?.status === 'running' && aiState.thinking && !aiState.request.selection &&
+  const caretTarget = aiState?.status === 'running' && !aiState.request.selection &&
     (aiState.request.operation === 'write' || aiState.request.operation === 'continue' || aiState.request.operation === 'compose') ? aiState.target : undefined
-  const composingLayout = aiState?.request.operation === 'compose' && aiState.stage === 'format'
+  const outputPosition = aiState?.outputPosition
   const thinkingAnchor = useCallback(() => {
     if (!editor || !caretTarget || editor.isDestroyed) return
     const state = editor.state
-    if (!composingLayout && state.doc !== caretTarget.doc) return
-    const position = composingLayout ? state.selection.head : caretTarget.caret ?? caretTarget.to
+    if (outputPosition === undefined && state.doc !== caretTarget.doc) return
+    const position = outputPosition ?? caretTarget.caret ?? caretTarget.to
     const caret = editor.view.coordsAtPos(position)
     const bounds = body.current?.closest('.oa-editor-body')?.getBoundingClientRect()
     if (bounds && (caret.bottom < Math.max(0, bounds.top) || caret.top > Math.min(window.innerHeight, bounds.bottom) ||
       caret.right < Math.max(0, bounds.left) || caret.left > Math.min(window.innerWidth, bounds.right))) return
     return caret
-  }, [editor, caretTarget, composingLayout])
+  }, [editor, caretTarget, outputPosition])
   const localCover = useObjectURL(entry.cover)
   const coverURL = localCover || previewCover(path, entry.article)
 
@@ -587,12 +587,12 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
       </main>
       <aside className="oa-editor-preview">
         {canAI && editor ? <AiResults ai={ai} editor={editor} locked={aiLocked}
-          caretThinking={!!caretTarget} caretPopupVisible={!!caretTarget && caretPopupVisible} title={entry.article.title ?? ''} tab={aiTab} onTabChange={setAiTab} onStop={stopAI}
+          caretPopupVisible={!!caretTarget && caretPopupVisible} title={entry.article.title ?? ''} tab={aiTab} onTabChange={setAiTab} onStop={stopAI}
           preview={phonePreview} locateTitle={(from, to) => { title.current?.focus(); title.current?.setSelectionRange(from, to) }} /> : phonePreview()}
       </aside>
     </div>
-    {caretTarget && aiState?.thinking && <AiPopup anchor={thinkingAnchor} label="AI 思考" thinking onVisibilityChange={setCaretPopupVisible}>
-      <AiThinking line={aiState.thinking} label={aiStageLabel[aiState.stage]} stop={stopAI} />
+    {caretTarget && aiState && <AiPopup anchor={thinkingAnchor} label="AI 编辑进度" thinking onVisibilityChange={setCaretPopupVisible}>
+      <AiThinking line={aiState.thinking} label={aiStageLabel[aiState.stage]} credit={aiState.credit} stop={stopAI} />
     </AiPopup>}
     {aiPrompt && promptVisible && !aiLocked && <AiWriting key={aiPrompt.operation} prompt={aiPrompt} title={entry.article.title ?? ''}
       state={ai.state} onClose={closeAiPrompt} onSubmit={submitAI} />}

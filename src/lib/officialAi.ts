@@ -17,6 +17,7 @@ export interface AIRequest {
 
 const styles = ['paragraph', 'heading', 'bullet_list', 'ordered_list', 'blockquote'] as const
 const issueKinds = ['typo', 'expression', 'consistency', 'verify'] as const
+const creditStatuses = ['estimating', 'estimated', 'settled', 'pending_review', 'disabled', 'failed'] as const
 const stages: readonly AIStage[] = ['write', 'continue', 'format', 'review']
 
 export interface AIChange { block: number; style?: typeof styles[number]; level?: number; bold?: boolean }
@@ -26,6 +27,7 @@ export interface AIIssue {
 }
 
 export interface AICompose { title: string; digest: string; image_hint: string }
+export interface AICreditProgress { enabled: boolean; points: string | null; status: typeof creditStatuses[number] }
 
 export type AIEvent =
   | { type: 'stage'; stage: AIStage }
@@ -34,6 +36,7 @@ export type AIEvent =
   | { type: 'layout'; changes: AIChange[] }
   | ({ type: 'compose' } & AICompose)
   | { type: 'review'; issues: AIIssue[] }
+  | { type: 'credit_estimate' | 'credit_result'; credit: AICreditProgress }
   | { type: 'error'; stage: AIStage; code: string; message: string }
   | { type: 'done' }
 
@@ -60,6 +63,11 @@ function issue(value: unknown): value is AIIssue {
 
 function isStage(value: unknown): value is AIStage { return stages.some(stage => stage === value) }
 
+function creditProgress(value: unknown): value is AICreditProgress {
+  return record(value) && typeof value.enabled === 'boolean' && creditStatuses.some(status => status === value.status) &&
+    (value.points === null || typeof value.points === 'string' && /^\d+$/.test(value.points))
+}
+
 function parseEvent(value: unknown): AIEvent | undefined {
   if (record(value)) {
     if (value.type === 'heartbeat') return
@@ -72,6 +80,7 @@ function parseEvent(value: unknown): AIEvent | undefined {
       return { type: 'compose', title: value.title, digest: value.digest, image_hint: value.image_hint }
     }
     if (value.type === 'review' && Array.isArray(value.issues) && value.issues.every(issue)) return { type: 'review', issues: value.issues }
+    if ((value.type === 'credit_estimate' || value.type === 'credit_result') && creditProgress(value.credit)) return { type: value.type, credit: value.credit }
     if (value.type === 'error' && isStage(value.stage) && typeof value.code === 'string' && typeof value.message === 'string') {
       return { type: 'error', stage: value.stage, code: value.code, message: value.message }
     }
@@ -88,6 +97,6 @@ export async function runOfficialAI(path: ApiPath, request: AIRequest, signal: A
     if (event.type === 'done') done = true
     onEvent(event)
     if (event.type === 'error') throw new ApiError(event.message, event.code === 'timeout' ? 408 : 502)
-  }, { Accept: 'text/event-stream', 'X-AI-Reasoning': '1', 'X-AI-Run-ID': crypto.randomUUID() })
+  }, { Accept: 'text/event-stream', 'X-AI-Reasoning': '1', 'X-AI-Credits': '1', 'X-AI-Run-ID': crypto.randomUUID() })
   if (!done) throw new ApiError('AI 连接已中断，请重试。', 502)
 }

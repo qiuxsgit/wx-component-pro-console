@@ -3,7 +3,7 @@ import { type Editor } from '@tiptap/react'
 import { type Node } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { ApiError, errorText, type ApiPath } from '../../lib/api'
-import { runOfficialAI, type AICompose, type AIIssue, type AIRequest, type AIStage } from '../../lib/officialAi'
+import { runOfficialAI, type AICompose, type AICreditProgress, type AIIssue, type AIRequest, type AIStage } from '../../lib/officialAi'
 import type { CreditActivity } from '../../lib/workspaceCredits'
 import { aiEdit, aiTextChunks, aiTransaction, appendAIParagraph, appendAIText, documentBlocks, insertCandidate, retryAiTarget, stopAIHistory, type AiTarget, type BlockRange } from './aiEditor'
 import { previewLayout } from './aiLayout'
@@ -20,6 +20,8 @@ export interface AiEditingState {
   stage: AIStage
   target: AiTarget
   thinking?: ThinkingLine
+  credit?: AICreditProgress
+  outputPosition?: number
   message?: string
   paragraphs?: string[]
   compose?: AICompose
@@ -119,6 +121,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
         const first = cursor === undefined
         dispatch(result.tr)
         cursor = result.cursor
+        setState(previous => previous && { ...previous, outputPosition: result.cursor })
         if (continuing && first) editor.view.focus()
       }
     }
@@ -193,6 +196,8 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
             (left.issue.block ?? -1) - (right.issue.block ?? -1) ||
             (left.range?.from ?? 0) - (right.range?.from ?? 0))
           setState(previous => previous && { ...previous, message: items.length ? undefined : '未发现需要修改的问题', review: items })
+        } else if (event.type === 'credit_estimate') {
+          setState(previous => previous && { ...previous, credit: event.credit })
         } else if (event.type === 'error') {
           settled = true
           stage = event.stage

@@ -64,8 +64,8 @@ function AiReviewList({ state, ai, editor, title, locateTitle, disabled }: {
   })}</div>
 }
 
-export function AiResults({ ai, editor, locked, caretThinking, caretPopupVisible, title, tab, onTabChange, onStop, preview, locateTitle }: {
-  ai: AiEditing; editor: Editor | null; locked: boolean; caretThinking: boolean; caretPopupVisible: boolean; title: string; tab?: string
+export function AiResults({ ai, editor, locked, caretPopupVisible, title, tab, onTabChange, onStop, preview, locateTitle }: {
+  ai: AiEditing; editor: Editor | null; locked: boolean; caretPopupVisible: boolean; title: string; tab?: string
   onTabChange: (key: string) => void; preview: (html?: string) => ReactNode
   onStop: () => void
   locateTitle: (from: number, to: number) => void
@@ -73,17 +73,12 @@ export function AiResults({ ai, editor, locked, caretThinking, caretPopupVisible
   const state = ai.state
   const activeTab = tab ?? (state?.paragraphs || state?.request.operation === 'review' || state?.review ? 'results' : 'preview')
   const running = state?.status === 'running'
-  const thinkingTab = state?.stage === 'format' ? 'preview' : 'results'
-  const label = state && (state.request.selection ? '改稿' : aiStageLabel[state.stage])
-  const panelThinking = running && !caretThinking && activeTab === thinkingTab ? state.thinking : undefined
-  const placement = state?.request.selection ? 'rewrite' : state?.stage
-  const thinkingPanel = panelThinking && label && <div className={`oa-ai-thinking-slot oa-ai-thinking-slot-${placement}`}>
-    <AiThinking line={panelThinking} label={label} stop={onStop} />
-  </div>
   const error = state?.status === 'error' || state?.status === 'stale'
   return <>
+    {running && !caretPopupVisible && <div className={state.request.selection ? 'oa-ai-thinking-slot oa-ai-thinking-slot-rewrite' : 'oa-ai-thinking-slot'}>
+      <AiThinking line={state.thinking} label={state.request.selection ? '改稿' : aiStageLabel[state.stage]} credit={state.credit} stop={onStop} />
+    </div>}
     <div className="oa-ai-status" aria-live="polite">
-      {running && !caretPopupVisible && !panelThinking && <Space wrap><span>正在{label}…</span><Button size="small" onClick={onStop}>停止</Button></Space>}
       {error && <Alert type={state.status === 'error' ? 'error' : 'warning'} showIcon
         title={state.status === 'stale' && !ai.retryAvailable && state.request.selection ? '原选区已变化，请重新选中内容后发起。' : state.message}
         action={ai.retryAvailable && <Button size="small" disabled={locked} onClick={() => ai.retry(title)}>重试</Button>} />}
@@ -91,12 +86,10 @@ export function AiResults({ ai, editor, locked, caretThinking, caretPopupVisible
     </div>
     <Tabs size="small" activeKey={activeTab} onChange={onTabChange} items={[
       { key: 'preview', label: '实时预览', children: <>
-        {thinkingTab === 'preview' && thinkingPanel}
         {state?.layout && state.status === 'done'
           ? <AiComparison draft={state.layout.draft} preview={preview} apply={ai.applyLayout} locked={locked} /> : preview()}
       </> },
       { key: 'results', label: 'AI 结果', children: <>
-        {thinkingTab === 'results' && thinkingPanel}
         {!state?.paragraphs && !state?.review && !state?.compose && !running && <p className="subtle">暂无 AI 结果</p>}
         {state?.compose && <article className="oa-ai-result-card">
           <h3>成稿建议</h3>

@@ -80,3 +80,21 @@ it('delivers compose metadata separately without interpreting it as正文', asyn
   await runOfficialAI('/content', { operation: 'compose' }, new AbortController().signal, event => events.push(event))
   expect(events).toEqual(payload)
 })
+
+it.each(['text/event-stream', 'application/x-ndjson'])('opts in to credit events over %s and delivers the final result before done', async contentType => {
+  const payload = [
+    { type: 'credit_estimate', credit: { enabled: true, points: null, status: 'estimating' } },
+    { type: 'delta', text: '正文' },
+    { type: 'credit_estimate', credit: { enabled: true, points: '9007199254740993', status: 'estimated' } },
+    { type: 'stage', stage: 'format' },
+    { type: 'credit_result', credit: { enabled: true, points: '9007199254740994', status: 'settled' } },
+    { type: 'done' },
+  ]
+  const body = payload.map(event => contentType === 'text/event-stream' ? `data: ${JSON.stringify(event)}\n\n` : `${JSON.stringify(event)}\n`).join('')
+  const fetch = vi.fn().mockResolvedValue(new Response(body, { headers: { 'Content-Type': contentType } }))
+  vi.stubGlobal('fetch', fetch)
+  const events: AIEvent[] = []
+  await runOfficialAI('/content', { operation: 'compose' }, new AbortController().signal, event => events.push(event))
+  expect(events).toEqual(payload)
+  expect(fetch.mock.calls[0][1].headers.get('X-AI-Credits')).toBe('1')
+})
