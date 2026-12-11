@@ -14,7 +14,8 @@ async function runEditing(request: AIRequest, events: AIEvent[], content: JSONCo
   const editor = new Editor({ element: null, extensions: [StarterKit, BlockAppearance], content })
   // The headless editor has usable transactions but no mounted view.
   vi.spyOn(editor, 'isDestroyed', 'get').mockReturnValue(false)
-  vi.stubGlobal('window', { cancelAnimationFrame: vi.fn() })
+  const requestAnimationFrame = vi.fn(() => 1)
+  vi.stubGlobal('window', { cancelAnimationFrame: vi.fn(), requestAnimationFrame })
   vi.stubGlobal('fetch', async () => new Response(
     events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''),
     { headers: { 'Content-Type': 'text/event-stream' } },
@@ -27,7 +28,7 @@ async function runEditing(request: AIRequest, events: AIEvent[], content: JSONCo
   try {
     renderToString(createElement(Harness))
     const completed = await editing.start(request, aiTarget(editor.state))
-    return { completed, doc: editor.state.doc }
+    return { completed, doc: editor.state.doc, thinkingFrames: requestAnimationFrame.mock.calls.length }
   } finally {
     editor.destroy()
   }
@@ -56,6 +57,17 @@ it('keeps the writing editable if the stream ends before confirming completion',
   expect(completed).toBe(false)
   expect(doc.child(1).type.name).toBe('paragraph')
   expect(doc.child(1).textContent).toBe('查看明细')
+})
+
+it('accepts new thinking while composing after writing has finished', async () => {
+  const { completed, thinkingFrames } = await runEditing({ operation: 'compose' }, [
+    { type: 'stage', stage: 'write' }, { type: 'reasoning', text: '先理清主题' },
+    { type: 'delta', text: '先记一笔账。\n\n查看明细' },
+    { type: 'stage', stage: 'format' }, { type: 'reasoning', text: '接下来选择标题层级' },
+    layoutEvent, { type: 'done' },
+  ])
+  expect(completed).toBe(true)
+  expect(thinkingFrames).toBe(2)
 })
 
 it('keeps standalone formatting out of the document before the user applies it', async () => {

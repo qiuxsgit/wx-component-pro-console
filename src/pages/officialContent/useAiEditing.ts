@@ -133,12 +133,16 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
             startedNotified = true
             onCreditActivity('started')
           }
+          if (request.operation === 'compose' && stage === 'write' && event.stage === 'format') {
+            thinking = emptyThinkingLine
+          }
           stage = event.stage
           if (stage !== 'write') {
             const boundary = stopAIHistory(editor.state)
             if (boundary) dispatch(boundary)
           }
-          setState(previous => previous && { ...previous, stage })
+          const stageThinking = thinking
+          setState(previous => previous && { ...previous, stage: event.stage, thinking: stageThinking })
         } else if (event.type === 'reasoning') {
           if (!thinking) return
           thinking = appendThinkingLine(thinking, event.text)
