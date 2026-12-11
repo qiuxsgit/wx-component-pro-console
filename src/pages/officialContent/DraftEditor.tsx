@@ -136,15 +136,19 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
   })
   const aiState = ai.state
   const caretTarget = aiState?.status === 'running' && aiState.thinking && !aiState.request.selection &&
-    (aiState.request.operation === 'write' || aiState.request.operation === 'continue') ? aiState.target : undefined
+    (aiState.request.operation === 'write' || aiState.request.operation === 'continue' || aiState.request.operation === 'compose') ? aiState.target : undefined
+  const composingLayout = aiState?.request.operation === 'compose' && aiState.stage === 'format'
   const thinkingAnchor = useCallback(() => {
-    if (!editor || !caretTarget || editor.isDestroyed || editor.state.doc !== caretTarget.doc) return
-    const caret = editor.view.coordsAtPos(caretTarget.caret ?? caretTarget.to)
+    if (!editor || !caretTarget || editor.isDestroyed) return
+    const state = editor.state
+    if (!composingLayout && state.doc !== caretTarget.doc) return
+    const position = composingLayout ? state.selection.head : caretTarget.caret ?? caretTarget.to
+    const caret = editor.view.coordsAtPos(position)
     const bounds = body.current?.closest('.oa-editor-body')?.getBoundingClientRect()
     if (bounds && (caret.bottom < Math.max(0, bounds.top) || caret.top > Math.min(window.innerHeight, bounds.bottom) ||
       caret.right < Math.max(0, bounds.left) || caret.left > Math.min(window.innerWidth, bounds.right))) return
     return caret
-  }, [editor, caretTarget])
+  }, [editor, caretTarget, composingLayout])
   const localCover = useObjectURL(entry.cover)
   const coverURL = localCover || previewCover(path, entry.article)
 

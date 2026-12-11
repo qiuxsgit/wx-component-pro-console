@@ -73,7 +73,7 @@ export function AiResults({ ai, editor, locked, caretThinking, caretPopupVisible
   const state = ai.state
   const activeTab = tab ?? (state?.paragraphs || state?.request.operation === 'review' || state?.review ? 'results' : 'preview')
   const running = state?.status === 'running'
-  const thinkingTab = state?.request.operation === 'compose' ? activeTab : state?.stage === 'format' ? 'preview' : 'results'
+  const thinkingTab = state?.stage === 'format' ? 'preview' : 'results'
   const label = state && (state.request.selection ? '改稿' : aiStageLabel[state.stage])
   const panelThinking = running && !caretThinking && activeTab === thinkingTab ? state.thinking : undefined
   const placement = state?.request.selection ? 'rewrite' : state?.stage

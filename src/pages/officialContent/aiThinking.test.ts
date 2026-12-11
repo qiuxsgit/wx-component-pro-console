@@ -26,14 +26,14 @@ it('bounds long lines by Unicode code points and ignores text after the float cl
 })
 
 it.each([
-  ['write', 'preview'], ['format', 'preview'], ['write', 'results'], ['format', 'results'],
-] as const)('shows AI compose thinking for %s in the %s tab', (stage, tab) => {
+  ['format', 'preview'], ['review', 'results'],
+] as const)('shows standalone %s thinking in the %s tab', (stage, tab) => {
   const schema = new Schema({ nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'text*' }, text: {} } })
   const target = aiTarget(EditorState.create({ schema }))
   function Preview() {
     const ai = useAiEditing({ path: '/test', editor: null, locked: false, platform: true, onCreditActivity: () => {} })
     return createElement(AiResults, {
-      ai: { ...ai, state: { status: 'running', request: { operation: 'compose' }, stage, target,
+      ai: { ...ai, state: { status: 'running', request: { operation: stage }, stage, target,
         thinking: appendThinkingLine(emptyThinkingLine, '正在核对产品事实') } },
       editor: null, caretPopupVisible: false, caretThinking: false, locked: false, title: '', tab,
       onTabChange: () => {}, onStop: () => {}, preview: () => null, locateTitle: () => {},
