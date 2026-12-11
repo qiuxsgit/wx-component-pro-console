@@ -1,34 +1,38 @@
-import { ExportOutlined, PlusOutlined } from '@ant-design/icons'
+import { ExportOutlined } from '@ant-design/icons'
 import { Button, Modal, Space } from 'antd'
 import { useState } from 'react'
 import { api, type ApiPath } from '../../lib/api'
-import { contentQuery, draftEditorPath, notifyContent, type Draft, type PublishJob } from '../../lib/officialContent'
+import { contentQuery, draftEditorPath, notifyContent, platformDraftEditorPath, type Draft, type PublishJob } from '../../lib/officialContent'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
 import { ArticleDetail } from './ArticleDetail'
 import { ArticleGroups, ConfirmAction } from './ContentActions'
 import { ContentList, contentDetail, useContentList } from './ContentList'
+import { CopyDraftDialog } from './PlatformDrafts'
 
-type DraftAction = 'view' | 'delete' | 'publish' | 'resolve'
+type DraftAction = 'view' | 'delete' | 'publish' | 'resolve' | 'copy'
 
 export function Drafts({ path, canManage, canPublish, accountName, showRecords }: {
   path: ApiPath; canManage: boolean; canPublish: boolean; accountName: string; showRecords: (id: string) => void
 }) {
   const [page, setPage] = useState(1)
   const [selection, setSelection] = useState<{ draft: Draft; action: DraftAction }>()
-  const [result, reload] = useContentList<Draft>(`${path}/drafts`, path, 'drafts', page)
+  const [result, reload] = useContentList<Draft>(`${path}/drafts`, path, 'wechat-drafts', page)
   return <>
-    <div className="oa-toolbar"><h2>草稿箱</h2><Space><Button onClick={reload}>刷新</Button>{canManage && <Button type="primary" icon={<PlusOutlined aria-hidden />}
-      href={draftEditorPath(path)} target="_blank" rel="noopener">新建图文</Button>}</Space></div>
+    <div className="oa-toolbar"><h2>微信草稿</h2><Button onClick={reload}>刷新</Button></div>
     <ContentList result={result} reload={reload} empty="暂无草稿" page={page} setPage={setPage}>{items =>
       <ArticleGroups path={path} items={items} actions={draft => <Space size={4} wrap>
         <Button size="small" onClick={() => setSelection({ draft, action: 'view' })}>查看</Button>
-        {canManage && <Button size="small" href={draftEditorPath(path, draft.media_id)} target="_blank" rel="noopener" icon={<ExportOutlined aria-hidden />}>编辑</Button>}
-        {canPublish && <Button size="small" type="primary" onClick={() => setSelection({ draft, action: 'publish' })}>发布</Button>}
-        {canManage && <Button size="small" type="text" danger onClick={() => setSelection({ draft, action: 'delete' })}>删除</Button>}
+        {draft.platform_draft_id ? <Button size="small" href={platformDraftEditorPath(path, draft.platform_draft_id)} target="_blank" rel="noopener">打开平台稿</Button> : <>
+          {canManage && <Button size="small" href={draftEditorPath(path, draft.media_id)} target="_blank" rel="noopener" icon={<ExportOutlined aria-hidden />}>编辑</Button>}
+          {canManage && <Button size="small" onClick={() => setSelection({ draft, action: 'copy' })}>复制为平台稿</Button>}
+          {canPublish && <Button size="small" type="primary" onClick={() => setSelection({ draft, action: 'publish' })}>发布</Button>}
+          {canManage && <Button size="small" type="text" danger onClick={() => setSelection({ draft, action: 'delete' })}>删除</Button>}
+        </>}
       </Space>} />}
     </ContentList>
-    {selection && <DraftDialog path={path} {...selection} accountName={accountName} onClose={() => setSelection(undefined)} onDeleted={reload}
+    {selection?.action === 'copy' && <CopyDraftDialog path={path} id={selection.draft.media_id} legacy onClose={() => setSelection(undefined)} />}
+    {selection && selection.action !== 'copy' && <DraftDialog path={path} {...selection} accountName={accountName} onClose={() => setSelection(undefined)} onDeleted={reload}
       showRecords={showRecords} onResolve={canPublish ? () => setSelection({ ...selection, action: 'resolve' }) : undefined} />}
   </>
 }
@@ -50,11 +54,11 @@ function DraftDialog({ path, draft, action, accountName, onClose, onDeleted, sho
   if (action === 'delete') return <ConfirmAction title="删除整组草稿" okText="删除草稿" danger onClose={onClose}
     run={async () => {
       await api(contentQuery(`${path}/drafts`, { media_id: draft.media_id, revision: current.revision ?? '' }), { method: 'DELETE' })
-      onDeleted(); notifyContent(path, 'drafts')
+      onDeleted(); notifyContent(path, 'wechat-drafts')
     }}><p>此操作会从微信草稿箱删除本组 {current.articles.length} 篇文章。</p></ConfirmAction>
   return <ConfirmAction title="发布图文" okText="提交微信发布" onClose={onClose} run={async () => {
     const job = await api<PublishJob>(`${path}/publish-jobs`, { method: 'POST', body: { media_id: draft.media_id, revision: current.revision } })
-    notifyContent(path, 'records'); notifyContent(path, 'drafts'); showRecords(job.id)
+    notifyContent(path, 'records'); notifyContent(path, 'wechat-drafts'); showRecords(job.id)
   }}>
     <p>将本组 {current.articles.length} 篇图文提交微信，处理成功后可以查看公开文章链接。此操作不会群发给粉丝。</p>
     <ul className="oa-publish-titles">{current.articles.map((article, index) => <li key={index}>{article.title || '未命名文章'}</li>)}</ul>

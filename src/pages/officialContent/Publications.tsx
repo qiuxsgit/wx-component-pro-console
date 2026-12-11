@@ -1,8 +1,8 @@
 import { ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Modal, Segmented, Space } from 'antd'
+import { Alert, Button, Input, Modal, Segmented, Space } from 'antd'
 import { useEffect, useState } from 'react'
 import { api, errorText, type ApiPath } from '../../lib/api'
-import { dateText, notifyContent, type Capability, type ContentItem, type PublishJob } from '../../lib/officialContent'
+import { dateText, notifyContent, platformDraftEditorPath, type Capability, type ContentItem, type PublishJob } from '../../lib/officialContent'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
 import { ArticleDetail, PublishStatus } from './ArticleDetail'
@@ -61,6 +61,7 @@ function JobDialog({ path, id, accountName, canPublish, reload, onClose }: {
   const [refreshing, setRefreshing] = useState(false)
   const [failure, setFailure] = useState('')
   const [resolve, setResolve] = useState(false)
+  const [publishedID, setPublishedID] = useState('')
   const active = result.status === 'success' && (result.data.status === 'submitting' || result.data.status === 'processing')
   useEffect(() => {
     if (!active) return
@@ -70,7 +71,13 @@ function JobDialog({ path, id, accountName, canPublish, reload, onClose }: {
   async function refresh() {
     setRefreshing(true)
     setFailure('')
-    try { await api(`${jobPath}/refresh`, { method: 'POST' }); retry(); reload(); notifyContent(path, 'records') }
+    try {
+      await api(`${jobPath}/refresh`, { method: 'POST' })
+      retry()
+      reload()
+      notifyContent(path, 'records')
+      notifyContent(path, 'drafts')
+    }
     catch (error) { setFailure(errorText(error)) } finally { setRefreshing(false) }
   }
   if (result.status !== 'success') return <Modal open centered title="发布详情" footer={null} onCancel={onClose}>
@@ -81,12 +88,23 @@ function JobDialog({ path, id, accountName, canPublish, reload, onClose }: {
     <ArticleDetail path={path} kind="发布详情" item={job} job={job} onClose={onClose} accountName={accountName} actions={<>
       {failure && <Alert className="oa-job-error" type="error" showIcon title={failure} />}
       <Space>
+        {job.platform_draft_id && <Button href={platformDraftEditorPath(path, job.platform_draft_id)} target="_blank" rel="noopener">打开平台稿</Button>}
         {job.publish_id && <Button loading={refreshing} icon={<ReloadOutlined aria-hidden />} onClick={() => void refresh()}>查询微信状态</Button>}
-        {job.status === 'unknown' && !job.resolved_at && canPublish && <Button danger onClick={() => setResolve(true)}>解除待核对</Button>}
+        {job.status === 'unknown' && !job.resolved_at && canPublish &&
+          <Button onClick={() => { setPublishedID(''); setResolve(true) }}>核对发布结果</Button>}
       </Space>
     </>} />
-    {resolve && <ConfirmAction title="解除发布待核对" okText="确认解除" danger onClose={() => setResolve(false)} run={async () => {
-      await api(`${jobPath}/resolve`, { method: 'POST' }); retry(); reload(); notifyContent(path, 'records')
-    }}><p>上一次发布可能已成功。请先在微信公众平台核对，再解除对这个草稿的发布限制。</p></ConfirmAction>}
+    {resolve && <ConfirmAction title="核对发布结果" okText={publishedID.trim() ? '确认已发布' : '确认未发布并解除限制'}
+      danger={!publishedID.trim()} onClose={() => setResolve(false)} run={async () => {
+        const articleID = publishedID.trim()
+        await api(`${jobPath}/resolve`, { method: 'POST', body: articleID ? { article_id: articleID } : {} })
+        retry()
+        reload()
+        notifyContent(path, 'records')
+        notifyContent(path, 'drafts')
+      }}>
+      <p>请在「微信已发布」核对该公众号。已发布时填写图文 ID，确认未发布时可解除限制。</p>
+      <label className="oa-setting">已发布图文 ID<Input value={publishedID} onChange={event => setPublishedID(event.target.value)} /></label>
+    </ConfirmAction>}
   </>
 }

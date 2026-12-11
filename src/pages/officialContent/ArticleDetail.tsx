@@ -26,7 +26,7 @@ export function ArticleCard({ article, path, cover, index }: { article: Article;
 
 export function ArticlePreview({ article, path, cover, accountName }: { article: Article; path: ApiPath; cover?: string; accountName?: string }) {
   const images = article.image_info?.image_list ?? []
-  const body = useMemo(() => sanitizedArticle(article.content), [article.content])
+  const body = useMemo(() => sanitizedArticle(article.content, path), [article.content, path])
   const src = cover ?? previewCover(path, article)
   return <div className="oa-phone">
     <div className="oa-phone-head"><span></span></div>

@@ -14,6 +14,7 @@ const filters = [
 
 const operations: Record<string, string> = {
   write: '写公众号文案', continue: '公众号续写', format: '公众号排版', review: '公众号审稿', draft: '生成公众号草稿',
+  compose: '公众号 AI 成稿', generate_cover: '生成封面', generate_image: '生成配图',
 }
 
 const entryTime = new Intl.DateTimeFormat('zh-CN', {

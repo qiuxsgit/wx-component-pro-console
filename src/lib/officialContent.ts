@@ -3,10 +3,13 @@ import { api, type ApiPath } from './api'
 import { authorizerPath } from './model'
 
 export type MaterialType = 'image' | 'voice' | 'video' | 'news'
-export type View = 'materials' | 'drafts' | 'records'
+export type View = 'materials' | 'drafts' | 'wechat-drafts' | 'records'
 export type CommentSetting = 'off' | 'all' | 'fans'
 
 export interface Article {
+  id?: string
+  cover_asset_id?: string
+  image_hint?: string
   title?: string
   author?: string
   digest?: string
@@ -45,6 +48,22 @@ export interface Draft extends ContentItem {
   media_id: string
   revision?: string
   articles: Article[]
+  platform_draft_id?: string
+}
+
+export interface PlatformDraft extends ContentItem {
+  id: string
+  revision: string
+  articles: Article[]
+  updated_at?: number
+  pushed_revision?: string
+  last_pushed_at?: number
+  wechat_media_id?: string
+  wechat_state?: string
+  publish_job_id?: string
+  locked?: boolean
+  push_error?: string
+  failed_article_id?: string
 }
 
 export interface Page<T> { items: T[]; total: number }
@@ -59,6 +78,7 @@ export const statusLabels = {
 export interface PublishJob extends ContentItem {
   id: string
   media_id: string
+  platform_draft_id?: string
   articles: Article[]
   status: keyof typeof statusLabels
   publish_id?: string
@@ -76,8 +96,23 @@ export interface PublishJob extends ContentItem {
 export const contentPath = (tenant: string, appid: string): ApiPath => `${authorizerPath(tenant, appid)}/content`
 export const draftEditorPath = (path: ApiPath, mediaID?: string) =>
   `${path}/editor${mediaID ? `?${new URLSearchParams({ media_id: mediaID })}` : ''}`
+export const platformDraftEditorPath = (path: ApiPath, id?: string) =>
+  `${path}/editor${id ? `?${new URLSearchParams({ draft_id: id })}` : ''}`
+export const platformDraftPath = (path: ApiPath, id: string): ApiPath =>
+  `${path}/platform-drafts/${encodeURIComponent(id)}`
+export const draftAssetURL = (path: ApiPath, id: string) => `/api/v1${path}/draft-assets/${encodeURIComponent(id)}`
 export const contentQuery = (path: ApiPath, params: Record<string, string | number>): ApiPath =>
   `${path}?${new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]))}`
+
+export const wechatDraftStatus: Record<string, { label: string; color?: string }> = {
+  draft: { label: '微信草稿' }, pushed: { label: '微信草稿' }, synced: { label: '微信草稿' },
+  pushing: { label: '推送中', color: 'processing' }, pending: { label: '待核对', color: 'warning' },
+  unknown: { label: '待核对', color: 'warning' }, partial: { label: '内容不一致', color: 'warning' },
+  conflict: { label: '微信端有改动', color: 'warning' }, missing: { label: '微信草稿不可用', color: 'warning' },
+  publishing: { label: '发布中', color: 'processing' }, published: { label: '已发布', color: 'success' },
+  publish_unknown: { label: '发布待核对', color: 'warning' }, publish_failed: { label: '发布失败', color: 'error' },
+  failed: { label: '推送失败', color: 'error' },
+}
 
 export function safeExternalURL(value?: string) {
   if (!value || !/^https?:\/\//i.test(value)) return undefined
@@ -85,6 +120,7 @@ export function safeExternalURL(value?: string) {
 }
 
 export function previewCover(path: ApiPath, article: Article) {
+  if (article.cover_asset_id) return draftAssetURL(path, article.cover_asset_id)
   const mediaID = article.thumb_media_id || article.image_info?.image_list?.[0]?.image_media_id
   return safeExternalURL(article.thumb_url) ||
     (mediaID ? `/api/v1${contentQuery(`${path}/materials/file`, { type: 'image', media_id: mediaID })}` : undefined)
@@ -97,7 +133,7 @@ export function wechatImage(value?: string) {
   return /^(?:mmbiz\.qpic\.cn|mmbiz\.qlogo\.cn|mmbiz\.weixin\.qq\.com|res\.wx\.qq\.com)$/.test(host) ? url : undefined
 }
 
-export function sanitizedArticle(html = '') {
+export function sanitizedArticle(html = '', path?: ApiPath) {
   const clean = DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'], RETURN_DOM_FRAGMENT: true })
   if (!clean) return ''
   clean.querySelectorAll<HTMLElement>('[style]').forEach(node => {
@@ -107,8 +143,11 @@ export function sanitizedArticle(html = '') {
     }
   })
   clean.querySelectorAll('img').forEach(img => {
-    const source = wechatImage(img.dataset.src) || safeExternalURL(img.getAttribute('src') ?? undefined)
+    const asset = img.dataset.draftAsset
+    const source = asset && /^\d+$/.test(asset) && path ? draftAssetURL(path, asset) :
+      wechatImage(img.dataset.src) || safeExternalURL(img.getAttribute('src') ?? undefined)
     if (source) img.src = source
+    else if (asset) img.removeAttribute('src')
     img.removeAttribute('srcset')
     img.referrerPolicy = 'no-referrer'
     img.loading = 'lazy'
@@ -142,6 +181,12 @@ export async function uploadContentFile(path: ApiPath, file: File, kind?: Materi
   if (title) body.set('title', title)
   if (description) body.set('description', description)
   return api<{ media_id?: string; view_url?: string; url?: string }>(kind ? `${path}/materials` : `${path}/article-images`, { method: 'POST', body })
+}
+
+export function uploadDraftAsset(path: ApiPath, file: File) {
+  const body = new FormData()
+  body.set('file', file)
+  return api<{ id: string }>(`${path}/draft-assets`, { method: 'POST', body })
 }
 
 export function notifyContent(path: ApiPath, view: View) {

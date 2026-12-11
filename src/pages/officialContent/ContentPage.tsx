@@ -8,17 +8,19 @@ import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
 import { Drafts } from './Drafts'
 import { Materials } from './Materials'
+import { PlatformDrafts } from './PlatformDrafts'
 import { Publications } from './Publications'
 import './content.css'
 
-const labels: Record<View, string> = { materials: '素材库', drafts: '草稿箱', records: '发布记录' }
+const labels: Record<View, string> = { drafts: '平台草稿', 'wechat-drafts': '微信草稿', records: '发布记录', materials: '素材库' }
 
 export function OfficialContentPage({ workspace, account, onReauthorize }: {
   workspace: WorkspaceDetail; account: WeChatAccount; onReauthorize: () => void
 }) {
   const path = contentPath(workspace.tenant_id, account.appid)
   const [search, setSearch] = useSearchParams()
-  const view: View = search.get('view') === 'drafts' ? 'drafts' : search.get('view') === 'records' ? 'records' : 'materials'
+  const requested = search.get('view')
+  const view: View = requested === 'wechat-drafts' || requested === 'records' || requested === 'materials' ? requested : 'drafts'
   const [capabilities, retry] = useRequest<Capabilities>(`${path}/capabilities`)
   const canManage = workspace.permissions.includes('oa.content.manage')
   const canPublish = workspace.permissions.includes('oa.publish')
@@ -30,13 +32,14 @@ export function OfficialContentPage({ workspace, account, onReauthorize }: {
         aria-current={key === view ? 'page' : undefined}>{labels[key]}</button>)}
     </nav>
     <div className="oa-content-main">
-      {capabilities.status === 'loading' && <Loading />}
-      {capabilities.status === 'error' && <RequestError error={capabilities.error} retry={retry} />}
+      {view === 'drafts' && <PlatformDrafts path={path} canManage={canManage} />}
+      {view !== 'drafts' && capabilities.status === 'loading' && <Loading />}
+      {view !== 'drafts' && capabilities.status === 'error' && <RequestError error={capabilities.error} retry={retry} />}
       {capabilities.status === 'success' && <>
         {view === 'materials' && <CapabilityGate capability={capabilities.data.material} onReauthorize={onReauthorize} workspace={workspace}>
           <Materials path={path} canManage={canManage} accountName={account.nick_name} />
         </CapabilityGate>}
-        {view === 'drafts' && <CapabilityGate capability={capabilities.data.draft} onReauthorize={onReauthorize} workspace={workspace}>
+        {view === 'wechat-drafts' && <CapabilityGate capability={capabilities.data.draft} onReauthorize={onReauthorize} workspace={workspace}>
           <Drafts path={path} canManage={canManage} canPublish={canPublish && capabilities.data.publish.available}
             accountName={account.nick_name} showRecords={id => setSearch({ view: 'records', job: id })} />
         </CapabilityGate>}

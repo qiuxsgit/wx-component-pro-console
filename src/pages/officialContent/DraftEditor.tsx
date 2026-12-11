@@ -1,12 +1,12 @@
-import { CloseOutlined, EyeOutlined, PlusOutlined, SaveOutlined, SendOutlined } from '@ant-design/icons'
+import { CloseOutlined, EyeOutlined, PlusOutlined, SaveOutlined, SendOutlined, UploadOutlined } from '@ant-design/icons'
 import { Alert, Button, Input, Modal, Radio, Space } from 'antd'
 import type { Editor } from '@tiptap/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { api, ApiError, errorText, type ApiPath } from '../../lib/api'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { api, ApiError, errorText, imageApi, type ApiPath } from '../../lib/api'
 import type { AIOperation, AIRequest } from '../../lib/officialAi'
 import { authorizerPath, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
-import { commentLabels, commentSetting, contentPath, draftEditorPath, notifyContent, previewCover, safeExternalURL, uploadContentFile, type Article, type Capabilities, type CommentSetting, type Draft, type PublishJob } from '../../lib/officialContent'
+import { commentLabels, commentSetting, contentPath, dateText, draftAssetURL, draftEditorPath, notifyContent, platformDraftEditorPath, platformDraftPath, previewCover, safeExternalURL, uploadContentFile, uploadDraftAsset, type Article, type Capabilities, type CommentSetting, type Draft, type PlatformDraft, type PublishJob } from '../../lib/officialContent'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError, WeChatAccountHeading } from '../../ui'
 import { WorkspaceCredits } from '../../WorkspaceCredits'
@@ -21,7 +21,10 @@ import { ConfirmAction } from './ContentActions'
 import { contentDetail } from './ContentList'
 import { useObjectURL } from './CoverCrop'
 import { CoverPicker } from './CoverPicker'
-import { editFields, stageArticle, targetDraftSave, type DraftEntry } from './draftEditing'
+import { ImageGeneration } from './ImageGeneration'
+import type { ImagePurpose } from './imageJob'
+import { editFields, platformArticleInput, platformDraftState, stageArticle, targetDraftSave, type DraftEntry } from './draftEditing'
+import { CopyDraftDialog, WechatDraftStatus } from './PlatformDrafts'
 import { RichText } from './RichText'
 import { aiStageLabel } from './thinkingLine'
 import { useAiEditing } from './useAiEditing'
@@ -29,26 +32,38 @@ import './content.css'
 
 export function OfficialDraftEditor({ workspace, appid }: { workspace: WorkspaceDetail; appid: string }) {
   const [search] = useSearchParams()
+  const location = useLocation()
   const mediaID = search.get('media_id') ?? undefined
+  const draftID = search.get('draft_id') ?? undefined
+  const platform = !!draftID || !mediaID
   const path = contentPath(workspace.tenant_id, appid)
   const canManage = workspace.permissions.includes('oa.content.manage')
   const [account, retryAccount] = useRequest<WeChatAccount>(authorizerPath(workspace.tenant_id, appid))
-  const [caps, retryCaps] = useRequest<Capabilities>(canManage && account.status === 'success' && account.data.account_type === 1 ? `${path}/capabilities` : null)
+  const official = account.status === 'success' && account.data.account_type === 1
+  const [caps, retryCaps] = useRequest<Capabilities>(official ? `${path}/capabilities` : null)
   const available = caps.status === 'success' && caps.data.draft.available
-  const [draft, retryDraft] = useRequest<Draft>(available && mediaID ? contentDetail(path, 'drafts', mediaID) : null, { keepData: true })
+  const draftPath = platform ? official && draftID ? platformDraftPath(path, draftID) : null :
+    available && mediaID ? contentDetail(path, 'drafts', mediaID) : null
+  const [draft, retryDraft] = useRequest<Draft | PlatformDraft>(draftPath, { keepData: true })
 
   const back = <Button href={`${path}?view=drafts`}>返回草稿箱</Button>
   const gate = (child: React.ReactNode) => <main className="oa-editor-gate">{child}{back}</main>
-  if (!canManage) return gate(<Alert type="warning" showIcon title="你没有编辑公众号草稿的权限" />)
+  if (!canManage && !draftID) return gate(<Alert type="warning" showIcon title="你没有编辑公众号草稿的权限" />)
   if (account.status === 'error') return gate(<RequestError error={account.error} retry={retryAccount} />)
   if (account.status === 'success' && account.data.account_type !== 1) return gate(<Alert type="warning" showIcon title="此微信账号不支持图文草稿" />)
-  if (caps.status === 'error') return gate(<RequestError error={caps.error} retry={retryCaps} />)
-  if (caps.status === 'success' && !available) return gate(<Alert type="warning" showIcon title="公众号草稿权限不可用" description="请检查微信权限集或重新授权。" />)
-  if (account.status !== 'success' || caps.status !== 'success' || mediaID && draft.status === 'loading') return <Loading />
-  if (mediaID && draft.status === 'error') return gate(<RequestError error={draft.error} retry={retryDraft} />)
-  const initialDraft = mediaID && draft.status === 'success' ? draft.data : undefined
-  return <DraftWorkspace key={`${path}/${mediaID ?? 'new'}`} path={path} workspace={workspace} account={account.data} initialDraft={initialDraft} canAI={!!caps.data.ai?.available}
-    canPublish={caps.data.publish.available && workspace.permissions.includes('oa.publish')} />
+  if (!platform && caps.status === 'error') return gate(<RequestError error={caps.error} retry={retryCaps} />)
+  if (!platform && caps.status === 'success' && !available) return gate(<Alert type="warning" showIcon title="公众号草稿权限不可用" description="请检查微信权限集或重新授权。" />)
+  if (account.status !== 'success' || !platform && caps.status !== 'success' || draftPath && draft.status === 'loading') return <Loading />
+  if (draftPath && draft.status === 'error') return gate(<RequestError error={draft.error} retry={retryDraft} />)
+  const initialDraft = draftPath && draft.status === 'success' ? draft.data : undefined
+  if (!platform && initialDraft && 'platform_draft_id' in initialDraft && initialDraft.platform_draft_id) {
+    return gate(<Button type="primary" href={platformDraftEditorPath(path, initialDraft.platform_draft_id)}>打开平台稿</Button>)
+  }
+  const capabilities = caps.status === 'success' ? caps.data : undefined
+  return <DraftWorkspace key={`${path}/${draftID ?? mediaID ?? 'new'}`} path={path} workspace={workspace} account={account.data} initialDraft={initialDraft}
+    initialIndex={typeof location.state?.activeIndex === 'number' ? location.state.activeIndex : 0} platform={platform}
+    canManage={canManage} canPush={available} canAI={canManage && !!capabilities?.ai?.available}
+    canPublish={!!capabilities?.publish.available && workspace.permissions.includes('oa.publish')} />
 }
 
 type Exit = 'close' | 'reload'
@@ -56,20 +71,28 @@ type Next = number | 'add' | Exit
 type InvalidField = 'title' | 'body' | 'cover' | 'source'
 
 const blank = (): DraftEntry => ({ article: {} })
-const entriesFrom = (draft?: Draft) => draft?.articles?.length ? draft.articles.map(article => ({ article })) : [blank()]
+const entriesFrom = (draft?: Draft | PlatformDraft) => draft?.articles?.length ? draft.articles.map(article => ({ article })) : [blank()]
 
-function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, canAI }: {
-  path: ApiPath; workspace: WorkspaceDetail; initialDraft?: Draft; account: WeChatAccount; canPublish: boolean; canAI: boolean
+function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, platform, canManage, canPush, canPublish, canAI }: {
+  path: ApiPath; workspace: WorkspaceDetail; initialDraft?: Draft | PlatformDraft; initialIndex: number; account: WeChatAccount
+  platform: boolean; canManage: boolean; canPush: boolean; canPublish: boolean; canAI: boolean
 }) {
   const [base, setBase] = useState(initialDraft)
   const [entries, setEntries] = useState<DraftEntry[]>(() => entriesFrom(initialDraft))
-  const [index, setIndex] = useState(0)
-  const [entry, setEntry] = useState<DraftEntry>(() => entriesFrom(initialDraft)[0])
+  const [index, setIndex] = useState(() => Math.max(0, Math.min(initialIndex, entriesFrom(initialDraft).length - 1)))
+  const [entry, setEntry] = useState<DraftEntry>(() => entriesFrom(initialDraft)[index])
   const [generation, setGeneration] = useState(0)
   const [pending, setPending] = useState<Next>()
   const [removeIndex, setRemoveIndex] = useState<number>()
   const [preview, setPreview] = useState<{ html?: string }>()
   const [publish, setPublish] = useState(false)
+  const [push, setPush] = useState(false)
+  const [resolve, setResolve] = useState(false)
+  const [resolvedMediaID, setResolvedMediaID] = useState('')
+  const [copy, setCopy] = useState(false)
+  const [pushing, setPushing] = useState(false)
+  const [imagePurpose, setImagePurpose] = useState<ImagePurpose>()
+  const [generatedCover, setGeneratedCover] = useState<File>()
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [failure, setFailure] = useState('')
@@ -83,15 +106,34 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
   const body = useRef<HTMLDivElement>(null)
   const coverField = useRef<HTMLDivElement>(null)
   const source = useRef<React.ComponentRef<typeof Input.TextArea>>(null)
+  const composeSeed = useRef<{ title?: string; digest?: string }>(undefined)
   const navigate = useNavigate()
   const currentDirty = entry.cover !== entries[index].cover || Object.keys(editFields(entry.article, entries[index].article)).length > 0
-  const groupDirty = entries.length > (base?.articles.length ?? 1) || entries.some((item, i) =>
+  const groupDirty = entries.length !== (base?.articles.length ?? 1) || entries.some((item, i) =>
     item.cover || Object.keys(editFields(item.article, base?.articles[i])).length > 0)
   const dirty = currentDirty || groupDirty
   const currentHasChanges = !!entry.cover || Object.keys(editFields(entry.article, base?.articles[index])).length > 0
-  const readOnly = !!entry.article.article_type && entry.article.article_type !== 'news'
-  const aiLocked = saving || readOnly || refreshRequired || !canAI
-  const ai = useAiEditing({ path, editor, locked: aiLocked, onCreditActivity: activity => notifyWorkspaceCredits(workspace.tenant_id, activity) })
+  const platformDraft = base && 'id' in base ? base : undefined
+  const { pushed, locked } = platformDraftState(platformDraft)
+  const wechatState = platformDraft?.wechat_state
+  const pushPending = ['pending', 'unknown', 'pushing'].includes(wechatState ?? '')
+  const needsPushReview = ['pending', 'unknown'].includes(wechatState ?? '')
+  const needsRepush = ['partial', 'conflict', 'missing', 'failed'].includes(wechatState ?? '')
+  const unsupportedArticle = !!entry.article.article_type && entry.article.article_type !== 'news'
+  const readOnly = !canManage || locked || unsupportedArticle
+  const aiLocked = saving || pushing || readOnly || refreshRequired || !canAI
+  const canGenerateImage = !!platformDraft && !!entry.article.id && !readOnly && !saving && !pushing
+  const ai = useAiEditing({ path, editor, locked: aiLocked, platform, onCreditActivity: activity => notifyWorkspaceCredits(workspace.tenant_id, activity),
+    onCompose: metadata => setEntry(previous => {
+      const seed = composeSeed.current
+      if (!seed) return previous
+      const article = { ...previous.article }
+      if (!seed.title?.trim() && seed.title === article.title && metadata.title.trim()) article.title = Array.from(metadata.title.trim()).slice(0, 32).join('')
+      if (!seed.digest?.trim() && seed.digest === article.digest && metadata.digest.trim()) article.digest = Array.from(metadata.digest.trim()).slice(0, 128).join('')
+      if (metadata.image_hint.trim()) article.image_hint = metadata.image_hint.trim()
+      return { ...previous, article }
+    }),
+  })
   const aiState = ai.state
   const caretTarget = aiState?.status === 'running' && aiState.thinking && !aiState.request.selection &&
     (aiState.request.operation === 'write' || aiState.request.operation === 'continue') ? aiState.target : undefined
@@ -123,6 +165,8 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
     ai.reset()
     setAiPrompt(undefined)
     setAiTab(undefined)
+    setImagePurpose(undefined)
+    setGeneratedCover(undefined)
     setIndex(next)
     setEntry(list[next])
     setGeneration(previous => previous + 1)
@@ -135,19 +179,20 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
     if (next === 'close') {
       ai.stop()
       window.close()
-      void navigate(`${path}?view=drafts`, { replace: true })
+      void navigate(`${path}?view=${platform ? 'drafts' : 'wechat-drafts'}`, { replace: true })
       return
     }
     if (next === 'reload') {
       if (base) {
         setSaving(true)
-        void api<Draft>(contentDetail(path, 'drafts', base.media_id)).then(loaded => {
+        const detail = platformDraft ? platformDraftPath(path, platformDraft.id) : contentDetail(path, 'drafts', base.media_id ?? '')
+        void api<Draft | PlatformDraft>(detail).then(loaded => {
           setBase(loaded)
           const list = entriesFrom(loaded)
           setEntries(list)
           switchTo(Math.min(index, list.length - 1), list)
           setRefreshRequired(false)
-          setNotice('已重新读取微信草稿')
+          setNotice(platform ? '已重新读取平台草稿' : '已重新读取微信草稿')
         }, cause => setFailure(errorText(cause))).finally(() => setSaving(false))
       }
       return
@@ -165,11 +210,11 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
   }
 
   function go(next: Next) {
-    if (saving || next === index || next === 'add' && entries.length >= 8) return
+    if (saving || pushing || next === index || next === 'add' && (readOnly || entries.length >= 8)) return
     ai.stop()
     const leaving = next === 'close' || next === 'reload'
-    if (leaving ? dirty : currentDirty) setPending(next)
-    else proceed(next)
+    if (leaving ? dirty : currentDirty && !platform) setPending(next)
+    else proceed(next, platform && !leaving)
   }
 
   function removeAdded(removed: number) {
@@ -206,35 +251,69 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
     const markup = item.article.content ?? ''
     const doc = new DOMParser().parseFromString(markup, 'text/html')
     if (!doc.body.textContent?.trim() && !doc.body.querySelector('img,video,audio,iframe,mpvoice,mpvideo')) return { field: 'body', message: '请输入正文' }
-    if (!item.article.thumb_media_id && !item.cover) return { field: 'cover', message: '请上传或选择封面' }
+    if (!item.article.thumb_media_id && !item.article.cover_asset_id && !item.cover) return { field: 'cover', message: '请上传或选择封面' }
     if (item.article.content_source_url?.trim() && !safeExternalURL(item.article.content_source_url.trim())) {
       return { field: 'source', message: '请输入以 http:// 或 https:// 开头的原文链接' }
     }
     return undefined
   }
 
+  function checkRequired(current: DraftEntry[], indices: number[]) {
+    for (const i of indices) {
+      const invalid = validate(current[i])
+      if (!invalid) continue
+      if (i !== index) {
+        setEntries(current)
+        switchTo(i, current)
+      }
+      setFieldError(invalid)
+      focusInvalid(invalid.field)
+      return false
+    }
+    return true
+  }
+
+  async function savePlatform(current: DraftEntry[]) {
+    for (const [i, candidate] of current.entries()) {
+      if (!candidate.cover || candidate.uploadedId) continue
+      const uploaded = await uploadDraftAsset(path, candidate.cover)
+      const staged = { ...candidate, uploadedId: uploaded.id }
+      current[i] = staged
+      if (i === index) setEntry(staged)
+      else setEntries(previous => stageArticle(previous, i, staged))
+    }
+    const articles = current.map(platformArticleInput)
+    const saved = await api<PlatformDraft>(platformDraft ? platformDraftPath(path, platformDraft.id) : `${path}/platform-drafts`, {
+      method: platformDraft ? 'PATCH' : 'POST', body: { revision: platformDraft?.revision, articles },
+    })
+    notifyContent(path, 'drafts')
+    if (!platformDraft) {
+      await navigate(platformDraftEditorPath(path, saved.id), { replace: true, state: { activeIndex: index } })
+      return
+    }
+    const list = entriesFrom(saved)
+    setBase(saved)
+    setEntries(list)
+    setEntry(list[index])
+    if (list[index].article.content !== articles[index].content) {
+      ai.reset()
+      setGeneration(previous => previous + 1)
+    }
+    setNotice('已保存到平台草稿')
+  }
+
   async function save() {
     const mode = targetDraftSave(base?.media_id, base?.articles.length ?? 0, entries.length)
     const current = stageArticle(entries, index, entry)
     const indices = mode === 'update' ? [index] : current.map((_, i) => i)
-    for (const i of indices) {
-      const invalid = validate(current[i])
-      if (invalid) {
-        if (i !== index) {
-          setEntries(current)
-          switchTo(i, current)
-        }
-        setFieldError(invalid)
-        focusInvalid(invalid.field)
-        return
-      }
-    }
+    if (!platform && !checkRequired(current, indices)) return
     ai.stop()
     setAiPrompt(undefined)
     setSaving(true)
     setFailure('')
     setNotice('')
     try {
+      if (platform) { await savePlatform(current); return }
       for (const i of indices) {
         const candidate = current[i]
         if (!candidate.cover || candidate.uploadedId) continue
@@ -264,7 +343,7 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
           ...(mode === 'copy' && base ? { source_media_id: base.media_id, source_revision: base.revision } : {}),
         } })
       }
-      notifyContent(path, 'drafts')
+      notifyContent(path, 'wechat-drafts')
       if (saved.media_id !== base?.media_id) {
         await navigate(draftEditorPath(path, saved.media_id), { replace: true, state: { fromSave: true } })
         return
@@ -293,6 +372,30 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
       }
       setNotice('已保存到微信')
     } catch (cause) { setFailure(errorText(cause)) } finally { setSaving(false) }
+  }
+
+  function requestPush() {
+    if (!platformDraft || dirty || !canPush || pushPending || locked) return
+    const current = stageArticle(entries, index, entry)
+    if (checkRequired(current, current.map((_, i) => i))) setPush(true)
+  }
+
+  async function sendToWechat() {
+    if (!platformDraft) return
+    setPushing(true)
+    setNotice('')
+    try {
+      const saved = await api<PlatformDraft>(`${platformDraftPath(path, platformDraft.id)}/push`, {
+        method: 'POST', body: { revision: platformDraft.revision, ...(wechatState === 'conflict' ? { force_new: true } : {}) },
+      })
+      setBase(saved)
+      notifyContent(path, 'drafts')
+      notifyContent(path, 'wechat-drafts')
+      const failed = saved.articles.findIndex(article => article.id && article.id === saved.failed_article_id)
+      if (failed >= 0 && failed !== index) switchTo(failed, entries)
+      if (saved.push_error) setFailure(saved.push_error)
+      if (platformDraftState(saved).pushed) setNotice('已推送到微信草稿箱')
+    } finally { setPushing(false) }
   }
 
   function openAI(operation: Exclude<AIOperation, 'continue'>) {
@@ -332,8 +435,9 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
       })
       return
     }
+    if (operation === 'compose') composeSeed.current = { title: entry.article.title, digest: entry.article.digest }
     if (operation === 'write') request.selection = selectedAiText(target)
-    if (!request.selection && operation !== 'draft' && !editor.isEmpty) request.blocks = target.blocks
+    if (!request.selection && operation !== 'draft' && operation !== 'compose' && !editor.isEmpty) request.blocks = target.blocks
     setAiPrompt(undefined)
     setAiTab(request.selection || operation === 'review' ? 'results' : 'preview')
     void ai.start(request, target)
@@ -343,13 +447,30 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
     return <>
       <div className="oa-preview-heading">{!canAI && <h2>实时预览</h2>}
         <Button type="text" size="small" onClick={() => setPreview({ html })}>放大</Button></div>
-      <ArticlePreview article={html === undefined ? entry.article : { ...entry.article, content: html }} path={path} cover={coverURL} accountName={account.nick_name} />
+      <ArticlePreview article={previewArticle(html)} path={path} cover={coverURL} accountName={account.nick_name} />
     </>
   }
 
-  const creatingCopy = !!base && entries.length > base.articles.length
+  function previewArticle(html?: string): Article {
+    return { ...entry.article, content: html ?? entry.article.content,
+      show_cover_pic: entry.article.show_cover_pic ?? (platform ? 1 : undefined) }
+  }
+
+  async function adoptGeneratedImage(id: string) {
+    if (imagePurpose === 'cover') {
+      const blob = await imageApi(`${path}/draft-assets/${encodeURIComponent(id)}`)
+      setGeneratedCover(new File([blob], 'generated-cover', { type: blob.type }))
+    } else if (editor && editor.isEditable) {
+      editor.chain().focus().insertContent({ type: 'image', attrs: { src: draftAssetURL(path, id), draftAsset: id, alt: '' } }).run()
+    }
+  }
+
+  const creatingCopy = !platform && !!base && entries.length > base.articles.length
   const canStage = pending !== undefined && pending !== 'close' && pending !== 'reload' &&
     (!base || entries.length > base.articles.length || pending === 'add')
+  const showPublish = canPublish && (!platform || !!platformDraft)
+  const canPublishRevision = !!base?.revision && !dirty && !saving && !pushing && !refreshRequired &&
+    (!platform || pushed && !locked && !pushPending && !['partial', 'conflict', 'missing'].includes(wechatState ?? ''))
   const promptVisible = aiPrompt && (aiPrompt.operation !== 'continue' || aiPrompt.target.doc === editor?.state.doc)
   return <div className="oa-editor" onKeyDownCapture={event => {
     if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing &&
@@ -362,14 +483,19 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
   }}>
     <header className="oa-editor-header">
       <WeChatAccountHeading account={account} />
-      <div className="oa-editor-status" role="status">{saving ? '正在保存…' : notice || (dirty ? '有未保存的修改' : base ? '已保存到微信' : '新建图文')}</div>
+      <div className="oa-editor-status" role="status">{saving ? '正在保存…' : pushing ? '正在推送…' :
+        notice || (dirty ? '有未保存的修改' : base ? platform ? '已保存' : '已保存到微信' : '新建图文')}</div>
       <Space size={8}>
         <WorkspaceCredits workspaceId={workspace.tenant_id} name={workspace.name} />
         <Button icon={<EyeOutlined aria-hidden />} onClick={() => setPreview({})}>预览</Button>
         {base && (failure || refreshRequired) && <Button disabled={saving} onClick={() => go('reload')}>重新读取</Button>}
-        <Button type={canPublish && !dirty && base ? 'default' : 'primary'} icon={<SaveOutlined aria-hidden />} loading={saving}
-          disabled={readOnly || refreshRequired || !!base && !creatingCopy && !currentHasChanges} onClick={() => void save()}>{creatingCopy ? '保存为新草稿' : '保存草稿'}</Button>
-        {canPublish && <Button type="primary" icon={<SendOutlined aria-hidden />} disabled={!base?.revision || dirty || saving || refreshRequired}
+        {canManage && !locked && <Button type={canPublishRevision ? 'default' : 'primary'} icon={<SaveOutlined aria-hidden />} loading={saving}
+          disabled={readOnly || pushing || refreshRequired || !!base && (platform ? !dirty : !creatingCopy && !currentHasChanges)} onClick={() => void save()}>
+          {creatingCopy ? '保存为新草稿' : '保存草稿'}</Button>}
+        {platform && canManage && !locked && <Button icon={<UploadOutlined aria-hidden />} loading={pushing}
+          disabled={!platformDraft || !canPush || dirty || saving || pushPending || pushed && !needsRepush}
+          onClick={requestPush}>推送到微信</Button>}
+        {showPublish && !locked && <Button type="primary" icon={<SendOutlined aria-hidden />} disabled={!canPublishRevision}
           onClick={() => setPublish(true)}>发布</Button>}
         <Button type="text" aria-label="关闭编辑页" icon={<CloseOutlined aria-hidden />} onClick={() => go('close')} />
       </Space>
@@ -380,20 +506,38 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
         <div className="oa-editor-articles">{entries.map((item, i) =>
           <div className="oa-editor-row" key={i}>
             <EditorCard path={path} entry={i === index ? entry : item} index={i} active={i === index} onClick={() => go(i)} />
-            {entries.length > 1 && i >= (base?.articles.length ?? 0) && <Button type="text" size="small" disabled={saving}
-              icon={<CloseOutlined aria-hidden />} aria-label={`移除第 ${i + 1} 篇`} title="移除未保存的文章" onClick={() => requestRemove(i)} />}
+            {canManage && !locked && entries.length > 1 && (platform || i >= (base?.articles.length ?? 0)) &&
+              <Button type="text" size="small" disabled={saving || pushing} icon={<CloseOutlined aria-hidden />}
+                aria-label={`移除第 ${i + 1} 篇`} title={platform ? '移除文章' : '移除未保存的文章'} onClick={() => requestRemove(i)} />}
           </div>)}</div>
-        <Button className="oa-add-article" type="dashed" block icon={<PlusOutlined aria-hidden />} disabled={saving || entries.length >= 8} onClick={() => go('add')}>新增文章</Button>
+        {canManage && !locked && <Button className="oa-add-article" type="dashed" block icon={<PlusOutlined aria-hidden />}
+          disabled={saving || pushing || entries.length >= 8} onClick={() => go('add')}>新增文章</Button>}
         {creatingCopy && <p className="oa-copy-hint subtle">保存后将生成一组新草稿，原草稿仍可查看。</p>}
+        {platform && <div className="oa-draft-sync">
+          <span>当前版本 <strong>{pushed && !dirty ? '已推送' : '未推送'}</strong></span>
+          <span>最近推送 <span>{dateText(platformDraft?.last_pushed_at)}</span></span>
+          <span>微信端 <WechatDraftStatus state={wechatState} /></span>
+          {!canPush && canManage && !locked && <p className="subtle">微信草稿权限就绪后即可推送。</p>}
+          {platformDraft?.publish_job_id && <Link to={`${path}?view=records&job=${encodeURIComponent(platformDraft.publish_job_id)}`}>查看发布记录</Link>}
+          <ExternalLink url={entry.article.article_url}>打开微信文章</ExternalLink>
+          {canManage && platformDraft && <Button size="small" onClick={() => setCopy(true)}>复制为新草稿</Button>}
+          {canPush && canManage && needsPushReview && <Button size="small" onClick={() => { setResolvedMediaID(''); setResolve(true) }}>核对推送</Button>}
+          {platformDraft && ['pushing', 'publishing', 'publish_unknown', 'pending', 'unknown'].includes(wechatState ?? '') &&
+            <Button size="small" disabled={saving || pushing} onClick={() => go('reload')}>刷新状态</Button>}
+        </div>}
       </aside>
       <aside className="oa-editor-settings">
         <h2>发布设置</h2>
-        <fieldset disabled={saving || readOnly || refreshRequired}>
-          <div className="oa-setting"><h3>封面 <span className="oa-required">*</span></h3>
-            <CoverPicker key={generation} path={path} cover={coverURL} focused={coverField}
-              onCrop={file => { setEntry(previous => ({ article: { ...previous.article, thumb_media_id: '', thumb_url: '' }, cover: file })); setFieldError(undefined) }}
+        <fieldset disabled={saving || pushing || readOnly || refreshRequired}>
+          <div className="oa-setting"><h3>封面 {!platform && <span className="oa-required">*</span>}</h3>
+            <CoverPicker key={generation} path={path} cover={coverURL} focused={coverField} disabled={saving || pushing || readOnly || refreshRequired}
+              canSelect={canPush} onGenerate={platform ? () => setImagePurpose('cover') : undefined}
+              generationNeedsSave={platform && !canGenerateImage} generated={generatedCover} onDismissGenerated={() => setGeneratedCover(undefined)}
+              onCrop={file => { setEntry(previous => ({
+                article: { ...previous.article, thumb_media_id: '', thumb_url: '', ...(platform ? { cover_asset_id: '' } : {}) }, cover: file,
+              })); setFieldError(undefined) }}
               onSelect={item => {
-                setEntry(previous => ({ article: { ...previous.article, thumb_media_id: item.media_id, thumb_url: '' } }))
+                setEntry(previous => ({ article: { ...previous.article, thumb_media_id: item.media_id, thumb_url: '', ...(platform ? { cover_asset_id: '' } : {}) } }))
                 setFieldError(undefined)
               }} />
             {fieldError?.field === 'cover' && <p className="oa-inline-error">{fieldError.message}</p>}
@@ -416,20 +560,24 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
       </aside>
       <main className="oa-editor-body">
         <div className="oa-editor-paper">
-          {failure && <Alert className="oa-editor-alert" type="error" showIcon title={failure} />}
+          {(failure || platformDraft?.push_error) && <Alert className="oa-editor-alert" type="error" showIcon title={failure || platformDraft?.push_error} />}
           <input ref={title} className="oa-draft-title" aria-label="标题" placeholder="请输入标题" maxLength={32}
-            value={entry.article.title ?? ''} readOnly={saving || readOnly || refreshRequired} onChange={event => { ai.invalidate(); update({ title: event.target.value }) }} />
+            value={entry.article.title ?? ''} readOnly={saving || pushing || readOnly || refreshRequired} onChange={event => {
+              if (aiState?.request.operation !== 'compose') ai.invalidate()
+              update({ title: event.target.value })
+            }} />
           {fieldError?.field === 'title' && <p className="oa-inline-error">{fieldError.message}</p>}
           <Input className="oa-draft-author" aria-label="作者" placeholder="作者（选填）" maxLength={16} value={entry.article.author ?? ''}
-            readOnly={saving || readOnly || refreshRequired} onChange={event => update({ author: event.target.value })} />
-          <RichText key={generation} path={path} html={entry.article.content} focused={body} disabled={readOnly} locked={saving || refreshRequired}
-            onEditor={setEditor} rewriteTarget={ai.rewriteTarget}
-            toolbar={canAI && editor && <AiToolbar editor={editor} locked={aiLocked || ai.state?.status === 'running'} onAction={openAI} />}
+            readOnly={saving || pushing || readOnly || refreshRequired} onChange={event => update({ author: event.target.value })} />
+          <RichText key={generation} path={path} platform={platform} html={entry.article.content} focused={body} disabled={unsupportedArticle}
+            locked={saving || pushing || readOnly || refreshRequired}
+            onEditor={setEditor} rewriteTarget={ai.rewriteTarget} onGenerateImage={canGenerateImage ? () => setImagePurpose('body') : undefined}
+            toolbar={canAI && editor && <AiToolbar editor={editor} canCompose={platform} locked={aiLocked || ai.state?.status === 'running'} onAction={openAI} />}
             onContinue={aiLocked || ai.state?.status === 'running' ? undefined : (target, anchor) => {
               ai.reset()
               setAiPrompt({ operation: 'continue', target, anchor })
             }}
-            onChange={value => { if (!saving && !refreshRequired) update({ content: value }) }} />
+            onChange={value => { if (!saving && !pushing && !readOnly && !refreshRequired) update({ content: value }) }} />
           {fieldError?.field === 'body' && <p className="oa-inline-error">{fieldError.message}</p>}
         </div>
       </main>
@@ -445,23 +593,48 @@ function DraftWorkspace({ path, workspace, initialDraft, account, canPublish, ca
     {aiPrompt && promptVisible && !aiLocked && <AiWriting key={aiPrompt.operation} prompt={aiPrompt} title={entry.article.title ?? ''}
       state={ai.state} onClose={closeAiPrompt} onSubmit={submitAI} />}
     {preview && <Modal open centered title="手机预览" width={466} onCancel={() => setPreview(undefined)} footer={<Button onClick={() => setPreview(undefined)}>关闭</Button>}>
-      <ArticlePreview article={preview.html === undefined ? entry.article : { ...entry.article, content: preview.html }} path={path} cover={coverURL} accountName={account.nick_name} />
+      <ArticlePreview article={previewArticle(preview.html)} path={path} cover={coverURL} accountName={account.nick_name} />
     </Modal>}
+    {imagePurpose && platformDraft && entry.article.id && <ImageGeneration path={path} workspaceID={workspace.tenant_id} draftID={platformDraft.id}
+      articleID={entry.article.id} purpose={imagePurpose} hint={entry.article.image_hint} onAdopt={adoptGeneratedImage}
+      onClose={() => setImagePurpose(undefined)} />}
     {pending !== undefined && <Modal open centered title="还有内容未保存" onCancel={() => setPending(undefined)} footer={[
       <Button key="continue" onClick={() => setPending(undefined)}>继续编辑</Button>,
       ...(canStage ? [<Button key="stage" onClick={() => proceed(pending, true)}>暂存本篇并切换</Button>] : []),
       <Button key="discard" danger type="primary" onClick={() => proceed(pending)}>{pending === 'close' ? '放弃修改并关闭' : pending === 'reload' ? '放弃修改并重新读取' : '放弃修改并切换'}</Button>,
     ]}><p>{pending === 'close' || pending === 'reload' ? '离开当前编辑状态后，未保存的输入将丢失。' : '切换后，这篇文章将恢复到上一次保存或暂存的内容。'}</p></Modal>}
-    {removeIndex !== undefined && <Modal open centered title="移除未保存的文章" okText="移除文章" cancelText="取消"
+    {removeIndex !== undefined && <Modal open centered title="移除文章" okText="移除文章" cancelText="取消"
       okButtonProps={{ danger: true }} onCancel={() => setRemoveIndex(undefined)} onOk={() => removeAdded(removeIndex)}>
-      <p>第 {removeIndex + 1} 篇文章的内容将丢失。</p>
+      <p>{platform ? `下一次保存时将从平台草稿移除第 ${removeIndex + 1} 篇文章。` : `第 ${removeIndex + 1} 篇文章的内容将丢失。`}</p>
     </Modal>}
+    {platformDraft && copy && <CopyDraftDialog path={path} id={platformDraft.id} onClose={() => setCopy(false)} />}
+    {push && <ConfirmAction title={wechatState === 'conflict' ? '推送为新的微信草稿' : '推送到微信草稿箱'} okText="确认推送"
+      onClose={() => setPush(false)} run={sendToWechat}>
+      <p>将当前保存版本推送到「{account.nick_name || account.appid}」的微信草稿箱。</p>
+      <ul className="oa-publish-titles">{base?.articles.map((article, i) => <li key={i}>{article.title || '未命名文章'}</li>)}</ul>
+    </ConfirmAction>}
+    {platformDraft && resolve && <ConfirmAction title="核对微信草稿" okText={resolvedMediaID.trim() ? '关联草稿' : '解除待核对'}
+      danger={!resolvedMediaID.trim()} onClose={() => setResolve(false)} run={async () => {
+        const id = resolvedMediaID.trim()
+        const saved = await api<PlatformDraft>(`${platformDraftPath(path, platformDraft.id)}/push/resolve`,
+          { method: 'POST', body: id ? { media_id: id } : {} })
+        setBase(saved)
+        notifyContent(path, 'drafts')
+        notifyContent(path, 'wechat-drafts')
+      }}>
+      <p>请先核对微信草稿箱。找到本次推送的草稿时填写素材 ID，确认没有对应草稿时可解除待核对。</p>
+      <label className="oa-setting">微信草稿素材 ID<Input value={resolvedMediaID} onChange={event => setResolvedMediaID(event.target.value)} /></label>
+    </ConfirmAction>}
     {publish && base && <ConfirmAction title="发布图文" okText="提交微信发布" onClose={() => setPublish(false)} run={async () => {
-      const job = await api<PublishJob>(`${path}/publish-jobs`, { method: 'POST', body: { media_id: base.media_id, revision: base.revision } })
+      const job = await api<PublishJob>(platformDraft ? `${platformDraftPath(path, platformDraft.id)}/publish` : `${path}/publish-jobs`, {
+        method: 'POST', body: { ...(platformDraft ? {} : { media_id: base.media_id }), revision: base.revision },
+      })
       notifyContent(path, 'records')
       notifyContent(path, 'drafts')
+      notifyContent(path, 'wechat-drafts')
       await navigate(`${path}?view=records&job=${encodeURIComponent(job.id)}`)
-    }}><p>将本组 {base.articles.length} 篇图文提交微信，处理成功后可以查看公开文章链接。此操作不会群发给粉丝。</p>
+    }}><p>将本组 {base.articles.length} 篇图文提交至「{account.nick_name || account.appid}」。微信确认后生成公开文章链接{platform ? '，平台原稿进入只读状态' : ''}。</p>
+      <ul className="oa-publish-titles">{base.articles.map((article, i) => <li key={i}>{article.title || '未命名文章'}</li>)}</ul>
       <Link to={`${path}?view=records`} target="_blank" rel="noopener">查看发布记录</Link></ConfirmAction>}
   </div>
 }

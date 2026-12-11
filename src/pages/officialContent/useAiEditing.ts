@@ -3,11 +3,12 @@ import { type Editor } from '@tiptap/react'
 import { type Node } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { ApiError, errorText, type ApiPath } from '../../lib/api'
-import { runOfficialAI, type AIIssue, type AIRequest, type AIStage } from '../../lib/officialAi'
+import { runOfficialAI, type AICompose, type AIIssue, type AIRequest, type AIStage } from '../../lib/officialAi'
 import type { CreditActivity } from '../../lib/workspaceCredits'
 import { aiEdit, aiTextChunks, aiTransaction, appendAIParagraph, appendAIText, documentBlocks, insertCandidate, retryAiTarget, stopAIHistory, type AiTarget, type BlockRange } from './aiEditor'
 import { previewLayout } from './aiLayout'
 import { bodyRanges, checkedIssueRange, movedIssueRange, resolveIssue } from './aiReview'
+import { generalArticleLayout } from './articleTypography'
 import { appendThinkingLine, emptyThinkingLine, type ThinkingLine } from './thinkingLine'
 
 type Status = 'running' | 'done' | 'stopped' | 'error' | 'stale'
@@ -21,14 +22,15 @@ export interface AiEditingState {
   thinking?: ThinkingLine
   message?: string
   paragraphs?: string[]
+  compose?: AICompose
   layout?: { original: Node; draft: Node }
   review?: ReviewItem[]
 }
 
 type Run = { controller: AbortController; editor: Editor; expected: Node }
 
-export function useAiEditing({ path, editor, locked, onCreditActivity }: {
-  path: ApiPath; editor: Editor | null; locked: boolean; onCreditActivity: (activity: CreditActivity) => void
+export function useAiEditing({ path, editor, locked, platform, onCreditActivity, onCompose }: {
+  path: ApiPath; editor: Editor | null; locked: boolean; platform: boolean; onCreditActivity: (activity: CreditActivity) => void; onCompose?: (result: AICompose) => void
 }) {
   const [state, setState] = useState<AiEditingState>()
   const active = useRef<Run | undefined>(undefined)
@@ -84,7 +86,7 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
     const lines: string[] = []
     let cursor: number | undefined
     let ranges = bodyRanges(run.expected)
-    let stage: AIStage = request.operation === 'draft' ? 'write' : request.operation
+    let stage: AIStage = request.operation === 'draft' || request.operation === 'compose' ? 'write' : request.operation
     let startedNotified = false
     let settled = false
     let thinking = request.operation === 'draft' ? undefined : emptyThinkingLine
@@ -120,7 +122,7 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
       }
     }
     try {
-      await runOfficialAI(path, request, run.controller.signal, event => {
+      await runOfficialAI(path, platform ? { ...request, platform: true } : request, run.controller.signal, event => {
         if (!current()) {
           run.controller.abort()
           return
@@ -153,6 +155,12 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
           } else {
             receiveText([{ text: event.text, newParagraph: cursor !== undefined || lines.length > 0 }])
           }
+        } else if (event.type === 'compose') {
+          if (request.operation === 'compose') {
+            const metadata = { title: event.title, digest: event.digest, image_hint: event.image_hint }
+            onCompose?.(metadata)
+            setState(previous => previous && { ...previous, compose: metadata })
+          }
         } else if (event.type === 'layout') {
           endThinking()
           const doc = editor.state.doc
@@ -162,13 +170,18 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
               throw new ApiError('正文已变化，请重新排版。', 409)
             }
           }
-          const allowed = request.operation === 'draft' ? lines.map((_, i) => i) : target.blocks.map(block => block.id)
+          const allowed = request.operation === 'draft' ? lines.map((_, i) => i) :
+            request.operation === 'compose' ? documentBlocks(doc).map(block => block.id) : target.blocks.map(block => block.id)
           const formatted = previewLayout(doc, event.changes, new Set(allowed))
           if (!formatted) throw new ApiError('AI 返回了无法应用的排版，请重试。', 502)
           ranges = formatted.blockRanges
           if (request.operation === 'draft' && !doc.eq(formatted.doc)) dispatch(aiEdit(editor.state.tr.replaceWith(0, doc.content.size, formatted.doc.content)))
-          else if (request.operation === 'format') setState(previous => previous && { ...previous,
-            layout: doc.eq(formatted.doc) ? undefined : { original: doc, draft: formatted.doc }, message: doc.eq(formatted.doc) ? '排版无需调整' : undefined })
+          else if (request.operation === 'format' || request.operation === 'compose') {
+            const draft = request.operation === 'compose' ? generalArticleLayout(formatted.doc) : formatted.doc
+            const unchanged = doc.eq(draft)
+            setState(previous => previous && { ...previous,
+              layout: unchanged ? undefined : { original: doc, draft }, message: unchanged ? '排版无需调整' : undefined })
+          }
         } else if (event.type === 'review') {
           endThinking()
           const items = event.issues.map((issue, id) => ({ issue, id, range: resolveIssue(editor.state.doc, issue, ranges) })).sort((left, right) =>
@@ -194,13 +207,14 @@ export function useAiEditing({ path, editor, locked, onCreditActivity }: {
     }
   }
 
-  const retryTarget = state && editor && (
+  const retryTarget = state && editor && (state.request.operation === 'compose' && state.stage === 'write' && !editor.isEmpty ||
     (state.request.operation === 'continue' || state.request.operation === 'write' && !state.request.selection) && state.target.doc !== editor.state.doc
-      ? undefined : retryAiTarget(editor.state, state.target, state.request.operation))
+    ? undefined : retryAiTarget(editor.state, state.target, state.request.operation))
 
   function retry(title: string) {
     if (!state || !editor) return
-    const operation = state.request.operation === 'draft' ? state.stage : state.request.operation
+    const operation = state.request.operation === 'draft' || state.request.operation === 'compose' && state.stage !== 'write' ?
+      state.stage : state.request.operation
     const target = retryTarget
     if (!target) return
     const blocks = editor.isEmpty ? [] : target.blocks

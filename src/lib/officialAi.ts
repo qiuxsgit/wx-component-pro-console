@@ -1,11 +1,12 @@
 import { ApiError, postEventStream, type ApiPath } from './api'
 
 export type AIStage = 'write' | 'continue' | 'format' | 'review'
-export type AIOperation = AIStage | 'draft'
+export type AIOperation = AIStage | 'draft' | 'compose'
 export type AIBlock = { id: number; kind: string; text: string }
 
 export interface AIRequest {
   operation: AIOperation
+  platform?: boolean
   title?: string
   direction?: string
   instruction?: string
@@ -24,11 +25,14 @@ export interface AIIssue {
   quote: string; reason: string; replacement?: string
 }
 
+export interface AICompose { title: string; digest: string; image_hint: string }
+
 export type AIEvent =
   | { type: 'stage'; stage: AIStage }
   | { type: 'delta' | 'reasoning'; text: string }
   | { type: 'paragraph'; text: string }
   | { type: 'layout'; changes: AIChange[] }
+  | ({ type: 'compose' } & AICompose)
   | { type: 'review'; issues: AIIssue[] }
   | { type: 'error'; stage: AIStage; code: string; message: string }
   | { type: 'done' }
@@ -64,6 +68,9 @@ function parseEvent(value: unknown): AIEvent | undefined {
     if ((value.type === 'delta' || value.type === 'reasoning') && typeof value.text === 'string' && value.text) return { type: value.type, text: value.text }
     if (value.type === 'paragraph' && typeof value.text === 'string' && value.text.trim() && !/[\r\n]/.test(value.text)) return { type: 'paragraph', text: value.text }
     if (value.type === 'layout' && Array.isArray(value.changes) && value.changes.every(change)) return { type: 'layout', changes: value.changes }
+    if (value.type === 'compose' && typeof value.title === 'string' && typeof value.digest === 'string' && typeof value.image_hint === 'string') {
+      return { type: 'compose', title: value.title, digest: value.digest, image_hint: value.image_hint }
+    }
     if (value.type === 'review' && Array.isArray(value.issues) && value.issues.every(issue)) return { type: 'review', issues: value.issues }
     if (value.type === 'error' && isStage(value.stage) && typeof value.code === 'string' && typeof value.message === 'string') {
       return { type: 'error', stage: value.stage, code: value.code, message: value.message }

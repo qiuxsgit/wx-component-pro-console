@@ -66,3 +66,17 @@ it('handles authorization errors in the normal HTTP 200 envelope', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ code: 403, subCode: 40301, message: '没有编辑权限' })))
   await expect(runOfficialAI('/content', { operation: 'review' }, new AbortController().signal, vi.fn())).rejects.toMatchObject({ code: 403, subCode: 40301 })
 })
+
+it('delivers compose metadata separately without interpreting it as正文', async () => {
+  const payload = [
+    { type: 'delta', text: '正文已经写入' },
+    { type: 'compose', title: '下单前', digest: '首篇推广', image_hint: '桌面上的手机' },
+    { type: 'done' },
+  ]
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(payload.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''), {
+    headers: { 'Content-Type': 'text/event-stream' },
+  })))
+  const events: AIEvent[] = []
+  await runOfficialAI('/content', { operation: 'compose' }, new AbortController().signal, event => events.push(event))
+  expect(events).toEqual(payload)
+})
