@@ -15,14 +15,14 @@ function markup(doc: Node) {
   return element.innerHTML
 }
 
-function AiComparison({ draft, preview, apply, locked, compose }: {
-  draft: Node; preview: (html?: string) => ReactNode; apply: () => void; locked: boolean; compose: boolean
+function AiComparison({ draft, preview, apply, locked }: {
+  draft: Node; preview: (html?: string) => ReactNode; apply: () => void; locked: boolean
 }) {
   const [comparison, setComparison] = useState<'original' | 'formatted'>('formatted')
   return <>
     <Space wrap size={5} className="oa-ai-comparison">
       <Segmented size="small" aria-label="排版预览" value={comparison} onChange={setComparison} options={[
-        { label: '原稿', value: 'original' }, { label: compose ? '通用图文' : '排版后', value: 'formatted' },
+        { label: '原稿', value: 'original' }, { label: '排版后', value: 'formatted' },
       ]} />
       <Button size="small" type="primary" disabled={locked} onClick={apply}>应用排版</Button>
     </Space>
@@ -93,7 +93,7 @@ export function AiResults({ ai, editor, locked, caretThinking, caretPopupVisible
       { key: 'preview', label: '实时预览', children: <>
         {thinkingTab === 'preview' && thinkingPanel}
         {state?.layout && state.status === 'done'
-          ? <AiComparison draft={state.layout.draft} preview={preview} apply={ai.applyLayout} locked={locked} compose={state.request.operation === 'compose'} /> : preview()}
+          ? <AiComparison draft={state.layout.draft} preview={preview} apply={ai.applyLayout} locked={locked} /> : preview()}
       </> },
       { key: 'results', label: 'AI 结果', children: <>
         {thinkingTab === 'results' && thinkingPanel}

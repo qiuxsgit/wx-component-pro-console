@@ -89,6 +89,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
     let stage: AIStage = request.operation === 'draft' || request.operation === 'compose' ? 'write' : request.operation
     let startedNotified = false
     let settled = false
+    let composedLayout: Node | undefined
     let thinking = request.operation === 'draft' ? undefined : emptyThinkingLine
     let thinkingFrame = 0
     setState({ status: 'running', request, stage, target, thinking })
@@ -176,11 +177,11 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
           if (!formatted) throw new ApiError('AI 返回了无法应用的排版，请重试。', 502)
           ranges = formatted.blockRanges
           if (request.operation === 'draft' && !doc.eq(formatted.doc)) dispatch(aiEdit(editor.state.tr.replaceWith(0, doc.content.size, formatted.doc.content)))
-          else if (request.operation === 'format' || request.operation === 'compose') {
-            const draft = request.operation === 'compose' ? generalArticleLayout(formatted.doc) : formatted.doc
-            const unchanged = doc.eq(draft)
+          else if (request.operation === 'compose') composedLayout = generalArticleLayout(formatted.doc)
+          else if (request.operation === 'format') {
+            const unchanged = doc.eq(formatted.doc)
             setState(previous => previous && { ...previous,
-              layout: unchanged ? undefined : { original: doc, draft }, message: unchanged ? '排版无需调整' : undefined })
+              layout: unchanged ? undefined : { original: doc, draft: formatted.doc }, message: unchanged ? '排版无需调整' : undefined })
           }
         } else if (event.type === 'review') {
           endThinking()
@@ -194,7 +195,11 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
         } else if (event.type === 'done') settled = true
       })
       if (!current()) return false
-      const message = continuing ? '已续写一段，可撤销。' : undefined
+      let message = continuing ? '已续写一段，可撤销。' : undefined
+      if (composedLayout && !editor.state.doc.eq(composedLayout)) {
+        dispatch(aiEdit(editor.state.tr.replaceWith(0, editor.state.doc.content.size, composedLayout.content)))
+        message = '成稿已排版，可撤销。'
+      }
       setState(previous => previous && { ...previous, status: 'done', thinking: undefined, message: message ?? previous.message })
       return true
     } catch (cause) {
