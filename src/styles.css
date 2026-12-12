@@ -120,7 +120,7 @@ h2 { font-size: 16px; font-weight: 650; }
 .account-action-feedback { min-height: 20px; margin-top: 4px; font-size: 13px; color: var(--ant-color-success-text); }
 .account-action-error { color: var(--ant-color-error-text); }
 .account-table-panel { overflow: hidden; padding-bottom: 0; }
-.account-table-panel .account-action-feedback, .account-table-description { padding-bottom: 10px; }
+.account-table-panel .account-action-feedback { padding-bottom: 10px; }
 .account-table-body { margin-inline: -16px; }
 .account-table-body .ant-table-cell { overflow-wrap: anywhere; vertical-align: top; }
 .account-detail .account-table-body .ant-table-cell:first-child { padding-inline-start: 16px; }

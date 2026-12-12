@@ -124,15 +124,14 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
       done(action === 'sync' ? result?.audit_applied ? '已按微信审核结果更新记录。' : '已同步，审核记录无需更新。' : `${actions[action]}成功。`)
       reload()
     } catch (e) {
-      if (e instanceof ApiError && (e.code === 409 || e.subCode === 40900)) {
-        setStale(true)
-        reload()
-        throw e
-      }
       if (e instanceof ApiError && e.subCode && e.subCode >= 40910 && e.subCode <= 40914) {
         setStale(true)
         reload()
         throw Error(e.subCode === 40910 ? '微信授权已失效，请关闭窗口并重新授权。' : e.message + '。版本状态已刷新，请关闭窗口核对后再操作。')
+      }
+      if (e instanceof ApiError && (e.code === 409 || e.subCode === 40900)) {
+        setStale(true)
+        reload()
       }
       throw e
     }
@@ -190,7 +189,10 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
     </Form>}
     {action === 'withdraw' && <p>确认撤回 {slots.auditing?.user_version} 的审核申请？如需发布，请重新提交审核。</p>}
     {action === 'release' && <p>确认发布审核通过的 {slots.approved?.user_version}？微信用户将可使用这个版本。</p>}
-    {action === 'sync' && <p>从微信读取最近一次审核结果并更新本地记录。</p>}
+    {action === 'sync' && <>
+      <p>从微信读取最近一次审核结果并更新本地记录。</p>
+      {slots.auditing?.auto_release && <p>如果微信确认本次审核通过，将自动发布该版本。</p>}
+    </>}
     {action === 'revert' && <><p>当前线上版本为 {slots.released?.user_version}。确认后线上用户将使用选定的历史版本。</p>
       {history.status === 'success' ? <Form layout="vertical"><Form.Item label="回退目标" htmlFor="revert-target"><Select id="revert-target" value={target} onChange={setTarget}
         options={[{ value: '', label: '上一版' }, ...history.data.items.map(item => ({ value: item.user_version, label: `${item.user_version} · ${item.user_desc}` }))]} /></Form.Item></Form> :
