@@ -133,6 +133,8 @@ h2 { font-size: 16px; font-weight: 650; }
 .account-slot-version { margin-top: 4px; font-size: 21px; font-weight: 650; overflow-wrap: anywhere; }
 .account-slot-version.subtle { font-size: 14px; }
 .account-slot-description { margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.account-slot-details { margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.account-publish-warning { color: var(--ant-color-warning-text); }
 .account-slot-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 12px; }
 .account-audit-feedback summary { cursor: pointer; color: var(--ant-color-primary-text); }
 .account-audit-preview { display: inline-block; max-width: calc(100% - 18px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }

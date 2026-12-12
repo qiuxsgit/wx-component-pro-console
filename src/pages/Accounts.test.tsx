@@ -7,6 +7,22 @@ import { AccountDetail, useWeChatAccount } from './Accounts'
 const { read } = vi.hoisted(() => ({ read: vi.fn() }))
 vi.mock('../lib/useRequest', () => ({ useRequest: read }))
 
+const version = {
+  id: '9007199254740997', audit_id: '9007199254740993', stage: 'released', user_version: '2.7.9',
+  user_desc: '修复展示问题', audit_reason: '', committed_at: '2025-03-01T00:00:00Z',
+  audited_at: '2025-03-02T00:00:00Z', released_at: '2025-03-03T00:00:00Z',
+  created_at: '2025-03-01T00:00:00Z', updated_at: '2025-03-03T00:00:00Z',
+  auto_release: false, auto_release_status: 'none', auto_release_error: '',
+}
+const reviewing = {
+  ...version, id: '9007199254740998', audit_id: '9007199254740995', stage: 'auditing', user_version: '3.0.0',
+  audited_at: '2022-01-01T00:00:00Z', released_at: null, note: '审核已由管理员撤回', auto_release: true,
+}
+const failed = {
+  ...version, id: '9007199254740999', audit_id: '9007199254740996', stage: 'audit_expired', user_version: '2.9.0',
+  released_at: null, auto_release: true, auto_release_status: 'failed', auto_release_error: '微信拒绝发布，请检查小程序设置',
+}
+
 beforeEach(() => {
   read.mockReset().mockImplementation((request: string | null) => {
     const path = request?.split('?')[0]
@@ -14,33 +30,36 @@ beforeEach(() => {
     let data: unknown = { appid: path?.split('/').at(-1), account_type: accountType, auth_status: 1 }
     if (path?.endsWith('/funcinfo')) data = { func_ids: accountType === 2 ? [17, 195] : [1, 17] }
     if (path?.endsWith('/slots')) data = { trial: null, auditing: null, approved: null, released: null }
-    if (path?.endsWith('/versions')) data = { items: [], total: 0 }
+    if (path?.endsWith('/versions')) data = { items: [version, reviewing, failed], total: 3 }
     if (path?.endsWith('/privacy')) data = {
       code_exist: 1, update_time: 0, privacy_list: [], privacy_desc: [],
       owner_setting: { contact_email: 'privacy@example.com' },
       setting_list: [{ privacy_key: 'Album', privacy_label: '相册', privacy_text: '用于保存作品' }],
     }
-    if (path?.endsWith('/audits')) data = { items: [
-      { id: '5', audit_id: '9007199254740993', stage: 'released', user_version: '2.7.9', user_desc: '', audit_reason: '', audited_at: null },
-      { id: '6', audit_id: '9007199254740995', stage: 'auditing', user_version: '3.0.0', user_desc: '', audit_reason: '',
-        audited_at: '2022-01-01T00:00:00Z', note: '审核已由管理员撤回' },
-    ], total: 2 }
+    if (path?.endsWith('/audits')) data = { items: [version, reviewing, failed], total: 3 }
     return [{ status: 'success', data }, () => {}]
   })
 })
 
 const workspace: WorkspaceDetail = { tenant_id: '100', name: '示例工作空间', status: 1, permissions: [], role: 'user' }
 
-function AccountDetailPage() {
+function AccountDetailPage({ permissions }: { permissions: string[] }) {
   const { appid } = useParams()
   const profileRequest = useWeChatAccount(workspace.tenant_id, appid)
-  return <AccountDetail workspace={workspace} profileRequest={profileRequest} onReauthorize={vi.fn()} onRemoved={vi.fn()} />
+  return <AccountDetail workspace={{ ...workspace, permissions }} profileRequest={profileRequest} onReauthorize={vi.fn()} onRemoved={vi.fn()} />
 }
 
-function renderDetail(appid: string, detail = 'permissions') {
+function renderDetail(appid: string, detail = 'permissions', permissions: string[] = []) {
   return renderToStaticMarkup(<MemoryRouter initialEntries={[`/tenants/100/authorizers/${appid}/${detail}`]}>
-    <Routes><Route path="/tenants/:tid/authorizers/:appid/:detail" element={<AccountDetailPage />} /></Routes>
+    <Routes><Route path="/tenants/:tid/authorizers/:appid/:detail" element={<AccountDetailPage permissions={permissions} />} /></Routes>
   </MemoryRouter>)
+}
+
+function mockSlots(overrides: Record<string, unknown>) {
+  const defaultRead = read.getMockImplementation()!
+  read.mockImplementation((request: string | null) => request?.endsWith('/slots')
+    ? [{ status: 'success', data: { trial: null, auditing: null, approved: null, released: null, ...overrides } }, () => {}]
+    : defaultRead(request))
 }
 
 it('展示授权给服务商的小程序权限集名称，保留未知权限的编号', () => {
@@ -103,6 +122,67 @@ it('重新提审时不把上一次审核的反馈显示在新审核单中', () =
   expect(reviewing).toContain('审核中')
   expect(reviewing).not.toContain('审核已由管理员撤回')
   expect(reviewing).not.toContain('2022')
+})
+
+it('没有发布权限时只读展示本次审核的自动发布设置和历史结果', () => {
+  const page = renderDetail('wx-mini', 'audits', ['mp.audit'])
+  expect(page).toContain('自动发布')
+  expect(page).toContain('已开启')
+  expect(page).toContain('未开启')
+  expect(page).toContain('自动发布失败')
+  expect(page).toContain(failed.auto_release_error)
+  expect(page).not.toContain('role="switch"')
+})
+
+it('审核列表只允许有发布权限的成员修改审核中记录', () => {
+  const page = renderDetail('wx-mini', 'audits', ['mp.release'])
+  const activeRow = page.split('</tr>').find(row => row.includes(reviewing.audit_id))
+  expect(activeRow).toContain('role="switch"')
+  expect(activeRow).toContain('aria-checked="true"')
+  expect(page.match(/role="switch"/g)).toHaveLength(1)
+})
+
+it('审核中卡片和版本列表都可修改同一次审核的自动发布设置', () => {
+  mockSlots({ auditing: reviewing })
+  const page = renderDetail('wx-mini', 'versions', ['mp.release'])
+  expect(page.match(/role="switch"/g)).toHaveLength(2)
+  expect(page.match(/role="switch" aria-checked="true"/g)).toHaveLength(2)
+})
+
+it('失效待发布版在版本记录显示已被替代，在审核记录仍显示审核通过', () => {
+  const versions = renderDetail('wx-mini', 'versions')
+  const audits = renderDetail('wx-mini', 'audits')
+  expect(versions.split('</tr>').find(row => row.includes(failed.user_version))).toContain('已被替代')
+  expect(audits.split('</tr>').find(row => row.includes(failed.audit_id))).toContain('审核通过')
+})
+
+it.each(['versions', 'audits'])('%s 列表首列显示序号', detail => {
+  const firstHeading = renderDetail('wx-mini', detail).split('</th>')[0]
+  expect(firstHeading).toContain('序号')
+})
+
+it('发布中超过 60 秒提示同步审核并禁用手动发布', () => {
+  mockSlots({ approved: { ...failed, stage: 'audit_ok', auto_release_status: 'running' } })
+  const page = renderDetail('wx-mini', 'versions', ['mp.audit', 'mp.release'])
+  expect(page).toContain('发布中')
+  expect(page).toContain('请同步审核并核对微信侧线上版本')
+  expect(page).toMatch(/<button [^>]*disabled=""[^>]*><span>发布中<\/span><\/button>/)
+})
+
+it('待发布卡片保留自动发布失败原因和手动发布入口', () => {
+  mockSlots({ approved: { ...failed, stage: 'audit_ok' } })
+  const page = renderDetail('wx-mini', 'versions', ['mp.release']).split('版本记录')[0]
+  expect(page).toContain('自动发布失败')
+  expect(page).toContain(failed.auto_release_error)
+  expect(page).toContain('发布版本')
+})
+
+it('提交代码和提交审核在体验版内按顺序排列', () => {
+  const page = renderDetail('wx-mini', 'versions', ['mp.code.commit', 'mp.audit'])
+  const trial = page.split('account-version-slot"><h3>体验版</h3>')[1]?.split('account-version-slot')[0]
+  expect(trial).toContain('提交代码')
+  expect(trial).toContain('提交审核')
+  expect(trial!.indexOf('提交代码')).toBeLessThan(trial!.indexOf('提交审核'))
 })
 
 it.each([['wx-official', 'privacy'], ['wx-mini', 'dispatch'], ['wx-mini', 'unknown']])(

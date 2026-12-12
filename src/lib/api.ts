@@ -85,8 +85,8 @@ export async function postEventStream(path: ApiPath, body: object, signal: Abort
   }
 }
 
-export async function imageApi(path: ApiPath, signal?: AbortSignal): Promise<Blob> {
-  const response = await fetch(`/api/v1${path}`, { credentials: 'same-origin', signal })
+export async function imageApi(path: ApiPath, options?: Pick<RequestInit, 'signal' | 'cache'>): Promise<Blob> {
+  const response = await fetch(`/api/v1${path}`, { credentials: 'same-origin', ...options })
   if (response.ok && response.headers.get('Content-Type')?.startsWith('image/')) return response.blob()
   await readEnvelope(response)
   throw new ApiError('暂时无法读取二维码。', response.status)
