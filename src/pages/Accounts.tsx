@@ -9,7 +9,7 @@ import { authorizerPath, roleLabels, wechatType, workspaceHome, workspacePath, t
 import { permissionName } from '../lib/permissionNames'
 import { useRequest } from '../lib/useRequest'
 import { AccountLabel, AccountStatus, Loading, PageHeading, PanelHeading, RequestError } from '../ui'
-import { AccountTools } from './AccountTools'
+import { AccountTools, useAutoRelease } from './AccountTools'
 import { LegacyMPSettingsNotice, PrivacySettings } from './MPSettings'
 import { ScanCode } from './ScanCode'
 import { OfficialContentPage } from './officialContent/ContentPage'
@@ -229,6 +229,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
 }) {
   const { appid = '', detail = 'overview' } = useParams()
   const path = authorizerPath(workspace.tenant_id, appid)
+  const autoRelease = useAutoRelease(path)
   const [profile, retry] = profileRequest
   const showPermissions = detail === 'permissions'
   const [permissions, refreshPermissions] = useRequest<{ func_ids: number[] }>(showPermissions ? `${path}/funcinfo` : null, { keepData: true })
@@ -300,7 +301,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
       </ul> : <Empty description="暂无已授权的权限集" />)}
     </section>}
     {(selection === 'versions' || selection === 'audits' || selection === 'dispatch') &&
-      <AccountTools key={`${appid}:${selection}`} workspace={workspace} appid={appid} section={selection} />}
+      <AccountTools key={`${appid}:${selection}`} workspace={workspace} appid={appid} section={selection} autoRelease={autoRelease} />}
   </>
 
   return <div className="account-detail">

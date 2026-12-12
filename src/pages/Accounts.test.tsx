@@ -169,6 +169,12 @@ it('发布中超过 60 秒提示同步审核并禁用手动发布', () => {
   expect(page).toMatch(/<button [^>]*disabled=""[^>]*><span>发布中<\/span><\/button>/)
 })
 
+it('没有同步审核权限时提示联系有权限的成员核对', () => {
+  mockSlots({ approved: { ...failed, stage: 'audit_ok', auto_release_status: 'running' } })
+  const page = renderDetail('wx-mini', 'versions', ['mp.release'])
+  expect(page).toContain('请联系有审核权限的成员同步审核并核对微信侧线上版本')
+})
+
 it('待发布卡片保留自动发布失败原因和手动发布入口', () => {
   mockSlots({ approved: { ...failed, stage: 'audit_ok' } })
   const page = renderDetail('wx-mini', 'versions', ['mp.release']).split('版本记录')[0]
