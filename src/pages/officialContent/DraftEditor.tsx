@@ -143,11 +143,13 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
     const state = editor.state
     if (outputPosition === undefined && state.doc !== caretTarget.doc) return
     const position = outputPosition ?? caretTarget.caret ?? caretTarget.to
-    const caret = editor.view.coordsAtPos(position)
+    const view = editor.view
+    const caret = view.coordsAtPos(position)
     const bounds = body.current?.closest('.oa-editor-body')?.getBoundingClientRect()
     if (bounds && (caret.bottom < Math.max(0, bounds.top) || caret.top > Math.min(window.innerHeight, bounds.bottom) ||
       caret.right < Math.max(0, bounds.left) || caret.left > Math.min(window.innerWidth, bounds.right))) return
-    return caret
+    const left = view.dom.getBoundingClientRect().left + parseFloat(getComputedStyle(view.dom).paddingLeft)
+    return { top: caret.top, bottom: caret.bottom, left }
   }, [editor, caretTarget, outputPosition])
   const localCover = useObjectURL(entry.cover)
   const coverURL = localCover || previewCover(path, entry.article)
