@@ -99,7 +99,7 @@ export function AiResults({ ai, editor, locked, caretPopupVisible, title, tab, o
         </article>}
         {state?.paragraphs && <article className="oa-ai-result-card">
           <h3>候选文案</h3>{state.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
-          {state.status === 'done' && <Space wrap size={5}>
+          {state.status !== 'running' && <Space wrap size={5}>
             <Button size="small" disabled={locked} onClick={() => ai.applyCandidate('below')}>插入下方</Button>
             <Button size="small" type="primary" disabled={locked} onClick={() => ai.applyCandidate('replace')}>替换高亮原文</Button>
             <Button size="small" type="link" onClick={ai.reset}>丢弃</Button>

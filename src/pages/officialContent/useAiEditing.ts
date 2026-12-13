@@ -91,6 +91,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
     let stage: AIStage = request.operation === 'draft' || request.operation === 'compose' ? 'write' : request.operation
     let startedNotified = false
     let settled = false
+    let balanceLimited = false
     let composedLayout: Node | undefined
     let thinking = request.operation === 'draft' ? undefined : emptyThinkingLine
     let thinkingFrame = 0
@@ -201,6 +202,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
         } else if (event.type === 'error') {
           settled = true
           stage = event.stage
+          balanceLimited = event.code === 'credits_insufficient'
         } else if (event.type === 'done') settled = true
       })
       if (!current()) return false
@@ -212,7 +214,8 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
       setState(previous => previous && { ...previous, status: 'done', thinking: undefined, message: message ?? previous.message })
       return true
     } catch (cause) {
-      if (current()) setState(previous => previous && { ...previous, stage, status: 'error', thinking: undefined, paragraphs: undefined, message: errorText(cause) })
+      if (current()) setState(previous => previous && { ...previous, stage, status: 'error', thinking: undefined,
+        paragraphs: balanceLimited ? previous.paragraphs : undefined, message: errorText(cause) })
       return false
     } finally {
       window.cancelAnimationFrame(thinkingFrame)
@@ -250,7 +253,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
   }
 
   function applyCandidate(action: 'replace' | 'below') {
-    if (!editor || locked || !editor.isEditable || state?.status !== 'done' || !state.paragraphs?.length || editor.state.doc !== state.target.doc) return
+    if (!editor || locked || !editor.isEditable || state?.status === 'running' || !state?.paragraphs?.length || editor.state.doc !== state.target.doc) return
     editor.view.dispatch(insertCandidate(editor.state, state.target, state.paragraphs, action))
     editor.view.focus()
     setState({ ...state, paragraphs: undefined, message: '文案已写入正文，可撤销。' })
@@ -284,7 +287,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
     setState({ ...state, review: review.map(other => other.id === item.id ? { ...other, handled: status } : other) })
   }
 
-  const rewriteTarget = state?.request.selection && (state.status === 'running' || state.status === 'done' && state.paragraphs) ? state.target : undefined
+  const rewriteTarget = state?.request.selection && (state.status === 'running' || state.paragraphs) ? state.target : undefined
   return { state, start, stop, reset, retry, retryAvailable: !!retryTarget, rewriteTarget, invalidate, applyLayout, applyCandidate, locate, handleIssue }
 }
 

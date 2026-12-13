@@ -59,6 +59,16 @@ it('keeps the writing editable if the stream ends before confirming completion',
   expect(doc.child(1).textContent).toBe('查看明细')
 })
 
+it('keeps the text already written when the balance runs out', async () => {
+  const { completed, doc } = await runEditing({ operation: 'compose' }, [
+    { type: 'stage', stage: 'write' }, { type: 'delta', text: '先记一笔账。' },
+    { type: 'credit_result', credit: { enabled: true, status: 'settled', points: '2' } },
+    { type: 'error', stage: 'write', code: 'credits_insufficient', message: '工作空间 AI 点数不足，已停止生成。' },
+  ])
+  expect(completed).toBe(false)
+  expect(doc.textContent).toBe('先记一笔账。')
+})
+
 it('accepts new thinking while composing after writing has finished', async () => {
   const { completed, thinkingFrames } = await runEditing({ operation: 'compose' }, [
     { type: 'stage', stage: 'write' }, { type: 'reasoning', text: '先理清主题' },
