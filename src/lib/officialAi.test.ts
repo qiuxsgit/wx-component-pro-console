@@ -98,3 +98,15 @@ it.each(['text/event-stream', 'application/x-ndjson'])('opts in to credit events
   expect(events).toEqual(payload)
   expect(fetch.mock.calls[0][1].headers.get('X-AI-Credits')).toBe('1')
 })
+
+it('parses a nonfatal image job event before done', async () => {
+  const payload = [
+    { type: 'image_job', stage: 'image', image_job_id: '9007199254740993', article_id: 'article-1', purpose: 'body', status: 'running', position: 2 },
+    { type: 'image_job_error', stage: 'image', code: 'image_unavailable', message: '配图未发起，正文不受影响。' },
+    { type: 'done' },
+  ]
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(payload.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''), { headers: { 'Content-Type': 'text/event-stream' } })))
+  const events: AIEvent[] = []
+  await runOfficialAI('/content', { operation: 'compose' }, new AbortController().signal, event => events.push(event))
+  expect(events).toEqual(payload)
+})

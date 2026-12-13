@@ -24,5 +24,6 @@ it('needs price confirmation again when prompt, price, or model changes', () => 
   expect(needsNewImageQuote(quote, quote, '配图', '宣传图')).toBe(true)
   expect(needsNewImageQuote(quote, { ...quote, model_name: 'Other' }, '配图', '配图')).toBe(true)
   expect(pendingImageJob('queued')).toBe(true)
+  expect(pendingImageJob('settling')).toBe(true)
   expect(pendingImageJob('succeeded')).toBe(false)
 })

@@ -12,7 +12,7 @@ export interface ImageQuote {
 export interface ImageJob {
   id: string
   purpose: ImagePurpose
-  state: 'queued' | 'running' | 'succeeded' | 'failed'
+  state: 'queued' | 'running' | 'settling' | 'succeeded' | 'failed'
   asset_id?: string
   frozen_points?: string
   charged_points?: string
@@ -31,7 +31,7 @@ export function needsNewImageQuote(before: ImageQuote, after: ImageQuote, oldPro
 }
 
 export function pendingImageJob(state?: ImageJob['state']) {
-  return state === 'queued' || state === 'running'
+  return state === 'queued' || state === 'running' || state === 'settling'
 }
 
 export function reusableImageJobs(jobs: ImageJob[], purpose: ImagePurpose, displayedID?: string) {

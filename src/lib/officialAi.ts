@@ -26,7 +26,9 @@ export interface AIIssue {
   quote: string; reason: string; replacement?: string
 }
 
-export interface AICompose { title: string; digest: string; image_hint: string }
+export interface AICompose { title: string; digest: string; image_hint: string; image_request?: { prompt: string; after_paragraph: number } }
+export interface AIImageJob { stage: 'image'; image_job_id: string; article_id: string; purpose: 'body'; status: 'running'; position: number }
+export interface AIImageJobError { stage: 'image'; code: string; message: string }
 export interface AICreditProgress { enabled: boolean; points: string | null; status: typeof creditStatuses[number] }
 
 export type AIEvent =
@@ -35,6 +37,8 @@ export type AIEvent =
   | { type: 'paragraph'; text: string }
   | { type: 'layout'; changes: AIChange[] }
   | ({ type: 'compose' } & AICompose)
+  | ({ type: 'image_job' } & AIImageJob)
+  | ({ type: 'image_job_error' } & AIImageJobError)
   | { type: 'review'; issues: AIIssue[] }
   | { type: 'credit_estimate' | 'credit_result'; credit: AICreditProgress }
   | { type: 'error'; stage: AIStage; code: string; message: string }
@@ -77,7 +81,14 @@ function parseEvent(value: unknown): AIEvent | undefined {
     if (value.type === 'paragraph' && typeof value.text === 'string' && value.text.trim() && !/[\r\n]/.test(value.text)) return { type: 'paragraph', text: value.text }
     if (value.type === 'layout' && Array.isArray(value.changes) && value.changes.every(change)) return { type: 'layout', changes: value.changes }
     if (value.type === 'compose' && typeof value.title === 'string' && typeof value.digest === 'string' && typeof value.image_hint === 'string') {
-      return { type: 'compose', title: value.title, digest: value.digest, image_hint: value.image_hint }
+      const image_request = record(value.image_request) && typeof value.image_request.prompt === 'string' && value.image_request.prompt.trim() && typeof value.image_request.after_paragraph === 'number' && Number.isSafeInteger(value.image_request.after_paragraph) && value.image_request.after_paragraph >= 1 ? { prompt: value.image_request.prompt, after_paragraph: value.image_request.after_paragraph } : undefined
+      return { type: 'compose', title: value.title, digest: value.digest, image_hint: value.image_hint, ...(image_request ? { image_request } : {}) }
+    }
+    if (value.type === 'image_job' && typeof value.image_job_id === 'string' && typeof value.article_id === 'string' && value.purpose === 'body' && value.status === 'running' && typeof value.position === 'number' && Number.isSafeInteger(value.position) && value.position >= 0) {
+      return { type: 'image_job', stage: 'image', image_job_id: value.image_job_id, article_id: value.article_id, purpose: 'body', status: 'running', position: value.position }
+    }
+    if (value.type === 'image_job_error' && value.stage === 'image' && typeof value.code === 'string' && typeof value.message === 'string') {
+      return { type: 'image_job_error', stage: 'image', code: value.code, message: value.message }
     }
     if (value.type === 'review' && Array.isArray(value.issues) && value.issues.every(issue)) return { type: 'review', issues: value.issues }
     if ((value.type === 'credit_estimate' || value.type === 'credit_result') && creditProgress(value.credit)) return { type: value.type, credit: value.credit }

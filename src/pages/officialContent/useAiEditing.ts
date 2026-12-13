@@ -31,8 +31,8 @@ export interface AiEditingState {
 
 type Run = { controller: AbortController; editor: Editor; expected: Node }
 
-export function useAiEditing({ path, editor, locked, platform, onCreditActivity, onCompose }: {
-  path: ApiPath; editor: Editor | null; locked: boolean; platform: boolean; onCreditActivity: (activity: CreditActivity) => void; onCompose?: (result: AICompose) => void
+export function useAiEditing({ path, editor, locked, platform, onCreditActivity, onCompose, onImageRequest }: {
+  path: ApiPath; editor: Editor | null; locked: boolean; platform: boolean; onCreditActivity: (activity: CreditActivity) => void; onCompose?: (result: AICompose) => void; onImageRequest?: (request: { prompt: string; after_paragraph: number }) => void
 }) {
   const [state, setState] = useState<AiEditingState>()
   const active = useRef<Run | undefined>(undefined)
@@ -166,8 +166,9 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
           }
         } else if (event.type === 'compose') {
           if (request.operation === 'compose') {
-            const metadata = { title: event.title, digest: event.digest, image_hint: event.image_hint }
+            const metadata: AICompose = { title: event.title, digest: event.digest, image_hint: event.image_hint, image_request: event.image_request }
             onCompose?.(metadata)
+            if (metadata.image_request) onImageRequest?.(metadata.image_request)
             setState(previous => previous && { ...previous, compose: metadata })
           }
         } else if (event.type === 'layout') {

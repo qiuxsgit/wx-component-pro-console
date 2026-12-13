@@ -124,13 +124,18 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
   const aiLocked = saving || pushing || readOnly || refreshRequired || !canAI
   const canGenerateImage = !!platformDraft && !!entry.article.id && !readOnly && !saving && !pushing
   const ai = useAiEditing({ path, editor, locked: aiLocked, platform, onCreditActivity: activity => notifyWorkspaceCredits(workspace.tenant_id, activity),
+    onImageRequest: request => {
+      if (!platformDraft || !entry.article.id || request.after_paragraph < 1) return
+      setEntry(previous => ({ ...previous, article: { ...previous.article, image_hint: request.prompt } }))
+      setImagePurpose('body')
+    },
     onCompose: metadata => setEntry(previous => {
       const seed = composeSeed.current
       if (!seed) return previous
       const article = { ...previous.article }
       if (!seed.title?.trim() && seed.title === article.title && metadata.title.trim()) article.title = Array.from(metadata.title.trim()).slice(0, 32).join('')
-      if (!seed.digest?.trim() && seed.digest === article.digest && metadata.digest.trim()) article.digest = Array.from(metadata.digest.trim()).slice(0, 128).join('')
-      if (metadata.image_hint.trim()) article.image_hint = metadata.image_hint.trim()
+      if (!seed.digest?.trim() && seed.digest === article.digest && metadata.digest.trim()) article.digest = Array.from(metadata.digest.trim().slice(0, 128)).join('')
+      if (metadata.image_hint.trim() && !metadata.image_request) article.image_hint = metadata.image_hint.trim()
       return { ...previous, article }
     }),
   })
