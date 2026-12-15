@@ -43,7 +43,7 @@ export function CoverPicker({ path, cover, onCrop, onSelect, focused, disabled =
         <Button size="small" icon={<UploadOutlined aria-hidden />} onClick={() => browse.current?.click()}>{cover ? '重新上传' : '上传封面'}</Button>
         {canSelect && <Button size="small" icon={<PlusOutlined aria-hidden />} onClick={() => setMaterials(true)}>选择素材</Button>}
       </Space>}
-      {!disabled && generationNeedsSave && <span className="subtle">保存本篇草稿后可生成封面</span>}
+      {!disabled && !cover && generationNeedsSave && <span className="subtle">保存草稿后可单独使用 AI 生图</span>}
     </div>
     {error && <Alert type="error" showIcon title={error} />}
     {file && <CoverCrop file={file} onClose={() => setFile(undefined)} onApply={cropped => { onCrop(cropped); setFile(undefined) }} />}

@@ -8,6 +8,7 @@ import type { CreditActivity } from '../../lib/workspaceCredits'
 import { aiEdit, aiTextChunks, aiTransaction, appendAIParagraph, appendAIText, documentBlocks, insertCandidate, retryAiTarget, stopAIHistory, type AiTarget, type BlockRange } from './aiEditor'
 import { previewLayout } from './aiLayout'
 import { bodyRanges, checkedIssueRange, movedIssueRange, resolveIssue } from './aiReview'
+import { illustrate, type SourceImage } from './guidedCompose'
 import { generalArticleLayout } from './articleTypography'
 import { appendThinkingLine, emptyThinkingLine, type ThinkingLine } from './thinkingLine'
 
@@ -23,6 +24,8 @@ export interface AiEditingState {
   credit?: AICreditProgress
   outputPosition?: number
   message?: string
+  illustrating?: boolean
+  warning?: string
   paragraphs?: string[]
   compose?: AICompose
   layout?: { original: Node; draft: Node }
@@ -77,7 +80,9 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
     }
   }, [editor, abort, invalidate])
 
-  async function start(request: AIRequest, target: AiTarget) {
+  async function start(request: AIRequest, target: AiTarget, guided?: {
+    images: SourceImage[]; makeCover: boolean; onQuestion: (text: string) => void; onCover: (file: File) => void
+  }) {
     if (!editor || locked || !editor.isEditable || active.current || target.doc !== editor.state.doc) return false
     const run: Run = { controller: new AbortController(), editor, expected: target.doc }
     active.current = run
@@ -93,6 +98,8 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
     let settled = false
     let balanceLimited = false
     let composedLayout: Node | undefined
+    let question = ''
+    let metadata: AICompose | undefined
     let thinking = request.operation === 'draft' ? undefined : emptyThinkingLine
     let thinkingFrame = 0
     setState({ status: 'running', request, stage, target, thinking })
@@ -164,11 +171,13 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
           } else {
             receiveText([{ text: event.text, newParagraph: cursor !== undefined || lines.length > 0 }])
           }
+        } else if (event.type === 'question') {
+          question = event.text
         } else if (event.type === 'compose') {
           if (request.operation === 'compose') {
-            const metadata: AICompose = { title: event.title, digest: event.digest, image_hint: event.image_hint, image_request: event.image_request }
+            metadata = event
             onCompose?.(metadata)
-            if (metadata.image_request) onImageRequest?.(metadata.image_request)
+            if (!guided && metadata.image_request) onImageRequest?.(metadata.image_request)
             setState(previous => previous && { ...previous, compose: metadata })
           }
         } else if (event.type === 'layout') {
@@ -212,7 +221,19 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
         dispatch(aiEdit(editor.state.tr.replaceWith(0, editor.state.doc.content.size, composedLayout.content)))
         message = '成稿已排版，可撤销。'
       }
-      setState(previous => previous && { ...previous, status: 'done', thinking: undefined, message: message ?? previous.message })
+      let warning: string | undefined
+      if (guided && question) guided.onQuestion(question)
+      else if (guided && metadata) {
+        setState(previous => previous && { ...previous, illustrating: true, thinking: undefined })
+        const title = guided.makeCover ? request.title?.trim() || metadata.title : ''
+        const art = await illustrate(editor.state.doc, path, guided.images, metadata, title, run.controller.signal)
+        if (!current()) return false
+        if (!editor.state.doc.eq(art.doc)) dispatch(aiEdit(editor.state.tr.replaceWith(0, editor.state.doc.content.size, art.doc.content)))
+        if (art.cover) guided.onCover(art.cover)
+        warning = art.warning
+        message = warning ? '正文已保留，请检查图片。' : '图文已生成，请预览并保存草稿。'
+      }
+      setState(previous => previous && { ...previous, status: 'done', illustrating: false, warning, thinking: undefined, message: message ?? previous.message })
       return true
     } catch (cause) {
       if (current()) setState(previous => previous && { ...previous, stage, status: 'error', thinking: undefined,
@@ -289,7 +310,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
   }
 
   const rewriteTarget = state?.request.selection && (state.status === 'running' || state.paragraphs) ? state.target : undefined
-  return { state, start, stop, reset, retry, retryAvailable: !!retryTarget, rewriteTarget, invalidate, applyLayout, applyCandidate, locate, handleIssue }
+  return { state, start, stop, reset, retry, retryAvailable: !!retryTarget && !(state?.request.guided && state.stage === 'write'), rewriteTarget, invalidate, applyLayout, applyCandidate, locate, handleIssue }
 }
 
 export type AiEditing = ReturnType<typeof useAiEditing>

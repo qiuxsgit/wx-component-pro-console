@@ -35,7 +35,6 @@ export function AiWriting({ prompt, title, state, onClose, onSubmit }: {
   const [instruction, setInstruction] = useState('')
   const [direction, setDirection] = useState('')
   const isReview = prompt.operation === 'review'
-  const compose = prompt.operation === 'compose'
   const isMac = /Mac/i.test(navigator.platform)
   const busy = state?.status === 'running'
   const continuation = prompt.operation === 'continue'
@@ -77,14 +76,14 @@ export function AiWriting({ prompt, title, state, onClose, onSubmit }: {
   }
 
   return <Modal open centered title={rewrite ? '改稿' : labels[prompt.operation]}
-    okText={rewrite ? '生成改稿' : isReview ? '开始审稿' : compose || prompt.operation === 'draft' ? '生成初稿' : '开始写作'}
+    okText={rewrite ? '生成改稿' : isReview ? '开始审稿' : prompt.operation === 'draft' ? '生成初稿' : '开始写作'}
     cancelText="取消" onCancel={onClose} onOk={submit} okButtonProps={{ disabled: !canSubmit }}>
     <Space orientation="vertical" size={12} className="oa-ai-writing-form">
-      <label className="oa-ai-prompt-label">{rewrite ? '改稿要求' : isReview ? '审稿要求（选填）' : compose ? '产品要点与写作要求' : '写作要求'}
+      <label className="oa-ai-prompt-label">{rewrite ? '改稿要求' : isReview ? '审稿要求（选填）' : '写作要求'}
         <Input.TextArea rows={4} autoFocus value={instruction} onChange={event => setInstruction(event.target.value)}
           placeholder={rewrite ? '写下选中内容需要怎么改' : isReview ? '例如：重点核对报名条件和容易误解的表述' : '写下主题、要点或要保留的事实'} />
       </label>
-      <label className="oa-ai-prompt-label">{compose ? '目标读者与文案方向（选填）' : '文案方向（选填）'}<Input value={direction} onChange={event => setDirection(event.target.value)}
+      <label className="oa-ai-prompt-label">文案方向（选填）<Input value={direction} onChange={event => setDirection(event.target.value)}
         placeholder="例如：写给第一次报名的店铺运营者，语气轻松" /></label>
     </Space>
   </Modal>

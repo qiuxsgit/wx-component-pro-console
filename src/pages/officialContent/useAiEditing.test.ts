@@ -27,8 +27,11 @@ async function runEditing(request: AIRequest, events: AIEvent[], content: JSONCo
   }
   try {
     renderToString(createElement(Harness))
-    const completed = await editing.start(request, aiTarget(editor.state))
-    return { completed, doc: editor.state.doc, thinkingFrames: requestAnimationFrame.mock.calls.length }
+    const question = vi.fn()
+    const completed = await editing.start(request, aiTarget(editor.state), request.guided ? {
+      images: [], onQuestion: question, onCover: vi.fn(), makeCover: false,
+    } : undefined)
+    return { completed, question, doc: editor.state.doc, thinkingFrames: requestAnimationFrame.mock.calls.length }
   } finally {
     editor.destroy()
   }
@@ -89,4 +92,13 @@ it('keeps standalone formatting out of the document before the user applies it',
   ] })
   expect(completed).toBe(true)
   expect(doc.child(1).type.name).toBe('paragraph')
+})
+
+it('waits for the question run to settle without writing the question to the article', async () => {
+  const { completed, doc, question } = await runEditing({ operation: 'compose', guided: 'ask' }, [
+    { type: 'stage', stage: 'write' }, { type: 'question', text: '能举个例子吗？' }, { type: 'done' },
+  ])
+  expect(completed).toBe(true)
+  expect(doc.textContent).toBe('')
+  expect(question).toHaveBeenCalledWith('能举个例子吗？')
 })

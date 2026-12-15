@@ -12,6 +12,7 @@ import { Loading, RequestError, WeChatAccountHeading } from '../../ui'
 import { WorkspaceCredits } from '../../WorkspaceCredits'
 import { notifyWorkspaceCredits } from '../../lib/workspaceCredits'
 import { ArticleCard, ArticlePreview, ExternalLink } from './ArticleDetail'
+import { ComposeDialog } from './ComposeDialog'
 import { AiResults } from './AiResults'
 import { AiPopup } from './AiPopup'
 import { AiThinking } from './AiThinking'
@@ -129,15 +130,18 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
       setEntry(previous => ({ ...previous, article: { ...previous.article, image_hint: request.prompt } }))
       setImagePurpose('body')
     },
-    onCompose: metadata => setEntry(previous => {
-      const seed = composeSeed.current
-      if (!seed) return previous
-      const article = { ...previous.article }
-      if (!seed.title?.trim() && seed.title === article.title && metadata.title.trim()) article.title = Array.from(metadata.title.trim()).slice(0, 32).join('')
-      if (!seed.digest?.trim() && seed.digest === article.digest && metadata.digest.trim()) article.digest = Array.from(metadata.digest.trim().slice(0, 128)).join('')
-      if (metadata.image_hint.trim() && !metadata.image_request) article.image_hint = metadata.image_hint.trim()
-      return { ...previous, article }
-    }),
+    onCompose: metadata => {
+      setAiPrompt(undefined)
+      setEntry(previous => {
+        const seed = composeSeed.current
+        if (!seed) return previous
+        const article = { ...previous.article }
+        if (!seed.title?.trim() && seed.title === article.title && metadata.title.trim()) article.title = Array.from(metadata.title.trim()).slice(0, 32).join('')
+        if (!seed.digest?.trim() && seed.digest === article.digest && metadata.digest.trim()) article.digest = Array.from(metadata.digest.trim()).slice(0, 128).join('')
+        if (metadata.image_hint.trim() && !metadata.image_request) article.image_hint = metadata.image_hint.trim()
+        return { ...previous, article }
+      })
+    },
   })
   const aiState = ai.state
   const caretTarget = aiState?.status === 'running' && !aiState.request.selection &&
@@ -415,7 +419,10 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
     if (operation === 'format') {
       setAiTab('preview')
       void ai.start({ operation, blocks: target.blocks }, target)
-    } else setAiPrompt({ operation, target })
+    } else {
+      if (operation === 'compose') ai.reset()
+      setAiPrompt({ operation, target })
+    }
   }
 
   function closeAiPrompt() {
@@ -446,7 +453,6 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
       })
       return
     }
-    if (operation === 'compose') composeSeed.current = { title: entry.article.title, digest: entry.article.digest }
     if (operation === 'write') request.selection = selectedAiText(target)
     if (!request.selection && operation !== 'draft' && operation !== 'compose' && !editor.isEmpty) request.blocks = target.blocks
     setAiPrompt(undefined)
@@ -482,6 +488,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
   const showPublish = canPublish && (!platform || !!platformDraft)
   const canPublishRevision = !!base?.revision && !dirty && !saving && !pushing && !refreshRequired &&
     (!platform || pushed && !locked && !pushPending && !['partial', 'conflict', 'missing'].includes(wechatState ?? ''))
+  const composing = aiState?.status === 'running' && !!aiState.request.guided
   const promptVisible = aiPrompt && (aiPrompt.operation !== 'continue' || aiPrompt.target.doc === editor?.state.doc)
   return <div className="oa-editor" onKeyDownCapture={event => {
     if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing &&
@@ -501,7 +508,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
         <Button icon={<EyeOutlined aria-hidden />} onClick={() => setPreview({})}>预览</Button>
         {base && (failure || refreshRequired) && <Button disabled={saving} onClick={() => go('reload')}>重新读取</Button>}
         {canManage && !locked && <Button type={canPublishRevision ? 'default' : 'primary'} icon={<SaveOutlined aria-hidden />} loading={saving}
-          disabled={readOnly || pushing || refreshRequired || !!base && (platform ? !dirty : !creatingCopy && !currentHasChanges)} onClick={() => void save()}>
+          disabled={readOnly || composing || pushing || refreshRequired || !!base && (platform ? !dirty : !creatingCopy && !currentHasChanges)} onClick={() => void save()}>
           {creatingCopy ? '保存为新草稿' : '保存草稿'}</Button>}
         {platform && canManage && !locked && <Button icon={<UploadOutlined aria-hidden />} loading={pushing}
           disabled={!platformDraft || !canPush || dirty || saving || pushPending || pushed && !needsRepush}
@@ -599,9 +606,20 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, account, 
       </aside>
     </div>
     {caretTarget && aiState && <AiPopup anchor={thinkingAnchor} label="AI 编辑进度" thinking onVisibilityChange={setCaretPopupVisible}>
-      <AiThinking line={aiState.thinking} label={aiStageLabel[aiState.stage]} credit={aiState.credit} stop={stopAI} />
+      <AiThinking line={aiState.thinking} label={aiState.illustrating ? '制作配图与封面' : aiStageLabel[aiState.stage]} credit={aiState.credit} stop={stopAI} />
     </AiPopup>}
-    {aiPrompt && promptVisible && !aiLocked && <AiWriting key={aiPrompt.operation} prompt={aiPrompt} title={entry.article.title ?? ''}
+    {aiPrompt?.operation === 'compose' && !aiLocked && <ComposeDialog state={aiState} hasCover={!!coverURL}
+      onClose={() => { ai.reset(); closeAiPrompt() }} onStop={stopAI}
+      onSubmit={(request, images, onQuestion) => {
+        composeSeed.current = { title: entry.article.title, digest: entry.article.digest }
+        setAiTab('preview')
+        return ai.start({ ...request, title: entry.article.title }, aiPrompt.target, {
+          images, onQuestion, makeCover: !coverURL,
+          onCover: file => setEntry(previous => previous.cover || previous.article.cover_asset_id || previous.article.thumb_media_id
+            ? previous : { ...previous, cover: file }),
+        })
+      }} />}
+    {aiPrompt && aiPrompt.operation !== 'compose' && promptVisible && !aiLocked && <AiWriting key={aiPrompt.operation} prompt={aiPrompt} title={entry.article.title ?? ''}
       state={ai.state} onClose={closeAiPrompt} onSubmit={submitAI} />}
     {preview && <Modal open centered title="手机预览" width={466} onCancel={() => setPreview(undefined)} footer={<Button onClick={() => setPreview(undefined)}>关闭</Button>}>
       <ArticlePreview article={previewArticle(preview.html)} path={path} cover={coverURL} accountName={account.nick_name} />

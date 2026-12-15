@@ -110,3 +110,17 @@ it('parses a nonfatal image job event before done', async () => {
   await runOfficialAI('/content', { operation: 'compose' }, new AbortController().signal, event => events.push(event))
   expect(events).toEqual(payload)
 })
+
+it('decodes clarification and image positions independently from the article body', async () => {
+  for (const event of [
+    { type: 'question', text: '你希望用户做什么？' },
+    { type: 'compose', title: '下单前', digest: '一句话记账', image_hint: '', image_positions: [2, 4] },
+  ]) {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(event) + '\n{"type":"done"}\n', {
+      headers: { 'Content-Type': 'application/x-ndjson' },
+    }))
+    const items: AIEvent[] = []
+    await runOfficialAI('/content', { operation: 'compose', guided: 'ask' }, new AbortController().signal, e => items.push(e))
+    expect(items[0]).toEqual(event)
+  }
+})

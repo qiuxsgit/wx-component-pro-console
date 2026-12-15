@@ -76,12 +76,13 @@ export function AiResults({ ai, editor, locked, caretPopupVisible, title, tab, o
   const error = state?.status === 'error' || state?.status === 'stale'
   return <>
     {running && !caretPopupVisible && <div className={state.request.selection ? 'oa-ai-thinking-slot oa-ai-thinking-slot-rewrite' : 'oa-ai-thinking-slot'}>
-      <AiThinking line={state.thinking} label={state.request.selection ? '改稿' : aiStageLabel[state.stage]} credit={state.credit} stop={onStop} />
+      <AiThinking line={state.thinking} label={state.illustrating ? '制作配图与封面' : state.request.selection ? '改稿' : aiStageLabel[state.stage]} credit={state.credit} stop={onStop} />
     </div>}
     <div className="oa-ai-status" aria-live="polite">
       {error && <Alert type={state.status === 'error' ? 'error' : 'warning'} showIcon
         title={state.status === 'stale' && !ai.retryAvailable && state.request.selection ? '原选区已变化，请重新选中内容后发起。' : state.message}
         action={ai.retryAvailable && <Button size="small" disabled={locked} onClick={() => ai.retry(title)}>重试</Button>} />}
+      {state?.warning && <Alert type="warning" showIcon title={state.warning} />}
       {!running && !error && state?.message && <p className="subtle">{state.message}</p>}
     </div>
     <Tabs size="small" activeKey={activeTab} onChange={onTabChange} items={[

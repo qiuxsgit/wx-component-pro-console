@@ -7,6 +7,8 @@ export type AIBlock = { id: number; kind: string; text: string }
 export interface AIRequest {
   operation: AIOperation
   platform?: boolean
+  guided?: 'ask' | 'write'
+  image_previews?: string[]
   title?: string
   direction?: string
   instruction?: string
@@ -26,7 +28,7 @@ export interface AIIssue {
   quote: string; reason: string; replacement?: string
 }
 
-export interface AICompose { title: string; digest: string; image_hint: string; image_request?: { prompt: string; after_paragraph: number } }
+export interface AICompose { image_positions?: number[]; title: string; digest: string; image_hint: string; image_request?: { prompt: string; after_paragraph: number } }
 export interface AIImageJob { stage: 'image'; image_job_id: string; article_id: string; purpose: 'body'; status: 'running'; position: number }
 export interface AIImageJobError { stage: 'image'; code: string; message: string }
 export interface AICreditProgress { enabled: boolean; points: string | null; status: typeof creditStatuses[number] }
@@ -34,6 +36,7 @@ export interface AICreditProgress { enabled: boolean; points: string | null; sta
 export type AIEvent =
   | { type: 'stage'; stage: AIStage }
   | { type: 'delta' | 'reasoning'; text: string }
+  | { type: 'question'; text: string }
   | { type: 'paragraph'; text: string }
   | { type: 'layout'; changes: AIChange[] }
   | ({ type: 'compose' } & AICompose)
@@ -78,11 +81,13 @@ function parseEvent(value: unknown): AIEvent | undefined {
     if (value.type === 'done') return { type: 'done' }
     if (value.type === 'stage' && isStage(value.stage)) return { type: 'stage', stage: value.stage }
     if ((value.type === 'delta' || value.type === 'reasoning') && typeof value.text === 'string' && value.text) return { type: value.type, text: value.text }
+    if (value.type === 'question' && typeof value.text === 'string' && value.text.trim()) return { type: 'question', text: value.text }
     if (value.type === 'paragraph' && typeof value.text === 'string' && value.text.trim() && !/[\r\n]/.test(value.text)) return { type: 'paragraph', text: value.text }
     if (value.type === 'layout' && Array.isArray(value.changes) && value.changes.every(change)) return { type: 'layout', changes: value.changes }
     if (value.type === 'compose' && typeof value.title === 'string' && typeof value.digest === 'string' && typeof value.image_hint === 'string') {
       const image_request = record(value.image_request) && typeof value.image_request.prompt === 'string' && value.image_request.prompt.trim() && typeof value.image_request.after_paragraph === 'number' && Number.isSafeInteger(value.image_request.after_paragraph) && value.image_request.after_paragraph >= 1 ? { prompt: value.image_request.prompt, after_paragraph: value.image_request.after_paragraph } : undefined
-      return { type: 'compose', title: value.title, digest: value.digest, image_hint: value.image_hint, ...(image_request ? { image_request } : {}) }
+      const image_positions = Array.isArray(value.image_positions) && value.image_positions.every(blockID) ? value.image_positions : undefined
+      return { type: 'compose', ...(image_positions ? { image_positions } : {}), title: value.title, digest: value.digest, image_hint: value.image_hint, ...(image_request ? { image_request } : {}) }
     }
     if (value.type === 'image_job' && typeof value.image_job_id === 'string' && typeof value.article_id === 'string' && value.purpose === 'body' && value.status === 'running' && typeof value.position === 'number' && Number.isSafeInteger(value.position) && value.position >= 0) {
       return { type: 'image_job', stage: 'image', image_job_id: value.image_job_id, article_id: value.article_id, purpose: 'body', status: 'running', position: value.position }
