@@ -134,7 +134,7 @@ export function MenuPage({ workspace, account, onReauthorize }: {
       const { revision, conditionalmenu: menus = [] } = fresh
       const all = <><p>涉及默认菜单和 {menus.length} 套个性化菜单。</p>{menus.map(m => <div key={m.menuid}>{label(m)}</div>)}</>
       if (action === 'resolve' && pending) {
-        const { actions, newID } = resolution(pending, fresh)
+        const { actions, newID, changed } = resolution(pending, fresh)
         let choice = actions[0]
         const lost = pending.before?.filter(id => !menus.some(m => m.menuid === id))
         const transfer = pending.transferred
@@ -143,6 +143,7 @@ export function MenuPage({ workspace, account, onReauthorize }: {
           {transfer ? <p>账号已转移。请核实当前线上菜单，解除后不会修改或清理原工作空间的菜单。</p> :
             <p>{pending.draft ? '发布「' + pending.draft.name + '」v' + pending.draft.version : pending.action === 'clear' ? '清空全部线上菜单' : '删除个性化菜单'}
               {pending.old_id && ' · 旧 ID ' + pending.old_id}{(newID || pending.new_id) && ' · 新 ID ' + (newID || pending.new_id)}</p>}
+          {changed && <Alert type="warning" title="新版 ID 仍在线，但内容与发布草稿不同或无法识别。请核对线上菜单，确认后将按新版 ID 关联并标记线上已变更。" />}
           {pending.draft?.kind === 'default' && !!lost?.length && <Alert type="warning" title={'以下个性化菜单已消失，确认生效将解除关联：' + lost.join('、')} />}
           <details><summary>查看最新微信线上菜单</summary><pre className="om-data">{JSON.stringify(fresh.manual ?? { 默认菜单: fresh.menu, 个性化菜单: menus }, null, 2)}</pre></details>
           {actions.length > 1 ? <Radio.Group defaultValue={choice} onChange={e => { choice = e.target.value }}

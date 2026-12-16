@@ -82,7 +82,7 @@ export const actionLabels = {
   keep: '关联新版并保留两套', cleanup: '关联新版并删除旧版', verify: '确认已生效并更新关联', release: '确认未生效并解除待核对',
 }
 
-export function resolution(p: MenuPending, live: MenuLive): { actions: (keyof typeof actionLabels)[]; newID?: string } {
+export function resolution(p: MenuPending, live: MenuLive): { actions: (keyof typeof actionLabels)[]; newID?: string; changed?: boolean } {
   if (p.transferred) return { actions: ['release'] }
   const list = live.conditionalmenu ?? []
   const old = p.old_id && list.some(m => m.menuid === p.old_id)
@@ -92,8 +92,8 @@ export function resolution(p: MenuPending, live: MenuLive): { actions: (keyof ty
   else if (p.draft?.kind === 'default') verified = matches(p.draft, live.menu)
   else if (p.draft) {
     const draft = p.draft
-    const candidates = list.filter(m => m.menuid && (p.new_id ? m.menuid === p.new_id : !p.before?.includes(m.menuid)) && matches(draft, m))
-    if (candidates.length === 1) return { newID: candidates[0].menuid, actions: old ? ['keep', 'cleanup'] : ['verify'] }
+    const candidates = list.filter(m => m.menuid && (p.new_id ? m.menuid === p.new_id : !p.before?.includes(m.menuid) && matches(draft, m)))
+    if (candidates.length === 1) return { newID: candidates[0].menuid, changed: !matches(draft, candidates[0]) || undefined, actions: old ? ['keep', 'cleanup'] : ['verify'] }
   }
   return { actions: [verified ? 'verify' : 'release'] }
 }

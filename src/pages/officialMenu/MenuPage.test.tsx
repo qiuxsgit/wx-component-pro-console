@@ -42,6 +42,11 @@ it('核对时识别唯一新增菜单、并存、已删除和转移', () => {
   const pending = { id: '11', action: 'publish', draft: conditional, old_id: '1', before: ['1'] }
   const online = { ...live, conditionalmenu: ['1', '2'].map(menuid => ({ ...conditional, menuid })) }
   expect(resolution(pending, online)).toEqual({ actions: ['keep', 'cleanup'], newID: '2' })
+  const known = { ...pending, new_id: '2' }
+  const changed = { ...conditional, menuid: '2', unsupported: true }
+  expect(resolution(known, { ...live, conditionalmenu: [online.conditionalmenu[0], changed] })).toEqual({ actions: ['keep', 'cleanup'], newID: '2', changed: true })
+  expect(resolution(known, { ...live, conditionalmenu: [changed] }).actions).toEqual(['verify'])
+  expect(resolution(pending, { ...live, conditionalmenu: [changed] }).actions).toEqual(['release'])
   expect(resolution({ ...pending, transferred: true }, online).actions).toEqual(['release'])
   expect(resolution({ ...pending, action: 'delete' }, live).actions).toEqual(['verify'])
   expect(resolution(pending, live).actions).toEqual(['release'])
