@@ -40,6 +40,7 @@ export function CardDialog({ editor, workspaceID, profile, path, platform, onClo
     preceding.parent.textBetween(0, preceding.parentOffset).slice(-48) :
     source.doc.textBetween(0, preceding.pos, ' ').trim().slice(-48)
   const sample = { ...card, name: card.name || kind + '名称', title: card.title || (card.kind === 'text' ? '链接文字' : '卡片标题'),
+    ...(card.kind === 'compact' && { signature: card.signature?.trim() || '小程序简介' }),
     ...file && { image: local, asset: undefined } }
   const preview = cardView(sample, path)
   if (needsImage && !sample.image && !sample.asset) {
@@ -71,6 +72,10 @@ export function CardDialog({ editor, workspaceID, profile, path, platform, onClo
       if (!validAppID(next.appid ?? '')) return fail('小程序 AppID', '请填写以 wx 开头的 18 位 AppID。')
       if (!validPage(next.path ?? '')) return fail('页面路径', '请填写小程序内的页面路径，可携带查询参数。')
       if (card.kind === 'mini' && (!next.title || Array.from(next.title).length > 35)) return fail('卡片标题', '请填写不超过 35 个字的标题。')
+      if (card.kind === 'compact') {
+        next.signature = card.signature?.trim()
+        if (!next.signature) return fail('小程序简介', '请填写小程序简介。')
+      }
       if (card.kind === 'text' && !next.title) return fail('链接文字', '请填写链接文字。')
       if (needsImage && !file && !card.asset && !wechatImage(card.image)) return fail('选择图片', '请选择图片。')
     }
@@ -121,9 +126,11 @@ export function CardDialog({ editor, workspaceID, profile, path, platform, onClo
         {profile ? <label>名片标识<Input aria-label="名片标识" value={card.biz} placeholder="粘贴带 __biz 的文章链接或填写标识"
           onChange={e => update({ biz: e.target.value })} /><small>可以从该公众号的文章链接中复制 __biz 参数。</small></label> : <>
           <label>页面路径<Input aria-label="页面路径" placeholder="pages/index/index" value={card.path} onChange={e => update({ path: e.target.value })} /></label>
-          <div>展示形式<Segmented block options={[{ label: '卡片', value: 'mini' }, { label: '图片', value: 'image' }, { label: '文字', value: 'text' }]}
+          <div>展示形式<Segmented block options={[{ label: '卡片', value: 'mini' }, { label: '小卡片', value: 'compact' }, { label: '图片', value: 'image' }, { label: '文字', value: 'text' }]}
             value={card.kind} onChange={value => update({ kind: value as ArticleCard['kind'] })} /></div>
-          {card.kind !== 'image' && <label>{card.kind === 'mini' ? '卡片标题' : '链接文字'}
+          {card.kind === 'compact' && <label>小程序简介
+            <Input.TextArea aria-label="小程序简介" rows={3} placeholder="用一段话介绍小程序" value={card.signature} onChange={e => update({ signature: e.target.value })} /></label>}
+          {(card.kind === 'mini' || card.kind === 'text') && <label>{card.kind === 'mini' ? '卡片标题' : '链接文字'}
             <Input aria-label={card.kind === 'mini' ? '卡片标题' : '链接文字'} value={card.title} onChange={e => update({ title: e.target.value })} /></label>}
           {needsImage && <label>{card.kind === 'mini' ? '卡片封面' : '跳转图片'}
             <input type="file" aria-label="选择图片" accept="image/jpeg,image/png" onChange={e => { setFile(e.target.files?.[0]); setError('') }} />

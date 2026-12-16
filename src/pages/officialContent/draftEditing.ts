@@ -61,6 +61,7 @@ export function hasUnsupportedBody(body?: string, platform = false) {
     if (!node.matches('p,div,span,br,b,strong,i,em,u,s,strike,a,ul,ol,li,blockquote,h1,h2,h3,h4,h5,h6,hr,img,code,pre')) return true
     const style = node.getAttribute('style')?.trim()
     if (!style) return false
+    if (node.parentElement?.matches(cardSelector) && readCard(node.parentElement)?.kind === 'compact') return false
     // Check the saved declarations directly. CSSOM expands padding and borders differently across DOM implementations.
     if (platform) return style.split(';').some(declaration => {
       if (!declaration.trim()) return false

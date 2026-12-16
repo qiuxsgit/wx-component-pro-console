@@ -12,7 +12,11 @@ export function cardHTML(card: ArticleCard): DOMOutputSpec {
     'data-service_type': card.service, 'data-verify_status': card.verified,
     'data-from': card.from, 'data-is_biz_ban': card.banned,
   }]
-  const target = { 'data-miniprogram-appid': card.appid, 'data-miniprogram-path': card.path, 'data-oa-name': card.name, 'data-oa-avatar': card.avatar }
+  const link = { 'data-miniprogram-appid': card.appid, 'data-miniprogram-path': card.path }
+  if (card.kind === 'compact') return ['a', { ...link, href: card.href ?? '' },
+    card.avatar ? ['img', { src: card.avatar }] : ['span', Array.from(card.name)[0]],
+    ['strong', card.name], ['span', card.signature!]]
+  const target = { ...link, 'data-oa-name': card.name, 'data-oa-avatar': card.avatar }
   const asset = card.asset ? { 'data-draft-asset': card.asset } : undefined
   if (card.kind === 'mini') return ['mp-miniprogram', { ...target, 'data-miniprogram-title': card.title,
     ...(asset ?? { 'data-miniprogram-imageurl': card.image }) }]

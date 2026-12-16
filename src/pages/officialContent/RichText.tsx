@@ -1,7 +1,7 @@
 import { AlignCenterOutlined, AlignLeftOutlined, AlignRightOutlined, BoldOutlined, ClearOutlined, FileImageOutlined, PictureOutlined, FontColorsOutlined, IdcardOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, RedoOutlined, UnderlineOutlined, UndoOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
 import Image from '@tiptap/extension-image'
 import { NodeSelection } from '@tiptap/pm/state'
-import { previewArticle, type ArticleCard } from '../../lib/articleCards'
+import { previewArticle, readCard, type ArticleCard } from '../../lib/articleCards'
 import { CardDialog } from './CardDialog'
 import { articleCardNodes, canInsertCard } from './ArticleCardNode'
 import TextAlign from '@tiptap/extension-text-align'
@@ -37,6 +37,7 @@ const InlineImage = Image.extend({
 function sanitizePastedBody(html: string, path?: ApiPath) {
   const doc = new DOMParser().parseFromString(sanitizedArticle(html, path), 'text/html')
   doc.body.querySelectorAll('img').forEach(image => {
+    if (image.parentElement?.matches('a[data-miniprogram-appid]') && readCard(image.parentElement)?.kind === 'compact') return
     if (!(path && image.dataset.draftAsset && /^\d+$/.test(image.dataset.draftAsset)) &&
       !wechatImage(image.getAttribute('src') ?? undefined)) image.remove()
   })

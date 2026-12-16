@@ -33,6 +33,16 @@ it('keeps platform references and full path, without embedding preview URLs or i
     { 'data-pluginname': 'mpprofile', 'data-id': 'MzEyMw==', 'data-nickname': '工作室' }])
 })
 
+it('inserts a compact block with only the avatar, name and introduction even after switching from a cover card', () => {
+  const card: ArticleCard = { kind: 'compact', name: '下单前', appid: 'wx0189abcd0189abcd', path: 'pages/a?from=oa&item=1',
+    avatar: 'https://wx.qlogo.cn/mmopen/avatar', signature: '先记一笔，再想想。', title: '旧标题', asset: '123' }
+  const link = { 'data-miniprogram-appid': card.appid, 'data-miniprogram-path': card.path, href: '' }
+  expect(cardHTML(card)).toEqual(['a', link, ['img', { src: card.avatar }], ['strong', card.name], ['span', card.signature]])
+  expect(cardHTML({ ...card, avatar: undefined })).toEqual(['a', link, ['span', '下'], ['strong', card.name], ['span', card.signature]])
+  const state = EditorState.create({ schema: getSchema([StarterKit, ...articleCardNodes]) })
+  expect(putCard(state, card).doc.firstChild?.type.name).toBe('articleCard')
+})
+
 it('leaves an editable paragraph after inserting a final block card', () => {
   const schema = getSchema([StarterKit, ...articleCardNodes])
   const state = EditorState.create({ schema })

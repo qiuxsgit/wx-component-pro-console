@@ -261,15 +261,17 @@
 .oa-embed { position: relative; max-width: 100%; overflow-wrap: anywhere; box-sizing: border-box; }
 .oa-prosemirror .oa-embed { cursor: pointer; }
 .oa-embed.ProseMirror-selectednode { outline: 2px solid var(--focus); outline-offset: 3px; }
-.oa-embed-mini, .oa-embed-profile { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr); gap: 8px; width: 264px; margin: 14px auto; border: 1px solid #e7e7e7; padding: 12px 12px 0; border-radius: 7px; background: #fff; color: #222; font: 15px/1.45 -apple-system, "PingFang SC", sans-serif; }
+.oa-embed-mini, .oa-embed-profile, .oa-embed-compact { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr); gap: 8px; width: 264px; margin: 14px auto; border: 1px solid #e7e7e7; padding: 12px 12px 0; border-radius: 7px; background: #fff; color: #222; font: 15px/1.45 -apple-system, "PingFang SC", sans-serif; }
 .oa-embed-mini > span, .oa-embed > div { color: #777; font-size: 12px; }
 .oa-embed > b, .oa-embed > div, .oa-embed-mini > img:not(:first-child), .oa-embed .oa-card-placeholder { grid-column: 1 / -1; }
 .oa-embed > div { padding: 6px 0; border-top: 1px solid #eee; }
 .oa-embed > b { font-weight: 500; }
-.oa-embed:is(.oa-embed-mini,.oa-embed-profile) > :first-child { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: normal 12px/1 system-ui; background: #247568; color: white; object-fit: cover; }
-.oa-embed.oa-embed-profile { width: 340px; padding: 16px 14px 0; gap: 4px 10px; }
-.oa-embed.oa-embed-profile > :first-child { width: 44px; height: 44px; grid-row: span 2; font-size: 20px; background: #33618b; }
-.oa-embed-profile > span { font-weight: 600; }
+.oa-embed:is(.oa-embed-mini,.oa-embed-profile,.oa-embed-compact) > :first-child { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: normal 12px/1 system-ui; background: #247568; color: white; object-fit: cover; }
+.oa-embed:is(.oa-embed-profile,.oa-embed-compact) { width: 340px; padding: 16px 14px 0; gap: 4px 10px; }
+.oa-embed:is(.oa-embed-profile,.oa-embed-compact) > :first-child { width: 44px; height: 44px; grid-row: span 2; font-size: 20px; background: #33618b; }
+.oa-embed:is(.oa-embed-profile,.oa-embed-compact) > span { font-weight: 600; }
+.oa-embed.oa-embed-compact { padding: 12px 14px; }
+.oa-embed.oa-embed-compact > small { color: #777; font-size: 13px; line-height: 1.5; }
 .oa-embed-profile > span:has(+ div) { grid-row: span 2; }
 .oa-embed-profile > small { color: #888; font-size: 12px; }
 .oa-embed-profile > div { margin-top: 8px; }

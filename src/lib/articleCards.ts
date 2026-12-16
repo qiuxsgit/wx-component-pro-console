@@ -2,7 +2,7 @@ import type { ApiPath } from './api'
 import { draftAssetURL, safeExternalURL, sanitizedArticle, wechatImage } from './officialContent'
 
 export interface ArticleCard {
-  kind: 'mini' | 'image' | 'text' | 'profile'
+  kind: 'mini' | 'compact' | 'image' | 'text' | 'profile'
   name: string
   appid?: string
   path?: string
@@ -56,6 +56,16 @@ export function readCard(el: Element): ArticleCard | undefined {
   if (href && !safeExternalURL(href)) return
   const target = { appid, path, href, name: get('oa-name') || get('miniprogram-nickname') || appid, avatar: cardAvatar(get('oa-avatar')) }
   const mini = el.localName === 'mp-miniprogram'
+  if (!mini && el.childNodes.length === 3 && el.children.length === 3) {
+    const [icon, label, intro] = el.children
+    const name = label.textContent, signature = intro.textContent
+    if (!label.matches('strong') || !intro.matches('span') || !name?.trim() || !signature?.trim() ||
+      label.children.length || intro.children.length) return
+    const avatar = cardAvatar(icon.getAttribute('data-src') || icon.getAttribute('src') || '')
+    if (icon.matches('img') ? !avatar || icon.hasAttribute('data-draft-asset') :
+      !icon.matches('span') || icon.children.length || icon.textContent !== Array.from(name)[0]) return
+    return { kind: 'compact', appid, path, href, name, signature, avatar }
+  }
   if (mini ? el.childNodes.length !== 0 : el.childNodes.length !== 1) return
   if (!mini && el.firstChild?.nodeType === 3 && el.textContent?.trim()) return { ...target, kind: 'text', title: el.textContent }
   const img = mini ? el : el.querySelector(':scope > img')
@@ -85,14 +95,14 @@ export function cardView(card: ArticleCard, path?: ApiPath) {
     outer.append(img)
   }
   const avatar = cardAvatar(card.avatar)
-  if (card.kind === 'mini' || card.kind === 'profile') {
+  if (card.kind === 'mini' || card.kind === 'profile' || card.kind === 'compact') {
     if (avatar) photo(avatar)
     else add('i', Array.from(card.name)[0] || '微')
     add('span', card.name)
   }
-  if (card.kind === 'profile') {
+  if (card.kind === 'profile' || card.kind === 'compact') {
     if (card.signature) add('small', card.signature)
-    add('div', '公众号')
+    if (card.kind === 'profile') add('div', '公众号')
   } else {
     if (card.kind !== 'image') add('b', card.title ?? '')
     const src = path && card.asset ? draftAssetURL(path, card.asset) : card.image
