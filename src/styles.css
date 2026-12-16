@@ -18,7 +18,7 @@ h2 { font-size: 16px; font-weight: 650; }
 .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 0 20px 0 16px; background: var(--paper); border-bottom: 1px solid var(--ant-color-border-secondary); }
 .top-bar-actions, .entry-account-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .wechat-account-heading { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; padding-left: 14px; border-left: 1px solid var(--ant-color-border-secondary); }
-.wechat-account-heading > :is(img, .wechat-account-heading-avatar) { width: 32px; height: 32px; flex: none; border-radius: 7px; object-fit: cover; }
+.wechat-account-heading > :is(img, .wechat-account-heading-avatar) { width: 32px; height: 32px; flex: none; border: 1px solid var(--line); border-radius: 7px; object-fit: cover; }
 .wechat-account-heading-avatar { display: grid; place-items: center; color: var(--ant-color-primary-text); background: var(--ant-color-primary-bg); font-weight: 650; }
 .wechat-account-heading-text { min-width: 0; }
 .wechat-account-heading-title, .wechat-account-heading-id { display: flex; gap: 6px; align-items: center; }
