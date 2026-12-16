@@ -12,7 +12,7 @@ import { insertSourceImages, writingInstruction } from './writingImages'
 import { ComposeDialog, ImageAttachment } from './ComposeDialog'
 import { totalPoints } from './aiChat'
 import { styleCommand } from './articlePresets'
-import { chatContext, editCommand, skillResult } from './chatEditing'
+import { applyChatImageEdit, chatContext, editCommand, skillResult } from './chatEditing'
 import { chatImagePlan, isDirectImageRequest, type ImagePlan } from './imagePlan'
 import { thumbnail } from './articleArt'
 import { buildBrief, imageError, pendingImages, type SourceImage, type Turn } from './guidedCompose'
@@ -185,10 +185,19 @@ export function AiWriting({ path, editor, ai, locked, platform, title, settings,
         const history = messages.filter(item => !item.error && !item.failed && (item.reply || item.output)).map(item => ({
           user: item.user, reply: [item.action && skills[item.action].label, item.output, item.reply].filter(Boolean).join('\n'),
         }))
-        const prompt = pending.length ? instruction + '\n（本轮附有 ' + pending.length + ' 张图片，写作技能可以参考附图。用户要求用原图配图时，提示点击「插入正文」。）' : instruction
-        const result = await ai.chat({ operation: 'chat', title, settings, instruction: prompt, history, skills: options, ...chatContext(state) },
+        const prompt = pending.length ? instruction + '\n（本轮附有 ' + pending.length + ' 张图片，写作技能可以参考附图。用户要求新增原图时，提示点击「插入正文」。）' : instruction
+        const result = await ai.chat({ operation: 'chat', title, settings, instruction: prompt, history, skills: options,
+          can_replace_image: images.length === 1 && !compose, ...chatContext(state) },
           chatCredit => update({ chatCredit }), send)
         checkTarget()
+        if (result.type === 'image_edit') {
+          if (result.mode !== 'replace') return update({ reply: applyChatImageEdit(editor, result) })
+          setPreparing(true)
+          try {
+            await insertSourceImages(editor, path, platform, images, result.source)
+            return update({ reply: '已用附件替换配图，图注保持原位。可撤销。' })
+          } finally { setPreparing(false) }
+        }
         if (result.type === 'settings') return update({ reply: onSettings(result) })
         if (result.type !== 'action') {
           if (result.type === 'clarify') restoreMaterials()

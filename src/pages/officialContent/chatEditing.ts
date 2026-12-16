@@ -1,16 +1,42 @@
+import { closeHistory } from '@tiptap/pm/history'
+import type { Editor } from '@tiptap/react'
 import type { EditorState } from '@tiptap/pm/state'
 import { ApiError } from '../../lib/api'
-import type { AIRequest, ChatSettingsChange, ChatSkill } from '../../lib/officialAi'
+import type { AIRequest, ChatImageEdit, ChatSettingsChange, ChatSkill } from '../../lib/officialAi'
 import { commentLabels, type Article, type CommentSetting } from '../../lib/officialContent'
-import { aiTarget, continuationTarget, rewriteTarget, selectedAiText } from './aiEditor'
+import { aiTarget, continuationTarget, documentBlocks, rewriteTarget, selectedAiText } from './aiEditor'
 import type { AiEditingState } from './useAiEditing'
 
 export function chatContext(state: EditorState) {
   const target = aiTarget(state)
+  state.doc.forEach((node, _, id) => {
+    if (node.type.name === 'image') target.blocks[id] = { id, kind: 'image', text: node.attrs.alt || '' }
+  })
   return {
     blocks: target.blocks, selection: selectedAiText(target),
     cursor: Math.min(state.selection.$from.index(0), state.doc.childCount - 1),
   }
+}
+
+export function applyChatImageEdit(editor: Editor, edit: ChatImageEdit) {
+  const { state } = editor
+  const blocks = documentBlocks(state.doc)
+  const source = blocks[edit.source]
+  const target = blocks[edit.target]
+  if (source?.node.type.name !== 'image' || !target || source === target || (edit.mode === 'swap' && target.node.type.name !== 'image')) {
+    throw new ApiError('无法定位配图，请说明是第几张图或提供相邻文字。', 400)
+  }
+  const tr = closeHistory(state.tr)
+  if (edit.mode === 'swap') {
+    tr.replaceWith(source.from, source.to, target.node).replaceWith(target.from, target.to, source.node)
+  } else {
+    tr.delete(source.from, source.to)
+    tr.insert(tr.mapping.map(edit.mode === 'before' ? target.from : target.to), source.node)
+  }
+  if (tr.doc.eq(state.doc)) return '配图已在指定位置，无需调整。'
+  editor.view.dispatch(tr)
+  editor.view.dispatch(closeHistory(editor.state.tr))
+  return edit.mode === 'swap' ? '已互换两张配图，图注保持原位。可撤销。' : '已移动配图，正文文字不变。可撤销。'
 }
 
 export function commentFields(value: CommentSetting) {

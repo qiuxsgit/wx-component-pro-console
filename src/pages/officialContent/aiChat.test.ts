@@ -95,3 +95,25 @@ it('忽略未授权的封面、无效设置和未结算的变更', async () => {
   stream(settings, done)
   await expect(runChat('/content', settingsRequest, signal, vi.fn())).rejects.toThrow()
 })
+
+it('对调已有图片只需对话结算，不需要生图技能', async () => {
+  const swap = { type: 'image_edit', mode: 'swap', source: 0, target: 2 }
+  const blocks = [{ id: 0, kind: 'image', text: '' }, { id: 1, kind: 'paragraph', text: '▲「统计」页面' }, { id: 2, kind: 'image', text: '' }]
+  stream(swap, result, done)
+  await expect(runChat('/content', { ...request, blocks }, signal, vi.fn())).resolves.toEqual(swap)
+  stream(swap, done)
+  await expect(runChat('/content', { ...request, blocks }, signal, vi.fn())).rejects.toThrow('结算')
+  for (const edit of [{ ...swap, mode: 'delete' }, { ...swap, source: '0' }, { ...swap, target: -1 }]) {
+    stream(edit, result, done)
+    await expect(runChat('/content', { ...request, blocks }, signal, vi.fn())).rejects.toThrow()
+  }
+})
+
+it('只有本轮允许用附件替换时才接受换图指令', async () => {
+  const edit = { type: 'image_edit', mode: 'replace', source: 0 }
+  const blocks = [{ id: 0, kind: 'image', text: '' }]
+  stream(edit, result, done)
+  await expect(runChat('/content', { ...request, blocks, can_replace_image: true }, signal, vi.fn())).resolves.toEqual(edit)
+  stream(edit, result, done)
+  await expect(runChat('/content', { ...request, blocks }, signal, vi.fn())).rejects.toThrow()
+})

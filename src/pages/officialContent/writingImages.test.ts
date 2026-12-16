@@ -96,3 +96,28 @@ it('does not insert a partial group on an upload error', async () => {
   expect(instance.state.doc).toBe(original)
   instance.destroy()
 })
+
+it('用一张附件原位替换配图，保留宽度和相邻文字并可撤销', async () => {
+  const instance = editor()
+  instance.registerPlugin(history())
+  const image = instance.schema.nodes.image.create({ src: '/old', width: '60%', alt: '旧图' })
+  instance.view.dispatch(instance.state.tr.insert(0, image))
+  const original = instance.state.doc
+  vi.stubGlobal('fetch', async () => Response.json({ code: 200, data: { id: '22' } }))
+  await insertSourceImages(instance, '/test', true, [images[1]], 0)
+  expect(instance.state.doc.childCount).toBe(3)
+  expect(instance.state.doc.child(0).attrs).toMatchObject({ src: '/api/v1/test/draft-assets/22', width: '60%', alt: '第二张' })
+  expect(instance.state.doc.textContent).toBe(original.textContent)
+  undo(instance.state, instance.view.dispatch)
+  expect(instance.state.doc.eq(original)).toBe(true)
+  instance.destroy()
+})
+
+it('替换目标不是图片时不上传附件', async () => {
+  const instance = editor()
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  await expect(insertSourceImages(instance, '/test', true, [images[0]], 0)).rejects.toThrow('配图')
+  expect(fetch).not.toHaveBeenCalled()
+  instance.destroy()
+})

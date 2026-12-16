@@ -1,7 +1,9 @@
+import Image from '@tiptap/extension-image'
+import { history, undo } from '@tiptap/pm/history'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { expect, it } from 'vitest'
-import { chatContext, editCommand, settingsChange, skillResult } from './chatEditing'
+import { applyChatImageEdit, chatContext, editCommand, settingsChange, skillResult } from './chatEditing'
 import { editFields, platformArticleInput } from './draftEditing'
 
 function article() {
@@ -48,4 +50,61 @@ it('聊天设置直接写入平台稿和微信稿字段，正文不变', () => {
   expect(platformArticleInput({ article })).toEqual({ ...patch, content: original.content })
   expect(settingsChange({ type: 'settings', comments: 'all' }).patch).toEqual({ need_open_comment: 1, only_fans_can_comment: 0 })
   expect(settingsChange({ type: 'settings', comments: 'off' }).patch).toEqual({ need_open_comment: 0, only_fans_can_comment: 0 })
+})
+
+function illustratedArticle() {
+  const image = Image.extend({ addAttributes() {
+    return { ...this.parent?.(), draftAsset: { default: null } }
+  } })
+  const editor = new Editor({ element: null, extensions: [StarterKit, image], content: { type: 'doc', content: [
+    { type: 'image', attrs: { src: '/assets/51', draftAsset: '51', width: '60%', alt: '我的截图' } },
+    { type: 'paragraph', content: [{ type: 'text', text: '▲「统计」页面', marks: [{ type: 'bold' }] }] },
+    { type: 'image', attrs: { src: '/assets/52', draftAsset: '52' } },
+    { type: 'paragraph', content: [{ type: 'text', text: '▲「我的」页面' }] },
+  ] } })
+  editor.registerPlugin(history())
+  return editor
+}
+
+it('对话按正文块标记配图，仅发送图片说明和周围文字', () => {
+  const editor = illustratedArticle()
+  expect(chatContext(editor.state).blocks).toEqual([
+    { id: 0, kind: 'image', text: '我的截图' }, { id: 1, kind: 'paragraph', text: '▲「统计」页面' },
+    { id: 2, kind: 'image', text: '' }, { id: 3, kind: 'paragraph', text: '▲「我的」页面' },
+  ])
+  editor.commands.selectAll()
+  expect(editCommand(editor.state, 'format', '', '').request.blocks?.[0]).toEqual({ id: 0, kind: 'other', text: '' })
+  editor.destroy()
+})
+
+it('统计和我的配图放反时只交换完整图片节点，保留图注和格式，一次撤销', () => {
+  const editor = illustratedArticle()
+  const original = editor.state.doc
+  const [mine, statsCaption, stats, mineCaption] = original.content.content
+  expect(applyChatImageEdit(editor, { type: 'image_edit', mode: 'swap', source: 2, target: 0 })).toContain('互换')
+  expect(editor.state.doc.content.content).toEqual([stats, statsCaption, mine, mineCaption])
+  undo(editor.state, editor.view.dispatch)
+  expect(editor.state.doc.eq(original)).toBe(true)
+  editor.destroy()
+})
+
+it('把配图移到指定块前后，跨段移动时正确处理偏移', () => {
+  const editor = illustratedArticle()
+  const [a, b, c, d] = editor.state.doc.content.content
+  applyChatImageEdit(editor, { type: 'image_edit', mode: 'after', source: 0, target: 2 })
+  expect(editor.state.doc.content.content).toEqual([b, c, a, d])
+  applyChatImageEdit(editor, { type: 'image_edit', mode: 'before', source: 2, target: 0 })
+  expect(editor.state.doc.content.content).toEqual([a, b, c, d])
+  expect(applyChatImageEdit(editor, { type: 'image_edit', mode: 'before', source: 0, target: 1 })).toContain('已在')
+  editor.destroy()
+})
+
+it('拒绝把图注当成图片互换或引用不存在的块', () => {
+  const editor = illustratedArticle()
+  const original = editor.state.doc
+  for (const target of [0, 1, 9]) {
+    expect(() => applyChatImageEdit(editor, { type: 'image_edit', mode: 'swap', source: 0, target })).toThrow('配图')
+  }
+  expect(editor.state.doc).toBe(original)
+  editor.destroy()
 })

@@ -32,8 +32,9 @@ export async function runChat(path: ApiPath, request: ChatRequest, signal: Abort
         if (billing) throw new ApiError('重复收到对话结算结果，请核对点数流水。', 502)
         billing = event.credit
       }
-    } else if (event.type === 'reply' || event.type === 'clarify' || event.type === 'action' || event.type === 'settings') {
+    } else if (event.type === 'reply' || event.type === 'clarify' || event.type === 'action' || event.type === 'settings' || event.type === 'image_edit') {
       if (result || (event.type === 'action' && !request.skills.includes(event.skill)) ||
+        (event.type === 'image_edit' && event.mode === 'replace' && !request.can_replace_image) ||
         (event.type === 'settings' && (!request.settings || event.cover_prompt && (!request.platform || !request.skills.includes('image'))))) {
         throw new ApiError('对话结果无效，请重试。', 502)
       }

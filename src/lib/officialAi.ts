@@ -29,6 +29,7 @@ export interface ChatSettingsChange {
 }
 
 export interface ChatRequest {
+  can_replace_image?: boolean
   settings?: { digest?: string; content_source_url?: string; comments: CommentSetting; has_cover: boolean }
   operation: 'chat'
   instruction: string
@@ -41,7 +42,16 @@ export interface ChatRequest {
   history: { user: string; reply: string }[]
 }
 
+export interface ChatImageEdit {
+  type: 'image_edit'
+  mode: 'swap' | 'before' | 'after'
+  source: number
+  target: number
+}
+
 export type ChatResult =
+  | ChatImageEdit
+  | { type: 'image_edit'; mode: 'replace'; source: number }
   | ChatSettingsChange
   | { type: 'reply' | 'clarify'; text: string }
   | { type: 'action'; skill: ChatSkill; instruction: string }
@@ -185,6 +195,13 @@ function parseChatEvent(value: unknown): ChatEvent | undefined {
     }
     if ((value.type === 'reply' || value.type === 'clarify') && typeof value.text === 'string' && value.text.trim()) {
       return { type: value.type, text: value.text }
+    }
+    if (value.type === 'image_edit') {
+      const { mode, source, target } = value
+      if (mode === 'replace' && blockID(source) && target === undefined) return { type: 'image_edit', mode, source }
+      if ((mode === 'swap' || mode === 'before' || mode === 'after') && blockID(source) && blockID(target) && source !== target) {
+        return { type: 'image_edit', mode, source, target }
+      }
     }
     if (value.type === 'settings') {
       const { digest, content_source_url, comments, cover_prompt } = value
