@@ -9,18 +9,22 @@ export function bodyRanges(doc: Node) {
 
 export function resolveIssue(doc: Node, issue: AIIssue, ranges: Map<number, BlockRange>): BlockRange | undefined {
   const scope = issue.block === undefined ? undefined : ranges.get(issue.block)
-  if (!scope || issue.field !== 'body' || scope.from >= scope.to || !issue.quote) return
+  if (scope && issue.field === 'body') return resolveQuote(doc, scope, issue.quote)
+}
+
+export function resolveQuote(doc: Node, scope: BlockRange, quote: string): BlockRange | undefined {
+  if (scope.from >= scope.to || !quote) return
   let found: BlockRange | undefined
   let ambiguous = false
   doc.nodesBetween(scope.from, scope.to, (node, pos) => {
     if (!node.isTextblock) return
     const text = node.textBetween(0, node.content.size, '', '\uFFFC')
-    const first = text.indexOf(issue.quote)
+    const first = text.indexOf(quote)
     if (first < 0) return false
     const from = pos + 1 + first
-    const to = from + issue.quote.length
+    const to = from + quote.length
     if (from >= scope.from && to <= scope.to) {
-      if (found || text.indexOf(issue.quote, first + 1) >= 0) ambiguous = true
+      if (found || text.indexOf(quote, first + 1) >= 0) ambiguous = true
       else found = { from, to }
     }
     return false

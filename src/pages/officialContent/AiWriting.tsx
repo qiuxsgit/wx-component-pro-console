@@ -12,7 +12,7 @@ import { insertSourceImages, writingInstruction } from './writingImages'
 import { ComposeDialog, ImageAttachment } from './ComposeDialog'
 import { totalPoints } from './aiChat'
 import { styleCommand } from './articlePresets'
-import { applyChatImageEdit, chatContext, editCommand, skillResult } from './chatEditing'
+import { applyChatDelete, applyChatImageEdit, canDeleteText, chatContext, editCommand, skillResult } from './chatEditing'
 import { chatImagePlan, isDirectImageRequest, type ImagePlan } from './imagePlan'
 import { thumbnail } from './articleArt'
 import { buildBrief, imageError, pendingImages, type SourceImage, type Turn } from './guidedCompose'
@@ -78,6 +78,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, settings,
   const options = (Object.keys(skills) as Skill[]).filter(key =>
     (key !== 'image' || platform) && (key !== 'compose' || compose) && (key !== 'write' || !selected))
   const imageSkill = skill === 'continue' ? 'continue' : selected || skill === 'rewrite' ? 'rewrite' : 'write'
+  const deleting = !skill && !empty && canDeleteText(text.trim())
   const needsText = skill !== 'image' && skill !== 'review' && skill !== 'format'
   const disabled = busy || (needsText && !text.trim() && !(skill === 'compose' && asking && vision && pending.length))
 
@@ -185,11 +186,14 @@ export function AiWriting({ path, editor, ai, locked, platform, title, settings,
         const history = messages.filter(item => !item.error && !item.failed && (item.reply || item.output)).map(item => ({
           user: item.user, reply: [item.action && skills[item.action].label, item.output, item.reply].filter(Boolean).join('\n'),
         }))
-        const prompt = pending.length ? instruction + '\n（本轮附有 ' + pending.length + ' 张图片，写作技能可以参考附图。用户要求新增原图时，提示点击「插入正文」。）' : instruction
+        const screenshots = deleting && pending.length ? await previews(pending) : undefined
+        const prompt = !screenshots && pending.length ? instruction + '\n（本轮附有 ' + pending.length + ' 张图片，写作技能可以参考附图。用户要求新增原图时，提示点击「插入正文」。）' : instruction
         const result = await ai.chat({ operation: 'chat', title, settings, instruction: prompt, history, skills: options,
-          can_replace_image: images.length === 1 && !compose, ...chatContext(state) },
+          can_delete_text: deleting, image_previews: screenshots,
+          can_replace_image: !screenshots && images.length === 1 && !compose, ...chatContext(state) },
           chatCredit => update({ chatCredit }), send)
         checkTarget()
+        if (result.type === 'delete_text') return update({ reply: applyChatDelete(editor, state, result) })
         if (result.type === 'image_edit') {
           if (result.mode !== 'replace') return update({ reply: applyChatImageEdit(editor, result) })
           setPreparing(true)
@@ -318,6 +322,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, settings,
               setError('')
             }} />)}
         </div>
+        {deleting && <small className="subtle">发送时会将截图缩略图交给对话模型定位原文，可能增加点数消耗。</small>}
         <div className="oa-chat-photo-actions">
           <Tooltip title="将缩略图发给写作模型，按输入要求生成文案">
             <Button type="link" size="small" disabled={busy} onClick={() => void submit('vision')}>看图{skills[imageSkill].label}</Button>

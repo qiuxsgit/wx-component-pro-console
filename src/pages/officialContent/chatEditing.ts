@@ -2,9 +2,10 @@ import { closeHistory } from '@tiptap/pm/history'
 import type { Editor } from '@tiptap/react'
 import type { EditorState } from '@tiptap/pm/state'
 import { ApiError } from '../../lib/api'
-import type { AIRequest, ChatImageEdit, ChatSettingsChange, ChatSkill } from '../../lib/officialAi'
+import type { AIRequest, ChatDeleteText, ChatImageEdit, ChatSettingsChange, ChatSkill } from '../../lib/officialAi'
 import { commentLabels, type Article, type CommentSetting } from '../../lib/officialContent'
 import { aiTarget, continuationTarget, documentBlocks, rewriteTarget, selectedAiText } from './aiEditor'
+import { resolveQuote } from './aiReview'
 import type { AiEditingState } from './useAiEditing'
 
 export function chatContext(state: EditorState) {
@@ -16,6 +17,38 @@ export function chatContext(state: EditorState) {
     blocks: target.blocks, selection: selectedAiText(target),
     cursor: Math.min(state.selection.$from.index(0), state.doc.childCount - 1),
   }
+}
+
+export function canDeleteText(instruction: string) {
+  const verb = /删(?!除线)|去掉|移除|去除|清除|拿掉|抹掉/.exec(instruction)
+  if (!verb || /[吗呢？?]$/.test(instruction)) return false
+  return !/不$|(?:不要|不用|别|不必|不想|不能|无需|是否|分析|讨论).{0,6}$/.test(instruction.slice(0, verb.index))
+}
+
+export function applyChatDelete(editor: Editor, sent: EditorState, edit: ChatDeleteText) {
+  const { doc, selection } = sent
+  if (editor.state.doc !== doc) throw new ApiError('文章已修改，请重新发送。', 409)
+  const block = documentBlocks(doc)[edit.block]
+  if (!block || block.kind === 'other' || !edit.quote.trim()) throw new ApiError('请选中要删除的正文文字。', 400)
+
+  const selected = selection.$from.index(0) === edit.block && doc.textBetween(selection.from, selection.to, '\n') === edit.quote
+  const range = selected ? selection : resolveQuote(doc, block, edit.quote)
+  if (!range) throw new ApiError('无法唯一定位要删除的文字，请选中原文后重试。', 400)
+  let { from, to } = range
+  doc.nodesBetween(from, to, node => {
+    if (node.attrs.card || node.type.name === 'image') throw new ApiError('请只选择文字，避开图片、小程序入口和公众号名片。', 400)
+  })
+  // 删除完整段落时连同段落节点一起移除，保留其他段落的样式。
+  const start = doc.resolve(from)
+  const end = doc.resolve(to)
+  if (start.depth === 1 && end.depth === 1 && !start.parentOffset && end.parentOffset === end.parent.content.size) {
+    from = start.before()
+    to = end.after()
+  }
+  editor.view.dispatch(closeHistory(editor.state.tr).delete(from, to))
+  editor.view.dispatch(closeHistory(editor.state.tr))
+  const excerpt = [...edit.quote]
+  return '已删除「' + (excerpt.length > 24 ? excerpt.slice(0, 24).join('') + '…' : edit.quote) + '」。可撤销。'
 }
 
 export function applyChatImageEdit(editor: Editor, edit: ChatImageEdit) {

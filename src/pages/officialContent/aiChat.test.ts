@@ -117,3 +117,19 @@ it('只有本轮允许用附件替换时才接受换图指令', async () => {
   stream(edit, result, done)
   await expect(runChat('/content', { ...request, blocks }, signal, vi.fn())).rejects.toThrow()
 })
+
+it('截图删除需本轮允许、流结束且结算成功，保留第零块', async () => {
+  const edit = { type: 'delete_text', block: 0, quote: '后台操作提示' }
+  const req = { ...request, instruction: '去掉这段内容', can_delete_text: true,
+    image_previews: ['data:image/jpeg;base64,abc'], blocks: [{ id: 0, kind: 'paragraph', text: edit.quote }] }
+  const fetch = stream(edit, result, done)
+  await expect(runChat('/content', req, signal, vi.fn())).resolves.toEqual(edit)
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(req)
+  stream(edit, result, done)
+  await expect(runChat('/content', request, signal, vi.fn())).rejects.toThrow()
+  for (const events of [[edit, done], [edit, result], [edit, edit, result, done],
+    [{ ...edit, block: -1 }, result, done], [{ ...edit, quote: '' }, result, done]]) {
+    stream(...events)
+    await expect(runChat('/content', req, signal, vi.fn())).rejects.toThrow()
+  }
+})

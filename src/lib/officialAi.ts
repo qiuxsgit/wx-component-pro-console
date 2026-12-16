@@ -29,6 +29,8 @@ export interface ChatSettingsChange {
 }
 
 export interface ChatRequest {
+  can_delete_text?: boolean
+  image_previews?: string[]
   can_replace_image?: boolean
   settings?: { digest?: string; content_source_url?: string; comments: CommentSetting; has_cover: boolean }
   operation: 'chat'
@@ -49,7 +51,10 @@ export interface ChatImageEdit {
   target: number
 }
 
+export type ChatDeleteText = { type: 'delete_text'; block: number; quote: string }
+
 export type ChatResult =
+  | ChatDeleteText
   | ChatImageEdit
   | { type: 'image_edit'; mode: 'replace'; source: number }
   | ChatSettingsChange
@@ -195,6 +200,9 @@ function parseChatEvent(value: unknown): ChatEvent | undefined {
     }
     if ((value.type === 'reply' || value.type === 'clarify') && typeof value.text === 'string' && value.text.trim()) {
       return { type: value.type, text: value.text }
+    }
+    if (value.type === 'delete_text' && blockID(value.block) && typeof value.quote === 'string' && value.quote.trim()) {
+      return { type: 'delete_text', block: value.block, quote: value.quote }
     }
     if (value.type === 'image_edit') {
       const { mode, source, target } = value

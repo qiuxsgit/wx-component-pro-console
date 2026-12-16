@@ -3,7 +3,8 @@ import { history, undo } from '@tiptap/pm/history'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { expect, it } from 'vitest'
-import { applyChatImageEdit, chatContext, editCommand, settingsChange, skillResult } from './chatEditing'
+import { articleCardNodes } from './ArticleCardNode'
+import { applyChatDelete, applyChatImageEdit, canDeleteText, chatContext, editCommand, settingsChange, skillResult } from './chatEditing'
 import { editFields, platformArticleInput } from './draftEditing'
 
 function article() {
@@ -107,4 +108,70 @@ it('拒绝把图注当成图片互换或引用不存在的块', () => {
   }
   expect(editor.state.doc).toBe(original)
   editor.destroy()
+})
+
+it('只在明确提到删除时允许定位截图，不把普通提问或换图当成删除请求', () => {
+  for (const instruction of ['去掉这段内容 你直接做掉就行了', '把文章最后一段删掉', '删除选中文字', '去掉最后的建议', '把不相关的这段删掉']) {
+    expect(canDeleteText(instruction)).toBe(true)
+  }
+  for (const instruction of ['帮我看下截图', '替换第一张配图', '不要删除这段', '这段应该删掉吗？', '要不要删掉这段', '帮我分析一下删除这段的利弊', '删除线怎么用', '不删这段']) {
+    expect(canDeleteText(instruction)).toBe(false)
+  }
+})
+
+it('删除截图对应的整段，不留空行，保留相邻图片和样式并可一次撤销', () => {
+  const editor = illustratedArticle()
+  const sent = editor.state
+  editor.commands.setTextSelection(3)
+  expect(applyChatDelete(editor, sent, { type: 'delete_text', block: 3, quote: '▲「我的」页面' })).toContain('可撤销')
+  expect(editor.state.doc.content.content).toEqual(sent.doc.content.content.slice(0, 3))
+  undo(editor.state, editor.view.dispatch)
+  expect(editor.state.doc.eq(sent.doc)).toBe(true)
+  editor.destroy()
+})
+
+it('局部删除保留格式，拒绝过期、缺失、重复和非文字目标', () => {
+  const editor = illustratedArticle()
+  const sent = editor.state
+  const edit = { type: 'delete_text', block: 1, quote: '统计' } as const
+  expect(() => applyChatDelete(editor, sent, { ...edit, block: 0, quote: '我的截图' })).toThrow()
+  expect(() => applyChatDelete(editor, sent, { ...edit, quote: '未找到' })).toThrow()
+  applyChatDelete(editor, sent, edit)
+  expect(editor.state.doc.child(1).textContent).toBe('▲「」页面')
+  expect(editor.state.doc.child(1).firstChild?.marks[0].type.name).toBe('bold')
+  expect(() => applyChatDelete(editor, sent, { ...edit, quote: '页面' })).toThrow()
+  editor.view.dispatch(editor.state.tr.insertText('页面', 2))
+  expect(() => applyChatDelete(editor, editor.state, { ...edit, quote: '页面' })).toThrow()
+  editor.destroy()
+})
+
+it('删除发送时的跨段文字选区，光标移动不改变目标', () => {
+  const editor = article()
+  editor.commands.setTextSelection({ from: 3, to: 7 })
+  const sent = editor.state
+  editor.commands.setTextSelection(1)
+  applyChatDelete(editor, sent, { type: 'delete_text', block: 0, quote: '段\n第' })
+  expect(editor.state.doc.textContent).toBe('第一二段')
+  editor.destroy()
+})
+
+it('即使模型照抄了选区文字，也不连带删除选区中的图片和小程序入口', () => {
+  const editor = new Editor({ element: null, extensions: [StarterKit, ...articleCardNodes], content: { type: 'doc', content: [
+    { type: 'paragraph', content: [
+      { type: 'text', text: '前' }, { type: 'articleLink', attrs: { card: { kind: 'text', title: '记账' } } }, { type: 'text', text: '后' },
+    ] },
+  ] } })
+  editor.commands.selectAll()
+  const sent = editor.state
+  expect(() => applyChatDelete(editor, sent, { type: 'delete_text', block: 0, quote: '前后' })).toThrow('小程序')
+  expect(editor.state.doc).toBe(sent.doc)
+  editor.destroy()
+
+  const illustrated = illustratedArticle()
+  illustrated.commands.setTextSelection({ from: 2, to: illustrated.state.doc.content.size - 1 })
+  const selection = chatContext(illustrated.state)
+  expect(() => applyChatDelete(illustrated, illustrated.state, {
+    type: 'delete_text', block: selection.cursor, quote: selection.selection!,
+  })).toThrow('图片')
+  illustrated.destroy()
 })
