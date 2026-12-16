@@ -1,5 +1,9 @@
-import { AlignCenterOutlined, AlignLeftOutlined, AlignRightOutlined, BoldOutlined, ClearOutlined, FileImageOutlined, PictureOutlined, FontColorsOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, RedoOutlined, UnderlineOutlined, UndoOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { AlignCenterOutlined, AlignLeftOutlined, AlignRightOutlined, BoldOutlined, ClearOutlined, FileImageOutlined, PictureOutlined, FontColorsOutlined, IdcardOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, RedoOutlined, UnderlineOutlined, UndoOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
 import Image from '@tiptap/extension-image'
+import { NodeSelection } from '@tiptap/pm/state'
+import { previewArticle, type ArticleCard } from '../../lib/articleCards'
+import { CardDialog } from './CardDialog'
+import { articleCardNodes, canInsertCard } from './ArticleCardNode'
 import TextAlign from '@tiptap/extension-text-align'
 import { EditorContent, Extension, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import { closeHistory } from '@tiptap/pm/history'
@@ -39,7 +43,8 @@ function sanitizePastedBody(html: string, path?: ApiPath) {
 
 const AiEditing = Extension.create({ name: 'oaAiEditing', addProseMirrorPlugins: () => [aiHistoryPlugin(), aiRewriteHighlightPlugin(), imageSlotPlugin()] })
 
-export function RichText({ heading, path, platform = false, html, onChange, focused, disabled, locked, onEditor, onContinue, onQuickImage, rewriteTarget, onGenerateImage }: {
+export function RichText({ heading, path, workspaceID, platform = false, html, onChange, focused, disabled, locked, onEditor, onContinue, onQuickImage, rewriteTarget, onGenerateImage }: {
+  workspaceID: string
   heading: ReactNode; path: ApiPath; platform?: boolean; html?: string; onChange: (value: string) => void
   focused: React.RefObject<HTMLDivElement | null>; disabled?: boolean; locked?: boolean
   onEditor: (editor: Editor | null) => void
@@ -49,6 +54,7 @@ export function RichText({ heading, path, platform = false, html, onChange, focu
   onGenerateImage?: () => void
 }) {
   const [original] = useState(html ?? '')
+  const [dialog, setDialog] = useState<'profile' | 'mini'>()
   const originalDoc = useRef<Node | null>(null)
   const [tool, setTool] = useState<'link' | 'image' | 'style'>()
   const [appearance, setAppearance] = useState<ArticleAppearance>({})
@@ -60,8 +66,10 @@ export function RichText({ heading, path, platform = false, html, onChange, focu
   const unsupported = hasUnsupportedBody(original, platform)
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, link: { openOnClick: false, defaultProtocol: 'https' } }),
+      StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, link: { openOnClick: false, defaultProtocol: 'https' },
+        trailingNode: { notAfter: ['articleCard'] } }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }), InlineImage, AiEditing, ...(platform ? [BlockAppearance, TextAppearance] : []),
+      ...articleCardNodes.map(node => node.configure({ path: platform ? path : undefined })),
     ],
     content: sanitizedArticle(original, platform ? path : undefined),
     editable: !locked && !disabled && !unsupported,
@@ -70,6 +78,12 @@ export function RichText({ heading, path, platform = false, html, onChange, focu
       scrollThreshold: { top: 64, bottom: 12, left: 0, right: 0 },
       scrollMargin: { top: 80, bottom: 32, left: 0, right: 0 },
       transformPastedHTML: markup => sanitizePastedBody(markup, platform ? path : undefined),
+      handleClickOn(view, _pos, node, nodePos) {
+        if (!node.attrs.card || !view.editable) return false
+        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, nodePos)))
+        view.focus()
+        return true
+      },
       handleKeyDown(view, event) {
         if (!view.editable || event.key !== '/' || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return false
         const { doc, selection } = view.state
@@ -101,7 +115,10 @@ export function RichText({ heading, path, platform = false, html, onChange, focu
     selector: ({ editor: active }) => {
       if (!active) return null
       const heading = [1, 2, 3, 4, 5, 6].find(level => active.isActive('heading', { level })) ?? 0
+      const selected = active.state.selection
       return {
+        card: selected instanceof NodeSelection ? selected.node.attrs.card as ArticleCard | undefined : undefined,
+        allowMini: canInsertCard(active.state, false), allowProfile: canInsertCard(active.state, true),
         heading, count: Array.from(active.getText().trim()).length, bold: active.isActive('bold'),
         italic: active.isActive('italic'), underline: active.isActive('underline'), bullet: active.isActive('bulletList'),
         ordered: active.isActive('orderedList'), quote: active.isActive('blockquote'),
@@ -114,7 +131,7 @@ export function RichText({ heading, path, platform = false, html, onChange, focu
   if (unsupported || disabled) return <div className="oa-document oa-readonly">
     {heading}
     <Alert type="info" showIcon title={disabled ? '此类微信内容请在微信公众平台编辑' : '原文含特殊排版或嵌入内容，正文仅供预览'} />
-    <div className="oa-rich-body" dangerouslySetInnerHTML={{ __html: sanitizedArticle(original, platform ? path : undefined) }} />
+    <div className="oa-rich-body" dangerouslySetInnerHTML={{ __html: previewArticle(original, platform ? path : undefined) }} />
   </div>
 
   function runSlash(command: SlashCommand | 'literal') {
@@ -227,6 +244,8 @@ export function RichText({ heading, path, platform = false, html, onChange, focu
         {button('右对齐', <AlignRightOutlined aria-hidden />, () => editor.chain().focus().setTextAlign('right').run(), selection?.align === 'right')}
         {platform && button('正文样式', <FontColorsOutlined aria-hidden />, openAppearance)}</div>
       <div>{button('链接', <LinkOutlined aria-hidden />, () => open('link'))}{button('图片', <FileImageOutlined aria-hidden />, () => open('image'))}
+        {button('小程序', <WechatOutlined aria-hidden />, () => setDialog('mini'), undefined, !selection?.allowMini)}
+        {button('公众号', <IdcardOutlined aria-hidden />, () => setDialog('profile'), undefined, !selection?.allowProfile)}
         {onQuickImage && button('快速配图', <PictureOutlined aria-hidden />, onQuickImage)}
         {button('清除格式', <ClearOutlined aria-hidden />, () => {
           const chain = editor.chain().focus().unsetAllMarks().clearNodes().unsetTextAlign()
@@ -234,7 +253,14 @@ export function RichText({ heading, path, platform = false, html, onChange, focu
             .resetAttributes('heading', [...blockKeys]).resetAttributes('image', 'width')
           chain.run()
         })}</div>
+      {selection?.card && !locked && <div className="oa-card-actions">
+        <span>{selection.card.kind === 'profile' ? '公众号名片' : '小程序'} · {selection.card.name}</span>
+        <Button type="link" size="small" onClick={() => setDialog(selection.card?.kind === 'profile' ? 'profile' : 'mini')}>编辑</Button>
+        <Button type="text" danger size="small" onClick={() => editor.chain().focus().deleteSelection().run()}>删除</Button>
+      </div>}
     </div>
+    {dialog && <CardDialog editor={editor} workspaceID={workspaceID} profile={dialog === 'profile'} path={path} platform={platform}
+      onClose={() => { setDialog(undefined); editor.commands.focus() }} />}
     <div className="oa-document">
       {heading}
       <EditorContent editor={editor} className="oa-prosemirror" />

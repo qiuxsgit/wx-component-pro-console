@@ -2,7 +2,8 @@ import { CloseOutlined, EllipsisOutlined, ExportOutlined, FileTextOutlined, Hear
 import { Button, Empty, Modal, Tag, Typography } from 'antd'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ApiPath } from '../../lib/api'
-import { articleSummary, commentLabels, commentSetting, dateText, previewCover, safeExternalURL, sanitizedArticle, statusLabels, type Article, type ContentItem, type PublishJob } from '../../lib/officialContent'
+import { articleSummary, commentLabels, commentSetting, dateText, previewCover, safeExternalURL, statusLabels, type Article, type ContentItem, type PublishJob } from '../../lib/officialContent'
+import { previewArticle } from '../../lib/articleCards'
 
 export function CopyID({ value }: { value?: string }) {
   return value ? <Typography.Text className="oa-id" copyable={{ text: value, tooltips: ['复制', '已复制'] }} title={value}>{value}</Typography.Text> : <span className="subtle">微信未返回</span>
@@ -46,7 +47,7 @@ export function ArticlePreview({ article, path, accountName, accountImage, wecha
   article: Article; path: ApiPath; accountName?: string; accountImage?: string; wechat?: boolean; showEmpty?: boolean
 }) {
   const images = article.image_info?.image_list ?? []
-  const body = useMemo(() => sanitizedArticle(article.content, path), [article.content, path])
+  const body = useMemo(() => previewArticle(article.content, path), [article.content, path])
   const cover = !wechat && article.show_cover_pic === 1 ? previewCover(path, article) : undefined
   const empty = showEmpty && !article.title && !article.author && !body && !images.length && !cover && !article.content_source_url
   return <div className={wechat ? 'oa-phone oa-wechat' : 'oa-phone'}>

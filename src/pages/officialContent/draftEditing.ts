@@ -1,5 +1,6 @@
 import type { Article, PlatformDraft } from '../../lib/officialContent'
 import { inlineStyleAllowed } from './articleTypography'
+import { cardSelector, readCard } from '../../lib/articleCards'
 
 export interface DraftEntry {
   article: Article
@@ -53,6 +54,10 @@ export function hasUnsupportedBody(body?: string, platform = false) {
   if (!body) return false
   const doc = new DOMParser().parseFromString(body, 'text/html')
   return Array.from(doc.body.querySelectorAll('*')).some(node => {
+    if (node.matches(cardSelector)) {
+      const card = readCard(node)
+      return !card || (!platform && !!card.asset)
+    }
     if (!node.matches('p,div,span,br,b,strong,i,em,u,s,strike,a,ul,ol,li,blockquote,h1,h2,h3,h4,h5,h6,hr,img,code,pre')) return true
     const style = node.getAttribute('style')?.trim()
     if (!style) return false

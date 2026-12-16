@@ -18,7 +18,10 @@ export function editCommand(state: EditorState, skill: Exclude<ChatSkill, 'compo
     const target = rewriteTarget(state)
     request.selection = selectedAiText(target)
     let hasImage = false
-    target.doc.nodesBetween(target.from, target.to, node => { if (node.type.name === 'image') hasImage = true })
+    target.doc.nodesBetween(target.from, target.to, node => {
+      if (node.attrs.card) throw new ApiError('选区含有小程序入口或公众号名片，请只选择要改写的文字。', 400)
+      if (node.type.name === 'image') hasImage = true
+    })
     if (hasImage) throw new ApiError('选区含有图片，请只选择要改写的文字。', 400)
     if (!request.selection) throw new ApiError('请先选中要修改的文字，或点击一个有文字的段落。', 400)
     return { request, target }

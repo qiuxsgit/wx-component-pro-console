@@ -45,6 +45,7 @@ export interface ContentItem {
 }
 
 export interface Draft extends ContentItem {
+  card_warning?: string
   media_id: string
   revision?: string
   articles: Article[]
@@ -134,7 +135,8 @@ export function wechatImage(value?: string) {
 }
 
 export function sanitizedArticle(html = '', path?: ApiPath) {
-  const clean = DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'], RETURN_DOM_FRAGMENT: true })
+  const clean = DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, ADD_TAGS: ['mp-miniprogram', 'mp-common-profile'],
+    FORBID_TAGS: ['style', 'form', 'input', 'button'], RETURN_DOM_FRAGMENT: true })
   if (!clean) return ''
   clean.querySelectorAll<HTMLElement>('[style]').forEach(node => {
     for (const property of Array.from(node.style)) {

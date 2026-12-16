@@ -128,6 +128,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
   const [notice, setNotice] = useState('')
   const [failure, setFailure] = useState('')
   const [refreshRequired, setRefreshRequired] = useState(false)
+  const [cardWarning, setCardWarning] = useState('')
   const [fieldError, setFieldError] = useState<{ field: InvalidField; message: string }>()
   const [editor, setEditor] = useState<Editor | null>(null)
   const [continuePrompt, setContinuePrompt] = useState<string>()
@@ -252,6 +253,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
           setEntries(list)
           switchTo(Math.min(index, list.length - 1), list)
           setRefreshRequired(false)
+          setCardWarning('')
           setNotice(platform ? '已重新读取平台草稿' : '已重新读取微信草稿')
         }, cause => setFailure(errorText(cause))).finally(() => setSaving(false))
       }
@@ -319,7 +321,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
     if (!item.article.title?.trim()) return { field: 'title', message: '请输入文章标题' }
     const markup = item.article.content ?? ''
     const doc = new DOMParser().parseFromString(markup, 'text/html')
-    if (!doc.body.textContent?.trim() && !doc.body.querySelector('img,video,audio,iframe,mpvoice,mpvideo')) return { field: 'body', message: '请输入正文' }
+    if (!doc.body.textContent?.trim() && !doc.body.querySelector('img,video,audio,iframe,mpvoice,mpvideo,mp-miniprogram,mp-common-profile')) return { field: 'body', message: '请输入正文' }
     if (!item.article.thumb_media_id && !item.article.cover_asset_id && !item.cover) return { field: 'cover', message: '请上传或选择封面' }
     if (item.article.content_source_url?.trim() && !safeExternalURL(item.article.content_source_url.trim())) {
       return { field: 'source', message: '请输入以 http:// 或 https:// 开头的原文链接' }
@@ -427,6 +429,12 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
         } })
       }
       notifyContent(path, 'wechat-drafts')
+      if (saved.card_warning) {
+        setCardWarning(`${saved.card_warning} 微信草稿 ID ${saved.media_id}`)
+        setRefreshRequired(true)
+        if (base && saved.media_id !== base.media_id) setBase({ ...base, media_id: saved.media_id })
+        return
+      }
       if (saved.media_id !== base?.media_id) {
         await navigate(draftEditorPath(path, saved.media_id), { replace: true, state: { fromSave: true } })
         return
@@ -695,8 +703,9 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
         }} />}
       <main className="oa-editor-body">
         <div className="oa-editor-paper">
+          {cardWarning && <Alert className="oa-editor-alert" type="warning" showIcon title={cardWarning} />}
           {(failure || platformDraft?.push_error) && <Alert className="oa-editor-alert" type="error" showIcon title={failure || platformDraft?.push_error} />}
-          <RichText key={generation} heading={heading} path={path} platform={platform} html={entry.article.content} focused={body} disabled={unsupportedArticle}
+          <RichText key={generation} heading={heading} path={path} workspaceID={workspace.tenant_id} platform={platform} html={entry.article.content} focused={body} disabled={unsupportedArticle}
             locked={saving || pushing || readOnly || refreshRequired}
             onEditor={setEditor} rewriteTarget={ai.rewriteTarget} onGenerateImage={canGenerateImage ? () => setImagePurpose('body') : undefined}
             onQuickImage={platform && !readOnly && !saving && !pushing && !refreshRequired && !aiBusy ? quickImage : undefined}
