@@ -6,6 +6,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError, errorText, type ApiPath } from '../../lib/api'
 import { authorizerPath, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
+import type { ChatSettingsChange } from '../../lib/officialAi'
 import { commentSetting, contentPath, dateText, draftAssetURL, draftEditorPath, notifyContent, platformDraftEditorPath, platformDraftPath, previewCover, safeExternalURL, uploadContentFile, uploadDraftAsset, type Article, type Capabilities, type CommentSetting, type Draft, type PlatformDraft, type PublishJob } from '../../lib/officialContent'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError, WeChatAccountHeading } from '../../ui'
@@ -16,6 +17,7 @@ import { AiComparison, RewriteModal } from './AiResults'
 import { AiPopup } from './AiPopup'
 import { AiThinking } from './AiThinking'
 import { AiWriting } from './AiWriting'
+import { commentFields, settingsChange } from './chatEditing'
 import { aiTarget, continuationTarget } from './aiEditor'
 import { ConfirmAction } from './ContentActions'
 import { contentDetail } from './ContentList'
@@ -24,7 +26,7 @@ import { CoverPicker } from './CoverPicker'
 import { ImageGeneration } from './ImageGeneration'
 import { ImageSuggestion } from './ImageSuggestion'
 import { bodyPlan, type ImagePlan } from './imagePlan'
-import { imageCost, type ImagePurpose } from './imageJob'
+import { imageCost, pendingImageJob, type ImagePurpose } from './imageJob'
 import { slotPosition } from './imageSlot'
 import { startImage, useImagePolling } from './useImagePolling'
 import { editFields, platformArticleInput, platformDraftState, stageArticle, targetDraftSave, type DraftEntry } from './draftEditing'
@@ -212,6 +214,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
   }, [dirty])
 
   function update(change: Partial<Article>) {
+    if (ai.chatting) ai.stop()
     setEntry(previous => ({ ...previous, article: { ...previous.article, ...change } }))
     setNotice('')
     setFieldError(undefined)
@@ -388,9 +391,9 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
     setNotice('已保存到平台草稿')
   }
 
-  async function save(generate?: ImagePlan) {
+  async function save(generate?: ImagePlan, currentEntry = entry) {
     const mode = targetDraftSave(base?.media_id, base?.articles.length ?? 0, entries.length)
-    const current = stageArticle(entries, index, entry)
+    const current = stageArticle(entries, index, currentEntry)
     const indices = mode === 'update' ? [index] : current.map((_, i) => i)
     if (!platform && !checkRequired(current, indices)) return
     ai.stop()
@@ -503,13 +506,24 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
     })
   }
 
-  function generateCover(prompt: string) {
+  function applyChatSettings(result: ChatSettingsChange) {
+    if (result.cover_prompt && (coverPlan?.submitting || pendingImageJob(coverPlan?.job?.state))) {
+      throw new ApiError('封面正在生成，请等待完成后再试。', 409)
+    }
+    const { patch, reply } = settingsChange(result)
+    update(patch)
+    // 新篇生图会立即保存，需带上本轮刚写入的设置。
+    if (result.cover_prompt) generateCover(result.cover_prompt, { ...entry, article: { ...entry.article, ...patch } })
+    return reply
+  }
+
+  function generateCover(prompt: string, currentEntry = entry) {
     setImagePurpose(undefined)
     const plan: ImagePlan = { id: coverPlan?.id ?? crypto.randomUUID(), purpose: 'cover', prompt,
       requestID: coverPlan?.prompt === prompt ? coverPlan.requestID : undefined }
     if (coverPlan) changeImage(coverPlan.id, { ...plan, job: undefined, error: undefined })
     else suggestImages([plan])
-    void generateImage(plan)
+    void generateImage(plan, currentEntry)
   }
 
   function setCoverAsset(asset: string) {
@@ -536,11 +550,11 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
     }
   }
 
-  async function generateImage(plan: ImagePlan) {
+  async function generateImage(plan: ImagePlan, currentEntry = entry) {
     setNotice('')
     if (!platformDraft || !entry.article.id) {
       changeImage(plan.id, { submitting: true })
-      await save(plan)
+      await save(plan, currentEntry)
       changeImage(plan.id, { submitting: false })
       return
     }
@@ -574,8 +588,10 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
   }
 
   function adoptGeneratedImage(id: string) {
-    if (imagePurpose === 'cover') setCoverAsset(id)
-    else if (editor?.isEditable) {
+    if (imagePurpose === 'cover') {
+      if (ai.chatting) ai.stop()
+      setCoverAsset(id)
+    } else if (editor?.isEditable) {
       editor.chain().focus().insertContent({ type: 'image', attrs: { src: draftAssetURL(path, id), draftAsset: id, alt: '' } }).run()
     }
     setImagePurpose(undefined)
@@ -691,7 +707,9 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
         </div>}
       </aside>
       {showChat && editor && <AiWriting path={path} onChatImage={generateChatImage} key={generation} editor={editor} ai={ai} locked={aiLocked} platform={platform}
-        title={entry.article.title ?? ''} hasCover={!!coverURL} caretPopupVisible={caretPopupVisible}
+        title={entry.article.title ?? ''} onSettings={applyChatSettings}
+        settings={{ digest: entry.article.digest, content_source_url: entry.article.content_source_url, comments: commentSetting(entry.article), has_cover: !!coverURL }}
+        caretPopupVisible={caretPopupVisible}
         locateTitle={(from, to) => { title.current?.focus(); title.current?.setSelectionRange(from, to) }}
         onCompose={(request, images, onQuestion) => {
           composeSeed.current = { title: entry.article.title, digest: entry.article.digest }
@@ -718,10 +736,14 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
           <fieldset disabled={saving || pushing || readOnly || refreshRequired}>
             <div className="oa-settings-cover">
               <CoverPicker key={generation} path={path} cover={coverURL} focused={coverField} disabled={saving || pushing || readOnly || refreshRequired}
-                canSelect={canPush} onGenerate={platform ? () => setImagePurpose('cover') : undefined}
+                canSelect={canPush} onGenerate={platform ? () => {
+                  if (ai.chatting) ai.stop()
+                  setImagePurpose('cover')
+                } : undefined}
                 plan={coverPlan} original={entry.coverOriginal ?? entry.cover ?? entry.article.cover_asset_id}
                 onDismiss={() => { if (coverPlan) changeImage(coverPlan.id) }}
                 onCrop={(file, coverOriginal) => {
+                  if (ai.chatting) ai.stop()
                   if (coverPlan) changeImage(coverPlan.id)
                   setEntry(previous => ({
                     article: { ...previous.article, thumb_media_id: '', thumb_url: '', ...(platform ? { cover_asset_id: '' } : {}) },
@@ -730,6 +752,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
                   setFieldError(undefined)
                 }}
                 onSelect={item => {
+                  if (ai.chatting) ai.stop()
                   if (coverPlan) changeImage(coverPlan.id)
                   setEntry(previous => ({ article: { ...previous.article, thumb_media_id: item.media_id, thumb_url: '', ...(platform ? { cover_asset_id: '' } : {}) } }))
                   setFieldError(undefined)
@@ -745,7 +768,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
             <div className="oa-setting"><h3 id="oa-comment-label">留言</h3>
               <Radio.Group optionType="button" size="small" aria-labelledby="oa-comment-label" value={commentSetting(entry.article)} onChange={event => {
                 const value = event.target.value as CommentSetting
-                update({ need_open_comment: value === 'off' ? 0 : 1, only_fans_can_comment: value === 'fans' ? 1 : 0 })
+                update(commentFields(value))
               }}>
                 <Radio.Button value="off">关闭</Radio.Button>
                 <Radio.Button value="all">所有人</Radio.Button>

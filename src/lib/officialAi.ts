@@ -1,4 +1,5 @@
 import { ApiError, postEventStream, type ApiPath } from './api'
+import { safeExternalURL, type CommentSetting } from './officialContent'
 
 export type AIStage = 'write' | 'continue' | 'format' | 'review'
 export type AIOperation = AIStage | 'draft' | 'compose'
@@ -19,7 +20,16 @@ export interface AIRequest {
 
 const chatSkills = ['compose', 'write', 'rewrite', 'continue', 'review', 'format', 'image'] as const
 export type ChatSkill = typeof chatSkills[number]
+export interface ChatSettingsChange {
+  type: 'settings'
+  digest?: string
+  content_source_url?: string
+  comments?: CommentSetting
+  cover_prompt?: string
+}
+
 export interface ChatRequest {
+  settings?: { digest?: string; content_source_url?: string; comments: CommentSetting; has_cover: boolean }
   operation: 'chat'
   instruction: string
   platform?: boolean
@@ -32,6 +42,7 @@ export interface ChatRequest {
 }
 
 export type ChatResult =
+  | ChatSettingsChange
   | { type: 'reply' | 'clarify'; text: string }
   | { type: 'action'; skill: ChatSkill; instruction: string }
 
@@ -174,6 +185,17 @@ function parseChatEvent(value: unknown): ChatEvent | undefined {
     }
     if ((value.type === 'reply' || value.type === 'clarify') && typeof value.text === 'string' && value.text.trim()) {
       return { type: value.type, text: value.text }
+    }
+    if (value.type === 'settings') {
+      const { digest, content_source_url, comments, cover_prompt } = value
+      if ((digest !== undefined || content_source_url !== undefined || comments !== undefined || cover_prompt !== undefined) &&
+        (digest === undefined || typeof digest === 'string' && [...digest].length <= 128 && digest === digest.trim()) &&
+        (content_source_url === undefined || content_source_url === '' || typeof content_source_url === 'string' &&
+          new TextEncoder().encode(content_source_url).length <= 1024 && safeExternalURL(content_source_url)) &&
+        (comments === undefined || comments === 'all' || comments === 'fans' || comments === 'off') &&
+        (cover_prompt === undefined || typeof cover_prompt === 'string' && cover_prompt.trim() && new TextEncoder().encode(cover_prompt).length <= 2400)) {
+        return { type: 'settings', digest, content_source_url, comments, cover_prompt }
+      }
     }
     if (value.type === 'action' && typeof value.instruction === 'string' && value.instruction.trim()) {
       const skill = chatSkills.find(name => name === value.skill)

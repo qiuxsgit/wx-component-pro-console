@@ -1,6 +1,7 @@
 import type { EditorState } from '@tiptap/pm/state'
 import { ApiError } from '../../lib/api'
-import type { AIRequest, ChatSkill } from '../../lib/officialAi'
+import type { AIRequest, ChatSettingsChange, ChatSkill } from '../../lib/officialAi'
+import { commentLabels, type Article, type CommentSetting } from '../../lib/officialContent'
 import { aiTarget, continuationTarget, rewriteTarget, selectedAiText } from './aiEditor'
 import type { AiEditingState } from './useAiEditing'
 
@@ -10,6 +11,26 @@ export function chatContext(state: EditorState) {
     blocks: target.blocks, selection: selectedAiText(target),
     cursor: Math.min(state.selection.$from.index(0), state.doc.childCount - 1),
   }
+}
+
+export function commentFields(value: CommentSetting) {
+  return { need_open_comment: value === 'off' ? 0 : 1, only_fans_can_comment: value === 'fans' ? 1 : 0 }
+}
+
+export function settingsChange({ digest, content_source_url, comments, cover_prompt }: ChatSettingsChange) {
+  const patch: Partial<Article> = comments ? commentFields(comments) : {}
+  const lines: string[] = []
+  if (digest !== undefined) {
+    patch.digest = digest
+    lines.push(digest ? '已写入摘要「' + digest + '」' : '已清空摘要')
+  }
+  if (content_source_url !== undefined) {
+    patch.content_source_url = content_source_url
+    lines.push(content_source_url ? '已设置原文链接 ' + content_source_url : '已清空原文链接')
+  }
+  if (comments) lines.push(comments === 'off' ? '已关闭留言' : '已设置为' + commentLabels[comments])
+  if (cover_prompt) lines.push('已发起封面生成，成功后会自动设为封面。')
+  return { patch, reply: lines.join('\n') }
 }
 
 export function editCommand(state: EditorState, skill: Exclude<ChatSkill, 'compose' | 'image'>, instruction: string, title: string) {

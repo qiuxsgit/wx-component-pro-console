@@ -3,7 +3,7 @@ import { Alert, Button, Image, Modal, Tooltip } from 'antd'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ApiError, errorText, type ApiPath } from '../../lib/api'
-import type { AICreditProgress, AIRequest } from '../../lib/officialAi'
+import type { AICreditProgress, AIRequest, ChatRequest, ChatSettingsChange } from '../../lib/officialAi'
 import { formatCredits } from '../../lib/workspaceCredits'
 import { AiChatInput, skills, type AiChatInputHandle, type Skill } from './AiChatInput'
 import { AiResults, ChatOutput } from './AiResults'
@@ -47,8 +47,10 @@ function cost({ chatCredit, skillCredit, previousCharges = [] }: Message) {
     : '本次消耗 ' + formatCredits(total) + ' 点'
 }
 
-export function AiWriting({ path, editor, ai, locked, platform, title, hasCover, onCompose, onChatImage, locateTitle, caretPopupVisible }: {
-  path: ApiPath; editor: Editor; ai: AiEditing; locked: boolean; platform: boolean; title: string; hasCover: boolean
+export function AiWriting({ path, editor, ai, locked, platform, title, settings, onSettings, onCompose, onChatImage, locateTitle, caretPopupVisible }: {
+  path: ApiPath; editor: Editor; ai: AiEditing; locked: boolean; platform: boolean; title: string
+  settings: NonNullable<ChatRequest['settings']>
+  onSettings: (result: ChatSettingsChange) => string
   onChatImage: (plan: ImagePlan) => void
   onCompose: (request: AIRequest, images: SourceImage[], onQuestion: (text: string) => void) => Promise<boolean>
   locateTitle: (from: number, to: number) => void; caretPopupVisible: boolean
@@ -184,9 +186,10 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
           user: item.user, reply: [item.action && skills[item.action].label, item.output, item.reply].filter(Boolean).join('\n'),
         }))
         const prompt = pending.length ? instruction + '\n（本轮附有 ' + pending.length + ' 张图片，写作技能可以参考附图。用户要求用原图配图时，提示点击「插入正文」。）' : instruction
-        const result = await ai.chat({ operation: 'chat', title, instruction: prompt, history, skills: options, ...chatContext(state) },
+        const result = await ai.chat({ operation: 'chat', title, settings, instruction: prompt, history, skills: options, ...chatContext(state) },
           chatCredit => update({ chatCredit }), send)
         checkTarget()
+        if (result.type === 'settings') return update({ reply: onSettings(result) })
         if (result.type !== 'action') {
           if (result.type === 'clarify') restoreMaterials()
           return update({ reply: result.text })
@@ -264,7 +267,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
     }}>
       {!messages.length && <div className="oa-chat-intro">
         <strong>{empty ? '今天想写点什么？' : '想怎么调整这篇文章？'}</strong>
-        <p>{empty ? '可以先聊聊选题，也可以直接让我起草。' : platform ? '试试“把第一段改成引言”或“给这段加浅黄色背景”。' : '可以讨论文章、润色选中的文字，或审阅全文。'}</p>
+        <p>{empty ? '可以先聊聊选题，也可以直接让我起草。' : platform ? '试试“根据正文写入摘要，生成横版封面，留言设为仅粉丝”。' : '可以润色正文、填写摘要、添加原文链接或设置留言权限。'}</p>
         <div className="oa-chat-skills">
           {([compose ? 'compose' : empty ? 'write' : 'rewrite', 'continue', 'review', 'format'] as Skill[]).map(key =>
             <Button key={key} disabled={busy} onClick={() => input.current?.choose(key)} icon={skills[key].icon}>{skills[key].label}</Button>)}
@@ -326,7 +329,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
         <Button type="primary" shape="circle" aria-label="发送" icon={<ArrowUpOutlined />} disabled={!!disabled} onClick={() => void submit()} />}
     </AiChatInput>
     <small className="oa-chat-note">{platform ? '本地排版免费 · AI 按用量计点' : '按用量计点'} · Shift + Enter 换行</small>
-    {materials && <ComposeDialog compose={compose} images={images} vision={vision} hasCover={hasCover} onClose={() => setMaterials(false)}
+    {materials && <ComposeDialog compose={compose} images={images} vision={vision} hasCover={settings.has_cover} onClose={() => setMaterials(false)}
       onChange={(next, see) => { setImages(next); setVision(see) }} />}
   </aside>
 }

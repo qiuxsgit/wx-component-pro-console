@@ -6,6 +6,7 @@ export type { ChatRequest, ChatResult, ChatSkill } from '../../lib/officialAi'
 function clipHistory(request: ChatRequest) {
   const { title = '', instruction, selection = '', blocks = [], history } = request
   let remaining = 32768 - [...title].length - [...instruction].length - [...selection].length
+  remaining -= [...request.settings?.digest ?? ''].length + [...request.settings?.content_source_url ?? ''].length
   for (const block of blocks) remaining -= [...block.text].length
   if (remaining < 0) throw new ApiError('本轮内容超过 32,768 字符，请缩小范围后重试。', 400)
   let start = history.length
@@ -31,8 +32,9 @@ export async function runChat(path: ApiPath, request: ChatRequest, signal: Abort
         if (billing) throw new ApiError('重复收到对话结算结果，请核对点数流水。', 502)
         billing = event.credit
       }
-    } else if (event.type === 'reply' || event.type === 'clarify' || event.type === 'action') {
-      if (result || (event.type === 'action' && !request.skills.includes(event.skill))) {
+    } else if (event.type === 'reply' || event.type === 'clarify' || event.type === 'action' || event.type === 'settings') {
+      if (result || (event.type === 'action' && !request.skills.includes(event.skill)) ||
+        (event.type === 'settings' && (!request.settings || event.cover_prompt && (!request.platform || !request.skills.includes('image'))))) {
         throw new ApiError('对话结果无效，请重试。', 502)
       }
       result = event

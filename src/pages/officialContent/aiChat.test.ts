@@ -73,3 +73,25 @@ it('does not clear the draft before the current turn passes validation', async (
   await runChat('/content', request, signal, vi.fn(), send)
   expect(send).toHaveBeenCalledOnce()
 })
+
+const settingsRequest: ChatRequest = { ...request, platform: true, skills: ['image'], settings: { digest: '旧摘要', comments: 'off', has_cover: false } }
+const settings = { type: 'settings', digest: '记下第一笔', comments: 'fans', content_source_url: 'https://example.org/a', cover_prompt: '手绘账本' }
+
+it('结算后一次返回文章设置，保留显式清空字段', async () => {
+  for (const change of [settings, { type: 'settings', digest: '', content_source_url: '' }]) {
+    stream(change, result, done)
+    await expect(runChat('/content', settingsRequest, signal, vi.fn())).resolves.toEqual(change)
+  }
+})
+
+it('忽略未授权的封面、无效设置和未结算的变更', async () => {
+  for (const change of [{ ...settings, comments: 'friends' }, { ...settings, digest: null }, { ...settings, content_source_url: 'javascript:alert(1)' },
+    { type: 'settings' }, { type: 'settings', cover_prompt: ' ' }, { ...settings, digest: '字'.repeat(129) }]) {
+    stream(change, result, done)
+    await expect(runChat('/content', settingsRequest, signal, vi.fn())).rejects.toThrow()
+  }
+  stream(settings, result, done)
+  await expect(runChat('/content', { ...settingsRequest, platform: false }, signal, vi.fn())).rejects.toThrow()
+  stream(settings, done)
+  await expect(runChat('/content', settingsRequest, signal, vi.fn())).rejects.toThrow()
+})

@@ -1,7 +1,8 @@
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { expect, it } from 'vitest'
-import { chatContext, editCommand, skillResult } from './chatEditing'
+import { chatContext, editCommand, settingsChange, skillResult } from './chatEditing'
+import { editFields, platformArticleInput } from './draftEditing'
 
 function article() {
   return new Editor({ element: null, extensions: [StarterKit], content: { type: 'doc', content: [
@@ -35,4 +36,16 @@ it('uses only selected text and preserves cancelled candidates as conversation c
   expect(skillResult({ ...state, paragraphs: ['候选二'] }).reply).toContain('待确认')
   expect(skillResult({ ...state, message: '已取消改稿。' })).toMatchObject({ reply: '已取消改稿。', output: '候选二' })
   editor.destroy()
+})
+
+it('聊天设置直接写入平台稿和微信稿字段，正文不变', () => {
+  const original = { content: '<p>正文</p>', digest: '旧摘要', content_source_url: 'https://example.org' }
+  const { patch, reply } = settingsChange({ type: 'settings', digest: '新摘要', content_source_url: '', comments: 'fans', cover_prompt: '账本' })
+  expect(patch).toEqual({ digest: '新摘要', content_source_url: '', need_open_comment: 1, only_fans_can_comment: 1 })
+  expect(reply).toContain('仅粉丝')
+  const article = { ...original, ...patch }
+  expect(editFields(article, original)).toEqual(patch)
+  expect(platformArticleInput({ article })).toEqual({ ...patch, content: original.content })
+  expect(settingsChange({ type: 'settings', comments: 'all' }).patch).toEqual({ need_open_comment: 1, only_fans_can_comment: 0 })
+  expect(settingsChange({ type: 'settings', comments: 'off' }).patch).toEqual({ need_open_comment: 0, only_fans_can_comment: 0 })
 })
