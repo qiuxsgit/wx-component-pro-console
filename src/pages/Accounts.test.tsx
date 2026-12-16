@@ -85,6 +85,18 @@ it('账号类型待识别时只确认权限集编号', () => {
   expect(page).not.toContain('消息管理')
 })
 
+it.each(['wx-mini', 'wx-official'])('%s 仅允许有授权权限的成员同步微信资料', appid => {
+  expect(renderDetail(appid, 'overview', ['authorizer.authorize'])).toContain('同步微信资料')
+  expect(renderDetail(appid, 'overview', ['token.refresh'])).not.toContain('同步微信资料')
+})
+
+it('授权失效时保留重新授权入口，隐藏资料同步', () => {
+  read.mockReturnValueOnce([{ status: 'success', data: { appid: 'wx-mini', account_type: 2, auth_status: 0 } }, vi.fn()])
+  const page = renderDetail('wx-mini', 'overview', ['authorizer.authorize'])
+  expect(page).toContain('重新授权')
+  expect(page).not.toContain('同步微信资料')
+})
+
 it('旧域名链接显示账号概览且不查询设置', () => {
   const page = renderDetail('wx-mini', 'domain')
   expect(page).toContain('账号信息')

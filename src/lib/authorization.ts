@@ -1,5 +1,5 @@
 import { api } from './api'
-import { workspacePath, type WeChatAccountKind } from './model'
+import { authorizerPath, workspacePath, type WeChatAccountKind } from './model'
 
 export interface AuthorizationReturn { tid: string; state: string; code: string }
 
@@ -8,6 +8,11 @@ export function authorizationType(kind: WeChatAccountKind): 1 | 2 {
 }
 
 const authorizationChannel = (id: string) => new BroadcastChannel(`wechat-authorization:${id}`)
+
+export async function syncWeChatProfile(tid: string, appid: string) {
+  await api(`${authorizerPath(tid, appid)}/profile/refresh`, { method: 'POST' })
+  notifyAuthorized(tid, appid)
+}
 
 export function notifyAuthorized(tid: string, appid?: string, registrationAttemptID?: string) {
   const channel = authorizationChannel(tid)

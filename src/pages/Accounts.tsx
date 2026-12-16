@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppstoreAddOutlined, CustomerServiceOutlined, DesktopOutlined, ExportOutlined, FileTextOutlined, ScanOutlined } from '@ant-design/icons'
-import { Alert, Button, Empty, List, Modal, Tabs, Typography } from 'antd'
+import { Alert, Button, Empty, List, Modal, Space, Tabs, Typography } from 'antd'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
-import { authorizationType, claimAuthorization, notifyAuthorized, watchAuthorization, type AuthorizationReturn } from '../lib/authorization'
+import { authorizationType, claimAuthorization, notifyAuthorized, syncWeChatProfile, watchAuthorization, type AuthorizationReturn } from '../lib/authorization'
 import { registrationPagePath } from '../lib/miniProgramRegistration'
 import { authorizerPath, roleLabels, wechatType, workspaceHome, workspacePath, type Invitation, type WeChatAccount, type WeChatAccountKind, type WorkspaceDetail } from '../lib/model'
 import { permissionName } from '../lib/permissionNames'
@@ -271,7 +271,8 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
         title={canAuthorize ? '此账号的微信授权已失效。' : '此账号的微信授权已失效，请联系管理员重新授权。'}
         action={canAuthorize && <Button size="small" onClick={() => onReauthorize(row)}>重新授权</Button>} />}
       <section className="panel">
-        <PanelHeading title="账号信息" />
+        <PanelHeading title="账号信息" action={canAuthorize && row.auth_status === 1 &&
+          <SyncProfile tid={workspace.tenant_id} appid={appid} />} />
         <dl className="account-detail-fields">
           <div><dt>主体名称</dt><dd>{row.principal_name || '—'}</dd></div>
           <div><dt>AppID</dt><dd><Typography.Text className="account-detail-mono" copyable={{ text: row.appid }}>{row.appid}</Typography.Text></dd></div>
@@ -310,6 +311,29 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
     <Tabs activeKey={selection} items={items.map(item => ({ ...item, children: item.key === selection ? content : undefined }))}
       onChange={key => void navigate(key === 'overview' ? path : `${path}/${key}`)} />
   </div>
+}
+
+function SyncProfile({ tid, appid }: { tid: string; appid: string }) {
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ text: string; error?: boolean }>()
+  async function sync() {
+    setBusy(true)
+    setResult(undefined)
+    try {
+      await syncWeChatProfile(tid, appid)
+      setResult({ text: '微信资料已同步。' })
+    } catch (cause) {
+      setResult({ text: errorText(cause), error: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <Space>
+    <span role="status" className={result?.error ? 'account-action-error' : 'subtle'}>
+      {result?.text ?? '从微信更新名称、头像和权限集。'}
+    </span>
+    <Button loading={busy} onClick={() => void sync()}>同步微信资料</Button>
+  </Space>
 }
 
 function RemoveAccount({ path, name, onRemoved }: { path: ReturnType<typeof authorizerPath>; name: string; onRemoved: () => void }) {
