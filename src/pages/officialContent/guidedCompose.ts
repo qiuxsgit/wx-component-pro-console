@@ -2,19 +2,28 @@ import { Fragment, type Node } from '@tiptap/pm/model'
 import type { ApiPath } from '../../lib/api'
 import { draftAssetURL, uploadDraftAsset } from '../../lib/officialContent'
 import type { AICompose, AIRequest } from '../../lib/officialAi'
-import { articleArt, cardText } from './articleArt'
+import { titleCover } from './articleArt'
+import { afterParagraph } from './imagePlan'
 
 export type SourceImage = { file: File; caption: string; role: 'body' | 'end' | 'cover' }
 export type Turn = { answer: string; question: string }
 
+export function imageError(images: SourceImage[], files: File[]) {
+  if (files.length + images.length > 4) return '一次创作最多添加 4 张图片。'
+  if (files.some(file => !['image/jpeg', 'image/png'].includes(file.type) || file.size > 10 * 1024 * 1024)) {
+    return '请使用不超过 10 MB 的 JPG 或 PNG 图片。'
+  }
+  return ''
+}
+
 export function buildBrief(turns: Turn[], answer: string, images: SourceImage[], direct: boolean): AIRequest {
   return {
-    operation: 'compose', guided: direct || turns.length >= 2 ? 'write' : 'ask',
+    operation: 'compose', guided: direct ? 'write' : 'ask',
     instruction: JSON.stringify({
       对话: turns.map(turn => ({ 作者: turn.answer, 编辑追问: turn.question })),
       本次描述: answer.trim(),
       素材: images.map(({ caption, role }) => ({ 用途: { body: '正文', end: '文末', cover: '封面背景' }[role], 说明: caption.trim() })),
-      要求: '根据实际资料完成图文。无明确小程序码、链接或配图时，不引导读者扫码、点链接或看图。',
+      要求: '根据实际资料完成图文。无明确小程序码、链接或配图时，不引导读者扫码、点链接或看图。无正文素材时，请在首行 JSON 的 image_request 提供具体插画描述 prompt 和适合插图的段落序号 after_paragraph（从 1 开始），正文不写配图指令。',
     }),
   }
 }
@@ -23,15 +32,7 @@ type Asset = { id: string; role: 'body' | 'end' }
 
 export function placeImages(doc: Node, path: ApiPath, assets: Asset[], positions: number[]) {
   const body = assets.filter(asset => asset.role === 'body')
-  const blocks: number[] = []
-  doc.forEach((node, _, i) => {
-    const count = ['orderedList', 'bulletList'].includes(node.type.name) ? node.childCount : 1
-    for (let n = 0; n < count; n++) blocks.push(i)
-  })
-  const after = body.map((_, i) => {
-    const target = blocks[positions[i] - 1] ?? Math.floor(doc.childCount * (i + 1) / (body.length + 1))
-    return doc.child(target).type.name === 'heading' ? Math.min(target + 1, doc.childCount - 1) : target
-  })
+  const after = body.map((_, i) => afterParagraph(doc, positions[i], (i + 1) / (body.length + 1)))
   const children: Node[] = []
   const insert = ({ id }: Asset) => children.push(doc.type.schema.nodes.image.create({
     draftAsset: id, src: draftAssetURL(path, id), alt: '',
@@ -62,15 +63,11 @@ export async function illustrate(doc: Node, path: ApiPath, images: SourceImage[]
     if (role !== 'cover') await upload(file, role)
   }
   let cover: File | undefined
-  if (title) {
+  const background = images.find(image => image.role === 'cover')
+  if (title && background) {
     signal.throwIfAborted()
-    try { cover = await articleArt(title, 'cover', images.find(item => item.role === 'cover')?.file) }
+    try { cover = await titleCover(title, background.file) }
     catch { failures.push('封面制作失败') }
-  }
-  if (!images.some(image => image.role === 'body')) {
-    const text = cardText(doc.content.content.map(block => block.textContent), meta.digest || meta.title)
-    try { await upload(await articleArt(text.length > 42 ? meta.title : text, 'body'), 'body') }
-    catch { failures.push('重点配图制作失败') }
   }
   return { doc: placeImages(doc, path, assets, positions), cover, warning: failures.join('，') }
 }

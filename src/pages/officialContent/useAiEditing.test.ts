@@ -20,9 +20,10 @@ async function runEditing(request: AIRequest, events: AIEvent[], content: JSONCo
     events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''),
     { headers: { 'Content-Type': 'text/event-stream' } },
   ))
+  const onImages = vi.fn()
   let editing!: ReturnType<typeof useAiEditing>
   function Harness() {
-    editing = useAiEditing({ path: '/test', editor, locked: false, platform: true, onCreditActivity: () => {} })
+    editing = useAiEditing({ path: '/test', editor, locked: false, platform: true, onCreditActivity: () => {}, onImages })
     return null
   }
   try {
@@ -31,7 +32,7 @@ async function runEditing(request: AIRequest, events: AIEvent[], content: JSONCo
     const completed = await editing.start(request, aiTarget(editor.state), request.guided ? {
       images: [], onQuestion: question, onCover: vi.fn(), makeCover: false,
     } : undefined)
-    return { completed, question, doc: editor.state.doc, thinkingFrames: requestAnimationFrame.mock.calls.length }
+    return { completed, question, onImages, doc: editor.state.doc, thinkingFrames: requestAnimationFrame.mock.calls.length }
   } finally {
     editor.destroy()
   }
@@ -45,6 +46,16 @@ const composeEvents = [
   layoutEvent,
 ] satisfies AIEvent[]
 
+it('suggests only a body image for an article with a cover after guided composition finishes', async () => {
+  const events: AIEvent[] = [{ type: 'compose', title: '记账', digest: '核对记录', image_hint: '账簿', image_request: { prompt: '桌上的账本', after_paragraph: 1 } }, ...composeEvents]
+  const request = { operation: 'compose', guided: 'ask' } as const
+  const interrupted = await runEditing(request, events)
+  expect(interrupted.onImages).not.toHaveBeenCalled()
+  const { onImages, doc } = await runEditing(request, [...events, { type: 'done' }])
+  expect(onImages).toHaveBeenCalledWith([expect.objectContaining({ purpose: 'body', prompt: expect.stringContaining('桌上的账本'), anchor: { index: 0, text: '先记一笔账。' } })])
+  expect(doc.childCount).toBe(3)
+})
+
 it('writes the completed article layout into the editor', async () => {
   const { completed, doc } = await runEditing({ operation: 'compose' }, [
     ...composeEvents, { type: 'done' },
@@ -55,21 +66,30 @@ it('writes the completed article layout into the editor', async () => {
   expect(doc.child(1).textContent).toBe('查看明细')
 })
 
-it('keeps the writing editable if the stream ends before confirming completion', async () => {
+it('leaves the editor untouched if the compose stream ends before confirming completion', async () => {
   const { completed, doc } = await runEditing({ operation: 'compose' }, composeEvents)
   expect(completed).toBe(false)
-  expect(doc.child(1).type.name).toBe('paragraph')
-  expect(doc.child(1).textContent).toBe('查看明细')
+  expect(doc.childCount).toBe(1)
+  expect(doc.textContent).toBe('')
 })
 
-it('keeps the text already written when the balance runs out', async () => {
+it('never inserts unfinished text into the article when the balance runs out', async () => {
   const { completed, doc } = await runEditing({ operation: 'compose' }, [
     { type: 'stage', stage: 'write' }, { type: 'delta', text: '先记一笔账。' },
     { type: 'credit_result', credit: { enabled: true, status: 'settled', points: '2' } },
     { type: 'error', stage: 'write', code: 'credits_insufficient', message: '工作空间 AI 点数不足，已停止生成。' },
   ])
   expect(completed).toBe(false)
-  expect(doc.textContent).toBe('先记一笔账。')
+  expect(doc.textContent).toBe('')
+})
+
+it('only inserts complete chat copy at the cursor, preserving surrounding content', async () => {
+  const content = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '原文' }] }] }
+  const events: AIEvent[] = [{ type: 'stage', stage: 'write' }, { type: 'delta', text: '第一段' }, { type: 'delta', text: '\n\n第二段' }]
+  const interrupted = await runEditing({ operation: 'write' }, events, content)
+  expect(interrupted.doc.textContent).toBe('原文')
+  const { doc } = await runEditing({ operation: 'write' }, [...events, { type: 'done' }], content)
+  expect(doc.textBetween(0, doc.content.size, '/')).toBe('第一段/第二段原文')
 })
 
 it('accepts new thinking while composing after writing has finished', async () => {

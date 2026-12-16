@@ -3,7 +3,7 @@ import { getSchema } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
 import { buildBrief, illustrate, placeImages, type SourceImage } from './guidedCompose'
-import { breakLines, cardText } from './articleArt'
+import { breakLines } from './articleArt'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -17,6 +17,12 @@ it('retains the conversation and labels but never gives asset IDs to the writer'
   expect(result.instruction).not.toContain('999')
   expect(result.guided).toBe('ask')
   expect(buildBrief([], '写一篇随笔', [], true).guided).toBe('write')
+})
+
+it('keeps follow-up questions in chat beyond two rounds unless the writer explicitly requests a draft', () => {
+  const turns = [{ answer: '写正文', question: '主题是什么？' }, { answer: '测试', question: '具体写哪些要点？' }]
+  expect(buildBrief(turns, '还在整理', [], false).guided).toBe('ask')
+  expect(buildBrief(turns, '', [], true).guided).toBe('write')
 })
 
 it('inserts at original paragraph numbers after list grouping and keeps end images last', () => {
@@ -37,12 +43,11 @@ it('uses safe fallback positions for missing or invalid suggestions', () => {
   expect(result.lastChild?.attrs.src).toBe('/api/v1/test/draft-assets/30')
 })
 
-it('fits all title characters and selects a short sentence from actual text', () => {
+it('fits all title characters on a provided background', () => {
   const title = '午饭26，咖啡12，地铁4。发一句，记三笔📒'
   const lines = breakLines(title, 8, line => Array.from(line).length)
   expect(lines.join('')).toBe(title)
   expect(lines.every(line => Array.from(line).length <= 8)).toBe(true)
-  expect(cardText(['如何记账', '今天午饭花了二十六元。再去查看明细。'], '标题')).toBe('今天午饭花了二十六元。')
 })
 
 it('keeps Chinese words and punctuation together on the cover', () => {
@@ -53,8 +58,13 @@ it('keeps Chinese words and punctuation together on the cover', () => {
   expect(lines.some(line => /^[。？！、，]/.test(line))).toBe(false)
 })
 
-it('uses the summary rather than duplicating the opening on the illustration', () => {
-  expect(cardText(['晚上回家，想补一下今天的账。'], '试试用一句话记三笔账。')).toBe('试试用一句话记三笔账。')
+it('leaves missing photos for image generation instead of creating template assets', async () => {
+  const schema = getSchema([StarterKit, Image])
+  const doc = schema.node('doc', {}, [schema.node('paragraph', {}, [schema.text('正文')])])
+  const result = await illustrate(doc, '/test', [], { title: '标题', digest: '', image_hint: '' }, '标题', new AbortController().signal)
+  expect(result.doc.eq(doc)).toBe(true)
+  expect(result.cover).toBeUndefined()
+  expect(result.warning).toBe('')
 })
 
 it('avoids one-character final lines on multi-line covers', () => {

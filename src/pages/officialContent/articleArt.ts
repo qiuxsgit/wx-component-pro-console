@@ -1,4 +1,3 @@
-// Composition artwork is rendered locally and never starts a billable image job.
 export function breakLines(text: string, width: number, measure: (value: string) => number) {
   const lines: string[] = []
   let line = ''
@@ -37,11 +36,6 @@ export function breakLines(text: string, width: number, measure: (value: string)
   return lines
 }
 
-export function cardText(paragraphs: string[], fallback: string) {
-  return [fallback, ...paragraphs.slice(1), ...paragraphs.slice(0, 1)].flatMap(text => text.split(/(?<=[。？！])/u)).map(line => line.trim())
-    .find(line => line.length >= 10 && line.length <= 42) || fallback
-}
-
 async function readImage(file: File) {
   const bitmap = await createImageBitmap(file)
   if (bitmap.width * bitmap.height > 40_000_000) {
@@ -69,55 +63,33 @@ export async function thumbnail(file: File) {
   throw new Error('图片预览过大，请换一张图或关闭识图。')
 }
 
-export async function articleArt(text: string, purpose: 'cover' | 'body', background?: File) {
-  const cover = purpose === 'cover'
+export async function titleCover(text: string, background: File) {
   const canvas = document.createElement('canvas')
-  const w = canvas.width = cover ? 1410 : 1080
+  const w = canvas.width = 1410
   const h = canvas.height = 600
   const ctx = canvas.getContext('2d')!
-  const sky = ctx.createLinearGradient(0, 0, w, h)
-  sky.addColorStop(0, cover ? '#092749' : '#fff7e5')
-  sky.addColorStop(1, cover ? '#14645e' : '#f3dec0')
-  ctx.fillStyle = sky
+  const image = await readImage(background)
+  const scale = Math.max(w / image.width, h / image.height)
+  ctx.drawImage(image, (w - image.width * scale) / 2, (h - image.height * scale) / 2, image.width * scale, image.height * scale)
+  image.close()
+  ctx.fillStyle = 'rgba(4, 19, 39, .60)'
   ctx.fillRect(0, 0, w, h)
-  if (background) {
-    const image = await readImage(background)
-    const scale = Math.max(w / image.width, h / image.height)
-    ctx.drawImage(image, (w - image.width * scale) / 2, (h - image.height * scale) / 2, image.width * scale, image.height * scale)
-    image.close()
-    ctx.fillStyle = 'rgba(4, 19, 39, .60)'
-    ctx.fillRect(0, 0, w, h)
-  } else {
-    ctx.fillStyle = cover ? '#ffd69b' : '#dc7045'
-    ctx.beginPath()
-    ctx.arc(w * .89, h * .23, cover ? 72 : 44, 0, Math.PI * 2)
-    ctx.fill()
-    for (let i = 0; i < 3; i++) {
-      ctx.fillStyle = cover ? ['#32898a','#1c6b75','#0a435a'][i] : ['#ebc297','#dd9865','#bb6540'][i]
-      ctx.beginPath()
-      ctx.moveTo(0, 270 + i * 90)
-      ctx.bezierCurveTo(w * .26, 490 + i * 54, w * .56, 690, w, 252 + i * 95)
-      ctx.lineTo(w, h)
-      ctx.lineTo(0, h)
-      ctx.fill()
-    }
-  }
-  const width = cover ? 556 : 704
-  let size = cover ? 86 : 65
+  const width = 556
+  let size = 86
   let lines: string[]
   do {
     ctx.font = '700 ' + size + 'px "PingFang SC", "Microsoft YaHei", sans-serif'
     lines = breakLines(text, width, line => ctx.measureText(line).width)
-    if (lines.length * size * 1.3 <= (cover ? 448 : 356)) break
+    if (lines.length * size * 1.3 <= 448) break
     size -= 2
   } while (size >= 28)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = cover ? '#fff' : '#4c291b'
-  const y = cover ? h / 2 : h * .45
+  ctx.fillStyle = '#fff'
+  const y = h / 2
   lines.forEach((line, i) => ctx.fillText(line, w / 2, y + (i - (lines.length - 1) / 2) * size * 1.3))
   return new Promise<File>((resolve, reject) => canvas.toBlob(blob => {
-    if (blob) resolve(new File([blob], purpose + '.png', { type: blob.type }))
+    if (blob) resolve(new File([blob], 'cover.png', { type: blob.type }))
     else reject(new Error('无法制作图片，请手动上传。'))
   }, 'image/png'))
 }

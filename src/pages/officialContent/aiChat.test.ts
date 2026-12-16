@@ -1,0 +1,75 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { runChat, totalPoints, type ChatRequest } from './aiChat'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const request: ChatRequest = { operation: 'chat', instruction: '改', skills: ['rewrite'], history: [] }
+const action = { type: 'action', skill: 'rewrite', instruction: '改短' }
+const settled = { enabled: true, status: 'settled', points: '7' } as const
+const result = { type: 'credit_result', credit: settled }
+const done = { type: 'done' }
+const signal = new AbortController().signal
+
+function stream(...events: unknown[]) {
+  const fetch = vi.fn().mockResolvedValue(new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
+    headers: { 'Content-Type': 'text/event-stream' },
+  }))
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+it('按 Unicode 字符保留最近的完整对话，优先保留本轮正文', async () => {
+  const fetch = stream(action, result, done)
+  const recent = { user: '新', reply: '🌸' }
+  const history = [{ user: '早', reply: '旧' }, recent]
+  const blocks = [{ id: 1, kind: 'paragraph', text: '文'.repeat(32765) }]
+  const onCredit = vi.fn()
+  await expect(runChat('/content', { ...request, blocks, history }, signal, onCredit)).resolves.toEqual(action)
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ ...request, blocks, history: [recent] })
+  expect(onCredit).toHaveBeenCalledWith(settled)
+  expect(history).toHaveLength(2)
+})
+
+it('当轮超限时不发送', async () => {
+  const fetch = stream()
+  await expect(runChat('/content', { ...request, selection: '字'.repeat(32768) }, signal, vi.fn())).rejects.toThrow('缩小')
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it.each(['reply', 'clarify'])('支持不计费的 %s', async type => {
+  const reply = { type, text: '你好' }
+  stream(reply, { type: 'credit_result', credit: { enabled: false, status: 'disabled', points: null } }, done)
+  await expect(runChat('/content', request, signal, vi.fn())).resolves.toEqual(reply)
+})
+
+it.each([
+  [action, result], [action, done], [result, done], [action, action, result, done],
+  [{ ...action, skill: 'write' }, result, done], [{ type: 'reply', text: ' ' }, result, done],
+  [action, { type: 'credit_result', credit: { ...settled, status: 'pending_review' } }, done],
+  [action, result, done, action],
+])('异常流不得启动技能 %#', async (...events) => {
+  stream(...events)
+  await expect(runChat('/content', request, signal, vi.fn())).rejects.toThrow()
+})
+
+it('保留对话停用提示', async () => {
+  stream({ type: 'credit_result', credit: { ...settled, status: 'failed', points: null } },
+    { type: 'error', stage: 'chat', code: 'disabled', message: '请手动选择技能' })
+  await expect(runChat('/content', request, signal, vi.fn())).rejects.toThrow('请手动选择技能')
+})
+
+it('只汇总已经结算的点数', () => {
+  const estimate = { ...settled, status: 'estimated' } as const
+  expect(totalPoints(undefined, estimate)).toBeUndefined()
+  expect(totalPoints(estimate, settled, { ...settled, points: '9007199254740993' })).toBe('9007199254741000')
+})
+
+it('does not clear the draft before the current turn passes validation', async () => {
+  stream()
+  const send = vi.fn()
+  await expect(runChat('/content', { ...request, instruction: '文'.repeat(32769) }, signal, vi.fn(), send)).rejects.toThrow('缩小')
+  expect(send).not.toHaveBeenCalled()
+  stream(action, result, done)
+  await runChat('/content', request, signal, vi.fn(), send)
+  expect(send).toHaveBeenCalledOnce()
+})

@@ -1,16 +1,65 @@
 import { Fragment, type Node } from '@tiptap/pm/model'
-import type { AIChange } from '../../lib/officialAi'
-import { documentBlocks, type BlockRange } from './aiEditor'
+import { Transform } from '@tiptap/pm/transform'
+import type { AIBlock, AIChange, AIRequest, AITextStyle } from '../../lib/officialAi'
+import type { ArticleAppearance } from './articleTypography'
+import { documentBlocks, type AiTarget, type BlockRange } from './aiEditor'
+
+function appearance(style: AITextStyle) {
+  const attrs: ArticleAppearance = {}
+  if (style.font_family) attrs.fontFamily = style.font_family
+  if (style.font_size) attrs.fontSize = style.font_size + 'px'
+  if (style.color) attrs.color = style.color
+  if (style.background) attrs.background = style.background
+  return attrs
+}
+
+function styledText(child: Node, style: AITextStyle, inline: boolean) {
+  if (!child.isText) return child
+  const { marks } = child.type.schema
+  let next = child.marks
+  for (const key of ['bold', 'italic', 'underline'] as const) {
+    if (style[key] && marks[key]) next = marks[key].create().addToSet(next)
+  }
+  if (inline && marks.oaTextAppearance) {
+    const attrs = appearance(style)
+    if (Object.keys(attrs).length) {
+      const mark = marks.oaTextAppearance
+      next = mark.create({ ...mark.isInSet(next)?.attrs, ...attrs }).addToSet(next)
+    }
+  }
+  return child.mark(next)
+}
 
 function styleBlock(node: Node, change: AIChange) {
-  const { nodes, marks } = node.type.schema
+  const { nodes } = node.type.schema
   const children: Node[] = []
-  node.forEach(child => children.push(change.bold && child.isText && marks.bold
-    ? child.mark(marks.bold.create().addToSet(child.marks)) : child))
-  const content = Fragment.fromArray(children)
-  if (change.style === 'heading') return nodes.heading.create({ ...node.attrs, level: change.level }, content)
-  if (!change.style) return node.copy(content)
-  const paragraph = nodes.paragraph.create(node.attrs, content)
+  node.forEach(child => children.push(styledText(child, change, false)))
+  let content = Fragment.fromArray(children)
+  const text = node.textBetween(0, node.content.size, '', '\uFFFC')
+  let end = 0
+  for (const highlight of change.highlights ?? []) {
+    const from = text.indexOf(highlight.quote)
+    if (!highlight.quote || from < end || text.indexOf(highlight.quote, from + 1) >= 0) return
+    end = from + highlight.quote.length
+    const selected: Node[] = []
+    content.cut(from, end).forEach(child => selected.push(styledText(child, highlight, true)))
+    content = content.cut(0, from).append(Fragment.fromArray(selected)).append(content.cut(end))
+  }
+  const attrs = { ...node.attrs }
+  if (change.style === 'lead') Object.assign(attrs, { fontFamily: 'serif', fontSize: '18px', lineHeight: '1.75', spacing: '16px' })
+  Object.assign(attrs, appearance(change))
+  if (change.align) attrs.textAlign = change.align
+  if (change.border) {
+    const color = change.border_color ?? change.color ?? '#678481'
+    attrs.border = change.border === 'box' ? '1px solid ' + color : null
+    attrs.borderLeft = change.border === 'left' ? '3px solid ' + color : null
+    attrs.borderBottom = change.border === 'bottom' ? '2px solid ' + color : null
+  }
+  if (attrs.background || attrs.border || attrs.borderLeft) attrs.padding = '12px'
+  else if (change.border) attrs.padding = null
+  if (change.style === 'heading') return nodes.heading.create({ ...attrs, level: change.level }, content)
+  if (!change.style) return node.type.create(attrs, content, node.marks)
+  const paragraph = nodes.paragraph.create(attrs, content)
   if (change.style === 'blockquote') return nodes.blockquote.create(null, paragraph)
   if (change.style === 'bullet_list' || change.style === 'ordered_list') {
     const type = change.style === 'ordered_list' ? nodes.orderedList : nodes.bulletList
@@ -33,6 +82,7 @@ export function previewLayout(doc: Node, changes: AIChange[], allowedBlocks: Set
   for (const block of blocks) {
     const change = byID.get(block.id)
     const node = change ? styleBlock(block.node, change) : block.node
+    if (!node) return
     const list = change?.style === 'bullet_list' || change?.style === 'ordered_list'
     const last = groups.at(-1)
     if (list && last?.list && last.node.type === node.type) {
@@ -50,4 +100,92 @@ export function previewLayout(doc: Node, changes: AIChange[], allowedBlocks: Set
     else blockRanges.set(group.sources[0], { from, to: from + node.nodeSize })
   })
   return { doc: next, blockRanges }
+}
+
+const autoDirection = '请为手机阅读设计明确的视觉层次。通读后把引言标为 lead，给小标题统一主色。教程逐步用 highlights 标出最关键的动作或选项，突出读者必须做出的选择。用浅底框突出重要限制或文末行动，时间节点可加下划线。保留普通叙述的留白。'
+
+function accentuate(change: AIChange, node: Node, step: boolean, accent: string): AIChange {
+  const next = { ...change }
+  if (change.style === 'lead' && !node.attrs.border && !node.attrs.borderBottom && !node.attrs.borderLeft) {
+    next.border ??= 'left'
+    next.border_color ??= accent
+    if (!node.attrs.background) next.background ??= '#F0F7F5'
+    if (!node.attrs.color) next.color ??= '#23483F'
+  }
+  if (change.style === 'heading') {
+    next.color ??= node.attrs.color ?? accent
+    if (!node.attrs.border && !node.attrs.borderLeft && !node.attrs.borderBottom) next.border ??= 'bottom'
+  }
+  if (step && !change.highlights?.length) {
+    const text = node.textBetween(0, node.content.size, '', '\uFFFC')
+    const opening = text.match(/^([^。！？：，；\n\uFFFC]{3,16})[。！？：，；]/)?.[1]
+    if (opening && text.indexOf(opening, 1) < 0) next.highlights = [{ quote: opening, bold: true, color: accent }]
+  } else if (change.highlights) {
+    next.highlights = change.highlights.map(h => {
+      if (h.quote.length > 18 || h.background) return h
+      if (step) return { bold: true, color: accent, ...h }
+      return h.bold && !h.underline ? { background: '#FFF1BE', ...h } : h
+    })
+  }
+  return next
+}
+
+// Give the model a paragraph per list item. Keep numbering and nesting in the editor.
+export function planArticleLayout(target: AiTarget, request: AIRequest) {
+  const { doc, from, to } = target
+  const allowed = new Set(target.blocks.map(block => block.id))
+  const blocks: AIBlock[] = []
+  const sources: { id: number; node: Node; pos?: number }[] = []
+  const items: number[] = []
+  for (const block of documentBlocks(doc)) {
+    if (!allowed.has(block.id)) continue
+    if (block.kind === 'orderedList' || block.kind === 'bulletList') {
+      block.node.descendants((node, offset) => {
+        if (node.type.name !== 'paragraph') return
+        const pos = block.from + 1 + offset
+        if (from === to || (pos < to && pos + node.nodeSize > from)) {
+          items.push(blocks.length)
+          sources.push({ id: block.id, node, pos })
+          blocks.push({ id: blocks.length, kind: 'paragraph', text: node.textBetween(0, node.content.size, '', '\uFFFC') })
+        }
+        return false
+      })
+    } else {
+      sources.push(block)
+      blocks.push({ id: blocks.length, kind: block.kind, text: block.text })
+    }
+  }
+  const auto = !request.instruction?.trim() && !request.direction?.trim()
+  const direction = [auto ? autoDirection : request.direction, items.length &&
+    `块 ${items.join('、')} 是已有列表里的步骤或要点。保留结构，只设置文字样式和 highlights。`].filter(Boolean).join('\n')
+
+  function preview(changes: AIChange[]) {
+    const byID = new Map(changes.map(change => [change.block, change]))
+    if (byID.size !== changes.length || changes.some(change => !sources[change.block])) return
+    const accent = changes.find(c => c.style === 'heading')?.color ?? '#24715F'
+    const tutorial = items.length > 0 || changes.some(c => c.style === 'ordered_list')
+    const tr = new Transform(doc)
+    const top: AIChange[] = []
+    for (const [index, { id, node, pos }] of sources.entries()) {
+      let change = byID.get(index)
+      if (!change && auto && changes.length) {
+        if (pos !== undefined) change = { block: index }
+        else if (tutorial && id === 0 && from === to && node.type.name === 'paragraph' &&
+          node.textContent.length >= 20 && !node.attrs.background && !node.attrs.color) {
+          change = { block: index, style: 'lead' }
+        }
+      }
+      if (!change) continue
+      const step = pos !== undefined || change.style === 'ordered_list' || change.style === 'bullet_list'
+      if (auto) change = accentuate(change, node, step, accent)
+      if (pos === undefined) top.push({ ...change, block: id })
+      else {
+        const paragraph = styleBlock(node, { ...change, style: 'paragraph' })
+        if (!paragraph) return
+        if (!paragraph.eq(node)) tr.replaceWith(pos, pos + node.nodeSize, paragraph)
+      }
+    }
+    return previewLayout(tr.doc, top, allowed)
+  }
+  return { request: { ...request, blocks, direction }, preview }
 }

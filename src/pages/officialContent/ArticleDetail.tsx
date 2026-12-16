@@ -1,4 +1,4 @@
-import { ExportOutlined } from '@ant-design/icons'
+import { CloseOutlined, EllipsisOutlined, ExportOutlined, FileTextOutlined, HeartOutlined, LikeOutlined, MessageOutlined, ShareAltOutlined, WifiOutlined } from '@ant-design/icons'
 import { Button, Empty, Modal, Tag, Typography } from 'antd'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ApiPath } from '../../lib/api'
@@ -16,7 +16,7 @@ export function ExternalLink({ url, children }: { url?: string; children: ReactN
 export function ArticleCard({ article, path, cover, index }: { article: Article; path: ApiPath; cover?: string; index?: number }) {
   const src = cover ?? previewCover(path, article)
   return <span className="oa-article-card">
-    <span className="oa-article-thumb">{src && <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />}</span>
+    <span className="oa-article-thumb">{src ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <FileTextOutlined aria-hidden />}</span>
     <span className="oa-article-card-text"><strong>{index !== undefined && `${index + 1}. `}{article.title || '未命名文章'}</strong>
       {article.is_deleted ? <span className="subtle">已删除</span> : <>{article.author && <small>{article.author}</small>}
         {articleSummary(article) && <span>{articleSummary(article)}</span>}</>}
@@ -24,23 +24,53 @@ export function ArticleCard({ article, path, cover, index }: { article: Article;
   </span>
 }
 
-export function ArticlePreview({ article, path, cover, accountName }: { article: Article; path: ApiPath; cover?: string; accountName?: string }) {
+function EmptyPreview() {
+  return <div className="oa-preview-empty">
+    <svg aria-hidden="true" width="120" height="105" viewBox="0 0 120 105" fill="none">
+      <circle cx="59" cy="51" r="46" fill="var(--ant-color-primary-bg)" />
+      <rect x="39" y="15" width="51" height="67" rx="6" transform="rotate(10 39 15)" fill="var(--ant-blue-2)" />
+      <rect x="31" y="20" width="51" height="66" rx="5" fill="white" stroke="var(--ant-blue-3)" strokeWidth="1.5" />
+      <rect x="39" y="29" width="35" height="21" rx="2" fill="var(--ant-blue-1)" />
+      <circle cx="65" cy="35" r="3" fill="var(--ant-blue-3)" />
+      <path d="M39 46l10-10 10 10 5-5 10 9H39Z" fill="var(--ant-blue-3)" />
+      <path d="M40 58h33m-33 8h27m-27 8h16" stroke="var(--ant-blue-2)" strokeWidth="3" strokeLinecap="round" />
+      <path d="M66 81l3-10 23-23a3 3 0 0 1 4 0l3 3a3 3 0 0 1 0 4L76 78Z" fill="var(--ant-blue-5)" />
+      <path d="M89 51l7 7M69 71l7 7" stroke="white" strokeWidth="2" />
+    </svg>
+    <strong>等待输入内容</strong>
+    <span>在编辑区写作，这里同步显示</span>
+  </div>
+}
+
+export function ArticlePreview({ article, path, accountName, accountImage, wechat, showEmpty }: {
+  article: Article; path: ApiPath; accountName?: string; accountImage?: string; wechat?: boolean; showEmpty?: boolean
+}) {
   const images = article.image_info?.image_list ?? []
   const body = useMemo(() => sanitizedArticle(article.content, path), [article.content, path])
-  const src = cover ?? previewCover(path, article)
-  return <div className="oa-phone">
-    <div className="oa-phone-head"><span></span></div>
-    <article className="oa-phone-article">
+  const cover = !wechat && article.show_cover_pic === 1 ? previewCover(path, article) : undefined
+  const empty = showEmpty && !article.title && !article.author && !body && !images.length && !cover && !article.content_source_url
+  return <div className={wechat ? 'oa-phone oa-wechat' : 'oa-phone'}>
+    {wechat ? <header aria-hidden="true">
+      <div className="oa-ios-status"><span>9:41</span><i /><WifiOutlined /><b /></div>
+      <div className="oa-wechat-nav"><CloseOutlined /><EllipsisOutlined /></div>
+    </header> : <div className="oa-phone-head"><span /></div>}
+    {empty ? <EmptyPreview /> : <article className="oa-phone-article">
       <h2>{article.title || '未命名文章'}</h2>
       {(article.author || accountName) && <p className="oa-phone-byline">{article.author && <span>{article.author}</span>}{accountName && <strong>{accountName}</strong>}</p>}
       {article.is_deleted ? <p className="subtle">该文章已被微信删除。</p> : <>
-        {article.show_cover_pic === 1 && src && <img className="oa-phone-cover" src={src} alt="" referrerPolicy="no-referrer" />}
+        {cover && <img className="oa-phone-cover" src={cover} alt="" referrerPolicy="no-referrer" />}
         {images.length > 0 && <div className="oa-phone-gallery">{images.map((item, index) => <img key={index} alt={`第 ${index + 1} 张图片`} loading="lazy"
           src={previewCover(path, { thumb_media_id: item.image_media_id })} />)}</div>}
         {body ? <div className="oa-rich-body" dangerouslySetInnerHTML={{ __html: body }} /> : !images.length && <p className="subtle">暂无正文</p>}
         <ExternalLink url={article.content_source_url}>阅读原文</ExternalLink>
       </>}
-    </article>
+    </article>}
+    {wechat && <footer aria-hidden="true">
+      {accountImage ? <img src={accountImage} referrerPolicy="no-referrer" alt="" /> : <b>{accountName?.slice(0, 1)}</b>}
+      <strong>{accountName}</strong>
+      <span><LikeOutlined />赞</span><span><ShareAltOutlined />分享</span><span><HeartOutlined />推荐</span>
+      {!!article.need_open_comment && <span><MessageOutlined />留言</span>}
+    </footer>}
   </div>
 }
 

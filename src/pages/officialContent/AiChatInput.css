@@ -1,0 +1,14 @@
+.oa-chat-input { position: relative; font-size: 14px; line-height: 1.6; }
+.oa-chat-input::before { content: attr(data-placeholder); position: absolute; inset: 4px 2px auto; pointer-events: none; color: var(--ant-color-text-tertiary); }
+.oa-chat-input .tiptap { min-height: 4.8em; max-height: 9.6em; overflow-y: auto; padding: 4px 2px; outline: none; overflow-wrap: anywhere; }
+.oa-chat-input p { margin: 0; }
+.oa-chat-skill { display: inline-flex; align-items: center; gap: 4px; margin-inline: 2px; color: var(--ant-color-info); white-space: nowrap; font-weight: 500; }
+.oa-source-row.is-reference { grid-template-columns: 48px minmax(0, 1fr) 32px; }
+.oa-chat-attachments { padding: 4px 2px 6px; }
+.oa-chat-photos, .oa-chat-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.oa-chat-photo { position: relative; }
+.oa-chat-photo button { display: grid; place-items: center; border: none; background: none; cursor: pointer; padding: 0; }
+.oa-chat-photo img { width: 46px; height: 46px; object-fit: cover; border-radius: 7px; background: var(--ant-color-fill-tertiary); }
+.oa-chat-photo button:last-child { position: absolute; top: -5px; right: -5px; width: 16px; height: 16px; border-radius: 50%; background: var(--ant-color-bg-container); color: var(--ant-color-text-secondary); box-shadow: var(--ant-box-shadow-tertiary); font-size: 10px; }
+.oa-chat-photo-actions { margin-top: 6px; }
+.oa-chat-photo-actions .ant-btn { font-size: 13px; padding-inline: 2px; }

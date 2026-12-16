@@ -1,4 +1,4 @@
-import { AlignCenterOutlined, AlignLeftOutlined, AlignRightOutlined, BoldOutlined, ClearOutlined, FileImageOutlined, FontColorsOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, RedoOutlined, UnderlineOutlined, UndoOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { AlignCenterOutlined, AlignLeftOutlined, AlignRightOutlined, BoldOutlined, ClearOutlined, FileImageOutlined, PictureOutlined, FontColorsOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, RedoOutlined, UnderlineOutlined, UndoOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import Image from '@tiptap/extension-image'
 import TextAlign from '@tiptap/extension-text-align'
 import { EditorContent, Extension, useEditor, useEditorState, type Editor } from '@tiptap/react'
@@ -10,10 +10,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorText, type ApiPath } from '../../lib/api'
 import { draftAssetURL, safeExternalURL, sanitizedArticle, uploadContentFile, uploadDraftAsset, wechatImage } from '../../lib/officialContent'
 import { AiSlashMenu, type SlashCommand } from './AiSlashMenu'
-import type { AiAnchor } from './AiPopup'
-import { aiHistoryPlugin, aiRewriteHighlightPlugin, continuationTarget, highlightAiRewrite, type AiTarget } from './aiEditor'
+import { aiHistoryPlugin, aiRewriteHighlightPlugin, highlightAiRewrite, type AiTarget } from './aiEditor'
+import { imageSlotPlugin } from './imageSlot'
 import { hasUnsupportedBody } from './draftEditing'
-import { BlockAppearance, TextAppearance, type ArticleAppearance, type FormatKey } from './articleTypography'
+import { blockKeys, BlockAppearance, TextAppearance, type ArticleAppearance, type FormatKey } from './articleTypography'
 
 const InlineImage = Image.extend({
   addAttributes() {
@@ -37,13 +37,14 @@ function sanitizePastedBody(html: string, path?: ApiPath) {
   return doc.body.innerHTML
 }
 
-const AiEditing = Extension.create({ name: 'oaAiEditing', addProseMirrorPlugins: () => [aiHistoryPlugin(), aiRewriteHighlightPlugin()] })
+const AiEditing = Extension.create({ name: 'oaAiEditing', addProseMirrorPlugins: () => [aiHistoryPlugin(), aiRewriteHighlightPlugin(), imageSlotPlugin()] })
 
-export function RichText({ path, platform = false, html, onChange, focused, disabled, locked, onEditor, toolbar, onContinue, rewriteTarget, onGenerateImage }: {
-  path: ApiPath; platform?: boolean; html?: string; onChange: (value: string) => void
+export function RichText({ heading, path, platform = false, html, onChange, focused, disabled, locked, onEditor, onContinue, onQuickImage, rewriteTarget, onGenerateImage }: {
+  heading: ReactNode; path: ApiPath; platform?: boolean; html?: string; onChange: (value: string) => void
   focused: React.RefObject<HTMLDivElement | null>; disabled?: boolean; locked?: boolean
-  onEditor: (editor: Editor | null) => void; toolbar?: ReactNode
-  onContinue?: (target: AiTarget, anchor: AiAnchor) => void
+  onEditor: (editor: Editor | null) => void
+  onContinue?: () => void
+  onQuickImage?: () => void
   rewriteTarget?: AiTarget
   onGenerateImage?: () => void
 }) {
@@ -55,7 +56,7 @@ export function RichText({ path, platform = false, html, onChange, focused, disa
   const [file, setFile] = useState<File>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [slash, setSlash] = useState<{ doc: Node; position: number; block: number }>()
+  const [slash, setSlash] = useState<{ doc: Node; position: number }>()
   const unsupported = hasUnsupportedBody(original, platform)
   const editor = useEditor({
     extensions: [
@@ -66,6 +67,8 @@ export function RichText({ path, platform = false, html, onChange, focused, disa
     editable: !locked && !disabled && !unsupported,
     editorProps: {
       attributes: { 'aria-label': '正文', role: 'textbox', 'aria-multiline': 'true', class: 'oa-rich-body' },
+      scrollThreshold: { top: 64, bottom: 12, left: 0, right: 0 },
+      scrollMargin: { top: 80, bottom: 32, left: 0, right: 0 },
       transformPastedHTML: markup => sanitizePastedBody(markup, platform ? path : undefined),
       handleKeyDown(view, event) {
         if (!view.editable || event.key !== '/' || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return false
@@ -74,7 +77,7 @@ export function RichText({ path, platform = false, html, onChange, focused, disa
         if (!selection.empty || $from.depth !== 1 || $from.parent.type.name !== 'paragraph') return false
         const prefix = $from.parent.textBetween(0, $from.parentOffset, '', '\uFFFC')
         if (prefix && !/\s$/.test(prefix)) return false
-        setSlash({ doc, position: selection.from, block: $from.index(0) })
+        setSlash({ doc, position: selection.from })
         return true
       },
     },
@@ -108,7 +111,8 @@ export function RichText({ path, platform = false, html, onChange, focused, disa
     },
   })
   if (!editor) return null
-  if (unsupported || disabled) return <div className="oa-readonly">
+  if (unsupported || disabled) return <div className="oa-document oa-readonly">
+    {heading}
     <Alert type="info" showIcon title={disabled ? '此类微信内容请在微信公众平台编辑' : '原文含特殊排版或嵌入内容，正文仅供预览'} />
     <div className="oa-rich-body" dangerouslySetInnerHTML={{ __html: sanitizedArticle(original, platform ? path : undefined) }} />
   </div>
@@ -116,10 +120,13 @@ export function RichText({ path, platform = false, html, onChange, focused, disa
   function runSlash(command: SlashCommand | 'literal') {
     setSlash(undefined)
     if (!editor || !slash || locked || slash.doc !== editor.state.doc) return
-    const { position, block, doc } = slash
+    const { position } = slash
+    if (command === 'image') {
+      onQuickImage?.()
+      return
+    }
     if (command === 'continue') {
-      onContinue?.({ ...continuationTarget(doc, block), caret: position },
-        () => editor.isDestroyed || editor.state.doc !== doc ? undefined : editor.view.coordsAtPos(position))
+      onContinue?.()
       return
     }
     if (command === 'literal') editor.view.dispatch(closeHistory(editor.state.tr.insertText('/', position)))
@@ -203,10 +210,9 @@ export function RichText({ path, platform = false, html, onChange, focused, disa
 
   return <div className="oa-rich-editor" ref={focused} tabIndex={-1}>
     <div className="oa-rich-toolbar" role="toolbar" aria-label="正文格式">
-      {toolbar && <div>{toolbar}</div>}
       <div>{button('撤销', <UndoOutlined aria-hidden />, () => editor.chain().focus().undo().run(), undefined, !selection?.undo)}
         {button('重做', <RedoOutlined aria-hidden />, () => editor.chain().focus().redo().run(), undefined, !selection?.redo)}</div>
-      <div><Select size="small" disabled={locked} aria-label="段落样式" value={selection?.heading ?? 0}
+      <div><Select variant="borderless" size="small" disabled={locked} aria-label="段落样式" value={selection?.heading ?? 0}
         options={[{ label: '正文', value: 0 }, ...[1, 2, 3, 4, 5, 6].map(level => ({ label: `标题 ${level}`, value: level }))]}
         onChange={value => { if (value === 0) editor.chain().focus().setParagraph().run()
           else editor.chain().focus().setHeading({ level: value as 1 | 2 | 3 | 4 | 5 | 6 }).run() }} />
@@ -221,18 +227,24 @@ export function RichText({ path, platform = false, html, onChange, focused, disa
         {button('右对齐', <AlignRightOutlined aria-hidden />, () => editor.chain().focus().setTextAlign('right').run(), selection?.align === 'right')}
         {platform && button('正文样式', <FontColorsOutlined aria-hidden />, openAppearance)}</div>
       <div>{button('链接', <LinkOutlined aria-hidden />, () => open('link'))}{button('图片', <FileImageOutlined aria-hidden />, () => open('image'))}
+        {onQuickImage && button('快速配图', <PictureOutlined aria-hidden />, onQuickImage)}
         {button('清除格式', <ClearOutlined aria-hidden />, () => {
           const chain = editor.chain().focus().unsetAllMarks().clearNodes().unsetTextAlign()
-          if (platform) chain.resetAttributes('paragraph', ['fontSize', 'color', 'lineHeight', 'spacing'])
-            .resetAttributes('heading', ['fontSize', 'color', 'lineHeight', 'spacing']).resetAttributes('image', 'width')
+          if (platform) chain.resetAttributes('paragraph', [...blockKeys])
+            .resetAttributes('heading', [...blockKeys]).resetAttributes('image', 'width')
           chain.run()
         })}</div>
     </div>
-    <EditorContent editor={editor} className="oa-prosemirror" />
-    <div className="oa-word-count subtle">{selection?.count ?? 0} 字</div>
-    <div className="oa-ai-slash-hint subtle">在正文新起一行输入 <kbd>/</kbd> 使用指令</div>
+    <div className="oa-document">
+      {heading}
+      <EditorContent editor={editor} className="oa-prosemirror" />
+    </div>
+    <div className="oa-document-footer">
+      <span className="oa-ai-slash-hint">{!locked && <>在正文行首输入 <kbd>/</kbd> 使用指令</>}</span>
+      <span>{selection?.count ?? 0} 字</span>
+    </div>
     {slash && !locked && slash.doc === editor.state.doc && <AiSlashMenu
-      anchor={() => editor.view.coordsAtPos(slash.position)} canContinue={!!onContinue}
+      anchor={() => editor.view.coordsAtPos(slash.position)} canContinue={!!onContinue} canImage={!!onQuickImage}
       onDismiss={() => setSlash(undefined)} onLiteral={() => runSlash('literal')} onCommand={runSlash} />}
     {tool && <Modal open centered title={tool === 'style' ? '正文样式' : tool === 'link' ? '插入链接' : '上传正文图片'}
       okText={tool === 'style' ? '应用样式' : tool === 'link' ? '插入链接' : '上传并插入'}
@@ -249,8 +261,8 @@ export function RichText({ path, platform = false, html, onChange, focused, disa
         </> : tool === 'link' ? <label>链接地址<Input value={link} onChange={event => setLink(event.target.value)} onPressEnter={() => void applyTool()} /></label> :
           <>
             <label>图片文件<input type="file" accept="image/jpeg,image/png" onChange={event => setFile(event.target.files?.[0])} /></label>
-            {platform && <div>{onGenerateImage ? <Button type="link" disabled={busy} onClick={() => { setTool(undefined); onGenerateImage() }}>AI 生成配图</Button> :
-              <span className="subtle">保存本篇草稿后可生成配图</span>}</div>}
+            {platform && <div>{onGenerateImage ? <Button type="link" disabled={busy} onClick={() => { setTool(undefined); onGenerateImage() }}>历史配图</Button> :
+              <span className="subtle">保存本篇草稿后可查看历史配图</span>}</div>}
           </>}
         <div className="oa-error-slot" aria-live="polite">{error && <Alert type="error" showIcon title={error} />}</div>
       </div>

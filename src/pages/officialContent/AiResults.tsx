@@ -1,4 +1,5 @@
-import { Alert, Button, Segmented, Space, Tabs, Tag } from 'antd'
+import { FullscreenOutlined } from '@ant-design/icons'
+import { Alert, Button, Modal, Segmented, Space, Tag } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { DOMSerializer, type Node } from '@tiptap/pm/model'
 import type { Editor } from '@tiptap/react'
@@ -15,18 +16,21 @@ function markup(doc: Node) {
   return element.innerHTML
 }
 
-function AiComparison({ draft, preview, apply, locked }: {
-  draft: Node; preview: (html?: string) => ReactNode; apply: () => void; locked: boolean
+export function AiComparison({ draft, preview, enlarge, apply, cancel, locked }: {
+  draft: Node; enlarge: (html?: string) => void; preview: (html?: string) => ReactNode; apply: () => void; cancel: () => void; locked: boolean
 }) {
   const [comparison, setComparison] = useState<'original' | 'formatted'>('formatted')
+  const html = comparison === 'formatted' ? markup(draft) : undefined
   return <>
     <Space wrap size={5} className="oa-ai-comparison">
       <Segmented size="small" aria-label="排版预览" value={comparison} onChange={setComparison} options={[
         { label: '原稿', value: 'original' }, { label: '排版后', value: 'formatted' },
       ]} />
       <Button size="small" type="primary" disabled={locked} onClick={apply}>应用排版</Button>
+      <Button size="small" onClick={cancel}>取消</Button>
+      <Button type="text" size="small" aria-label="放大" icon={<FullscreenOutlined aria-hidden />} onClick={() => enlarge(html)} />
     </Space>
-    {preview(comparison === 'formatted' ? markup(draft) : undefined)}
+    <div className="oa-preview-screen">{preview(html)}</div>
   </>
 }
 
@@ -64,51 +68,50 @@ function AiReviewList({ state, ai, editor, title, locateTitle, disabled }: {
   })}</div>
 }
 
-export function AiResults({ ai, editor, locked, caretPopupVisible, title, tab, onTabChange, onStop, preview, locateTitle }: {
-  ai: AiEditing; editor: Editor | null; locked: boolean; caretPopupVisible: boolean; title: string; tab?: string
-  onTabChange: (key: string) => void; preview: (html?: string) => ReactNode
-  onStop: () => void
+export function RewriteModal({ ai, locked }: { ai: AiEditing; locked: boolean }) {
+  const state = ai.state
+  if (!state?.paragraphs?.length || state.status === 'running') return null
+  return <Modal open centered getContainer={false} rootClassName="oa-rewrite-modal" width="calc(100% - 20px)" title="确认改稿"
+    onCancel={ai.dismiss} footer={[
+      <Button key="cancel" size="small" onClick={ai.dismiss}>取消</Button>,
+      <Button key="below" size="small" disabled={locked} onClick={() => ai.applyCandidate('below')}>插入下方</Button>,
+      <Button key="replace" size="small" type="primary" disabled={locked} onClick={() => ai.applyCandidate('replace')}>确认替换</Button>,
+    ]}>
+    <div className="oa-rewrite-diff">
+      <h3>原文</h3><p>{state.request.selection}</p>
+      <h3>改稿建议</h3>
+      {state.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+    </div>
+  </Modal>
+}
+
+export function ChatOutput({ text }: { text: string }) {
+  return <details><summary>查看生成内容</summary><div className="oa-chat-output">{text}</div></details>
+}
+
+export function AiResults({ ai, editor, locked, caretPopupVisible, title, locateTitle, onRetry }: {
+  ai: AiEditing; editor: Editor | null; locked: boolean; caretPopupVisible: boolean; title: string; onRetry?: () => void
   locateTitle: (from: number, to: number) => void
 }) {
   const state = ai.state
-  const activeTab = tab ?? (state?.paragraphs || state?.request.operation === 'review' || state?.review ? 'results' : 'preview')
+  if (state?.external) return null
   const running = state?.status === 'running'
   const error = state?.status === 'error' || state?.status === 'stale'
   return <>
-    {running && !caretPopupVisible && <div className={state.request.selection ? 'oa-ai-thinking-slot oa-ai-thinking-slot-rewrite' : 'oa-ai-thinking-slot'}>
-      <AiThinking line={state.thinking} label={state.illustrating ? '制作配图与封面' : state.request.selection ? '改稿' : aiStageLabel[state.stage]} credit={state.credit} stop={onStop} />
+    {running && state.output && <div className="oa-chat-output">{state.output}</div>}
+    {running && (state.request.operation !== 'continue' || !caretPopupVisible) && <div className={state.request.selection ? 'oa-ai-thinking-slot oa-ai-thinking-slot-rewrite' : 'oa-ai-thinking-slot'}>
+      <AiThinking line={state.thinking} label={state.illustrating ? '制作配图与封面' : state.request.selection ? '改稿' : aiStageLabel[state.stage]} credit={state.credit} />
     </div>}
+    {!running && state?.output && <ChatOutput text={state.output} />}
     <div className="oa-ai-status" aria-live="polite">
       {error && <Alert type={state.status === 'error' ? 'error' : 'warning'} showIcon
         title={state.status === 'stale' && !ai.retryAvailable && state.request.selection ? '原选区已变化，请重新选中内容后发起。' : state.message}
-        action={ai.retryAvailable && <Button size="small" disabled={locked} onClick={() => ai.retry(title)}>重试</Button>} />}
+        action={ai.retryAvailable && <Button size="small" disabled={locked} onClick={onRetry ?? (() => ai.retry(title))}>重试</Button>} />}
       {state?.warning && <Alert type="warning" showIcon title={state.warning} />}
       {!running && !error && state?.message && <p className="subtle">{state.message}</p>}
     </div>
-    <Tabs size="small" activeKey={activeTab} onChange={onTabChange} items={[
-      { key: 'preview', label: '实时预览', children: <>
-        {state?.layout && state.status === 'done'
-          ? <AiComparison draft={state.layout.draft} preview={preview} apply={ai.applyLayout} locked={locked} /> : preview()}
-      </> },
-      { key: 'results', label: 'AI 结果', children: <>
-        {!state?.paragraphs && !state?.review && !state?.compose && !running && <p className="subtle">暂无 AI 结果</p>}
-        {state?.compose && <article className="oa-ai-result-card">
-          <h3>成稿建议</h3>
-          {state.compose.title && <p>标题 · {state.compose.title}</p>}
-          {state.compose.digest && <p>摘要 · {state.compose.digest}</p>}
-          {state.compose.image_hint && <p>配图 · {state.compose.image_hint}</p>}
-        </article>}
-        {state?.paragraphs && <article className="oa-ai-result-card">
-          <h3>候选文案</h3>{state.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
-          {state.status !== 'running' && <Space wrap size={5}>
-            <Button size="small" disabled={locked} onClick={() => ai.applyCandidate('below')}>插入下方</Button>
-            <Button size="small" type="primary" disabled={locked} onClick={() => ai.applyCandidate('replace')}>替换高亮原文</Button>
-            <Button size="small" type="link" onClick={ai.reset}>丢弃</Button>
-          </Space>}
-        </article>}
-        {state?.review && <AiReviewList state={state} ai={ai} title={title} editor={editor} locateTitle={locateTitle}
-          disabled={locked || state.status !== 'done'} />}
-      </> },
-    ]} />
+    {state?.status === 'done' && state.layout && <p>排版已完成，请在右侧对照原稿。</p>}
+    {state?.review?.length && !error ? <AiReviewList state={state} ai={ai} title={title} editor={editor} locateTitle={locateTitle}
+      disabled={locked || state.status !== 'done'} /> : null}
   </>
 }

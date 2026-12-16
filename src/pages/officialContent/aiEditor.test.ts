@@ -4,7 +4,7 @@ import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { expect, it } from 'vitest'
-import { aiHistoryPlugin, aiRewriteHighlightPlugin, aiTarget, aiTextChunks, appendAIParagraph, appendAIText, continuationTarget, highlightAiRewrite, insertCandidate, insertContinuation, retryAiTarget, selectedAiText, type AiTarget } from './aiEditor'
+import { aiHistoryPlugin, aiRewriteHighlightPlugin, aiTarget, aiTextChunks, appendAIParagraph, appendAIText, continuationTarget, highlightAiRewrite, insertCandidate, insertContinuation, retryAiTarget, rewriteTarget, selectedAiText, type AiTarget } from './aiEditor'
 
 export const testSchema = new Schema({ nodes: {
   doc: { content: 'block+' }, paragraph: { group: 'block', content: 'inline*' },
@@ -143,4 +143,14 @@ it('never broadens a selected write or layout to the full draft after the select
   expect(retryAiTarget(updated, target, 'format')).toBeUndefined()
   expect(retryAiTarget(updated, target, 'write')).toBeUndefined()
   expect(retryAiTarget(updated, target, 'review')?.blocks.map(block => block.text)).toEqual(['第改一段', '第二段'])
+})
+
+it('limits a chat rewrite to the selected text or the paragraph containing the cursor', () => {
+  const doc = testSchema.node('doc', null, [paragraph('原文'), paragraph('第二段'), paragraph('')])
+  const target = (from: number, to = from) => rewriteTarget(EditorState.create({ doc, selection: TextSelection.create(doc, from, to) }))
+  expect(selectedAiText(target(6))).toBe('第二段')
+  expect(selectedAiText(target(5, 7))).toBe('第二')
+  expect(selectedAiText(target(10))).toBeUndefined()
+  const state = EditorState.create({ doc })
+  expect(insertCandidate(state, target(6), ['改稿'], 'replace').doc.textContent).toBe('原文改稿')
 })

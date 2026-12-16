@@ -13,7 +13,7 @@ const filters = [
 ] as const
 
 const operations: Record<string, string> = {
-  write: '写公众号文案', continue: '公众号续写', format: '公众号排版', review: '公众号审稿', draft: '生成公众号草稿',
+  chat: '公众号 AI 对话', write: '写公众号文案', continue: '公众号续写', format: '公众号排版', review: '公众号审稿', draft: '生成公众号草稿',
   compose: '公众号 AI 成稿', generate_cover: '生成封面', generate_image: '生成配图',
 }
 
@@ -112,7 +112,7 @@ export function WorkspaceCredits({ workspaceId, name }: { workspaceId: string; n
         </div>
         <div className="credit-rules" id={rulesId} hidden={!showRules}>
           <p><strong>如何获取</strong>点数由平台发放。需要补充时，可联系平台工作人员。</p>
-          <p><strong>如何扣点</strong>写文案、续写、排版、审稿按实际用量扣点。</p>
+          <p><strong>如何扣点</strong>对话和文本技能分别按实际用量扣点。手动选择技能只计算技能用量。</p>
         </div>
         <div className="credit-filters" role="group" aria-label="筛选点数流水">
           {filters.map(option => <button key={option.value} type="button" aria-pressed={filter === option.value} onClick={() => {

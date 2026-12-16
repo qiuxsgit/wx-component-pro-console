@@ -26,21 +26,22 @@ it('bounds long lines by Unicode code points and ignores text after the float cl
   expect(appendThinkingLine(undefined, '迟到的思考')).toBeUndefined()
 })
 
-it.each([
-  ['format', 'preview'], ['review', 'results'],
-] as const)('shows standalone %s thinking while the %s tab is active', (stage, tab) => {
+it.each(['compose', 'write', 'format', 'review'] as const)('shows %s progress in the conversation without result tabs', stage => {
   const schema = new Schema({ nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'text*' }, text: {} } })
   const target = aiTarget(EditorState.create({ schema }))
   function Preview() {
     const ai = useAiEditing({ path: '/test', editor: null, locked: false, platform: true, onCreditActivity: () => {} })
     return createElement(AiResults, {
-      ai: { ...ai, state: { status: 'running', request: { operation: stage }, stage, target,
+      ai: { ...ai, state: { status: 'running', request: { operation: stage }, stage: stage === 'compose' ? 'write' : stage, target,
         thinking: appendThinkingLine(emptyThinkingLine, '正在核对产品事实') } },
-      editor: null, caretPopupVisible: false, locked: false, title: '', tab,
-      onTabChange: () => {}, onStop: () => {}, preview: () => null, locateTitle: () => {},
+      editor: null, caretPopupVisible: true, locked: false, title: '',
+      locateTitle: () => {},
     })
   }
-  expect(renderToStaticMarkup(createElement(Preview))).toContain('正在核对产品事实')
+  const html = renderToStaticMarkup(createElement(Preview))
+  expect(html).toContain('正在核对产品事实')
+  expect(html).not.toContain('AI 结果')
+  expect(html).not.toContain('实时预览')
 })
 
 it('shows the estimate and stop control while writing without reasoning text', () => {
@@ -53,17 +54,34 @@ it('shows the estimate and stop control while writing without reasoning text', (
   expect(html).not.toContain('等待模型返回')
 })
 
-it('keeps a running estimate reachable when the writing caret is outside the visible area', () => {
+it.each([true, false])('shows continuation progress in chat only when the caret popup is hidden (visible=%s)', visible => {
   const schema = new Schema({ nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'text*' }, text: {} } })
   const target = aiTarget(EditorState.create({ schema }))
   function Preview() {
     const ai = useAiEditing({ path: '/test', editor: null, locked: false, platform: true, onCreditActivity: () => {} })
     return createElement(AiResults, {
-      ai: { ...ai, state: { status: 'running', request: { operation: 'compose' }, stage: 'write', target,
+      ai: { ...ai, state: { status: 'running', request: { operation: 'continue' }, stage: 'continue', target,
         credit: { enabled: false, points: null, status: 'disabled' } } },
-      editor: null, caretPopupVisible: false, locked: false, title: '', tab: 'preview',
-      onTabChange: () => {}, onStop: () => {}, preview: () => null, locateTitle: () => {},
+      editor: null, caretPopupVisible: visible, locked: false, title: '',
+      locateTitle: () => {},
     })
   }
-  expect(renderToStaticMarkup(createElement(Preview))).toContain('本次不扣点')
+  expect(renderToStaticMarkup(createElement(Preview)).includes('本次不扣点')).toBe(!visible)
+})
+
+it('keeps partial chat output readable after an interruption', () => {
+  const schema = new Schema({ nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'text*' }, text: {} } })
+  const target = aiTarget(EditorState.create({ schema }))
+  function Chat() {
+    const ai = useAiEditing({ path: '/test', editor: null, locked: false, platform: true, onCreditActivity: () => {} })
+    return createElement(AiResults, {
+      ai: { ...ai, state: { status: 'error', request: { operation: 'compose' }, stage: 'write', target,
+        output: '未完成的第一段', message: '连接已中断' } },
+      editor: null, caretPopupVisible: false, locked: false, title: '', locateTitle: () => {},
+    })
+  }
+  const html = renderToStaticMarkup(createElement(Chat))
+  expect(html).toContain('查看生成内容')
+  expect(html).toContain('未完成的第一段')
+  expect(html).toContain('连接已中断')
 })

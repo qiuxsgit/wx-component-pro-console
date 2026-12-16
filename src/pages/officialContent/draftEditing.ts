@@ -4,6 +4,7 @@ import { inlineStyleAllowed } from './articleTypography'
 export interface DraftEntry {
   article: Article
   cover?: File
+  coverOriginal?: File
   uploadedId?: string
 }
 
@@ -56,6 +57,11 @@ export function hasUnsupportedBody(body?: string, platform = false) {
     const style = node.getAttribute('style')?.trim()
     if (!style) return false
     if (platform && node instanceof HTMLElement) {
+      // CSSOM enumerates the individual sides of a shorthand, even for a single border or padding.
+      for (const name of ['border', 'border-left', 'border-bottom', 'padding']) {
+        const value = node.style.getPropertyValue(name)
+        if (value && inlineStyleAllowed(node.localName, name, value)) node.style.removeProperty(name)
+      }
       return Array.from(node.style).some(property => !inlineStyleAllowed(node.localName, property, node.style.getPropertyValue(property).trim()))
     }
     return !(node.matches('p,h1,h2,h3,h4,h5,h6') && /^text-align\s*:\s*(left|right|center|justify)\s*;?$/i.test(style))

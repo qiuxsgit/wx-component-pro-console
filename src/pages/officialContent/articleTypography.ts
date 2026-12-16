@@ -2,13 +2,15 @@ import { Fragment, type Node } from '@tiptap/pm/model'
 import { Extension, Mark } from '@tiptap/react'
 
 const styleNames = {
-  fontSize: 'font-size', color: 'color', lineHeight: 'line-height', spacing: 'margin-bottom', width: 'width',
+  fontSize: 'font-size', fontFamily: 'font-family', color: 'color', background: 'background-color',
+  border: 'border', borderLeft: 'border-left', borderBottom: 'border-bottom', padding: 'padding',
+  lineHeight: 'line-height', spacing: 'margin-bottom', width: 'width',
 } as const
 
 export type FormatKey = keyof typeof styleNames
 export type ArticleAppearance = Partial<Record<FormatKey, string | null>>
-const textKeys = ['fontSize', 'color'] as const
-const blockKeys = [...textKeys, 'lineHeight', 'spacing'] as const
+const textKeys = ['fontSize', 'fontFamily', 'color', 'background'] as const
+export const blockKeys = [...textKeys, 'lineHeight', 'spacing', 'border', 'borderLeft', 'borderBottom', 'padding'] as const
 
 export function generalArticleLayout(node: Node): Node {
   if (node.type.name === 'paragraph' || node.type.name === 'heading') {
@@ -28,7 +30,10 @@ export function generalArticleLayout(node: Node): Node {
 export function formatValue(key: FormatKey, value: string) {
   const trimmed = value.trim()
   const valid = key === 'fontSize' ? /^(?:[1-4]\d|50)px$/i.test(trimmed) :
-    key === 'color' ? /^#[\da-f]{3}(?:[\da-f]{3})?$|^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(trimmed) :
+    key === 'fontFamily' ? ['serif', 'sans-serif', 'monospace', 'KaiTi'].includes(trimmed) :
+    key === 'padding' ? trimmed === '12px' :
+    key.startsWith('border') ? /^[1-3]px solid (?:#[0-9a-f]{6}|rgb\([0-9, ]+\))$/i.test(trimmed) :
+    key === 'color' || key === 'background' ? /^#[\da-f]{3}(?:[\da-f]{3})?$|^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(trimmed) :
     key === 'lineHeight' ? /^(?:[1-3](?:\.\d{1,2})?|[1-8]\dpx)$/i.test(trimmed) :
     key === 'spacing' ? /^(?:\d|[1-4]\d|50)px$/i.test(trimmed) :
     /^(?:\d{1,2}|100)%$/i.test(trimmed)
@@ -38,7 +43,7 @@ export function formatValue(key: FormatKey, value: string) {
 export function inlineStyleAllowed(tag: string, name: string, value: string) {
   const key = (Object.keys(styleNames) as FormatKey[]).find(candidate => styleNames[candidate] === name)
   if (tag === 'img') return key === 'width' && !!formatValue(key, value)
-  if (tag === 'span') return (key === 'fontSize' || key === 'color') && !!formatValue(key, value)
+  if (tag === 'span') return !!key && textKeys.some(item => item === key) && !!formatValue(key, value)
   if (tag === 'p' || /^h[1-6]$/.test(tag)) {
     return name === 'text-align' ? /^(left|center|right|justify)$/.test(value) :
       !!key && key !== 'width' && !!formatValue(key, value)
@@ -51,7 +56,10 @@ function styleAttributes(keys: readonly FormatKey[]) {
     const property = styleNames[key]
     return [key, {
       default: null,
-      parseHTML: (element: HTMLElement) => formatValue(key, element.style.getPropertyValue(property)),
+      parseHTML: (element: HTMLElement) => {
+        if ((key === 'borderLeft' || key === 'borderBottom') && element.style.border) return null
+        return formatValue(key, element.style.getPropertyValue(property))
+      },
       renderHTML: (attributes: ArticleAppearance) => attributes[key] ? { style: `${property}: ${attributes[key]}` } : {},
     }]
   }))

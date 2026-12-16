@@ -17,12 +17,52 @@ export interface AIRequest {
   blocks?: AIBlock[]
 }
 
-const styles = ['paragraph', 'heading', 'bullet_list', 'ordered_list', 'blockquote'] as const
+const chatSkills = ['compose', 'write', 'rewrite', 'continue', 'review', 'format', 'image'] as const
+export type ChatSkill = typeof chatSkills[number]
+export interface ChatRequest {
+  operation: 'chat'
+  instruction: string
+  platform?: boolean
+  title?: string
+  blocks?: AIBlock[]
+  selection?: string
+  cursor?: number
+  skills: ChatSkill[]
+  history: { user: string; reply: string }[]
+}
+
+export type ChatResult =
+  | { type: 'reply' | 'clarify'; text: string }
+  | { type: 'action'; skill: ChatSkill; instruction: string }
+
+const styles = ['paragraph', 'lead', 'heading', 'bullet_list', 'ordered_list', 'blockquote'] as const
 const issueKinds = ['typo', 'expression', 'consistency', 'verify'] as const
 const creditStatuses = ['estimating', 'estimated', 'settled', 'pending_review', 'disabled', 'failed'] as const
 const stages: readonly AIStage[] = ['write', 'continue', 'format', 'review']
 
-export interface AIChange { block: number; style?: typeof styles[number]; level?: number; bold?: boolean }
+const fonts = ['serif', 'sans-serif', 'monospace', 'KaiTi'] as const
+const borders = ['left', 'box', 'bottom'] as const
+const alignments = ['left', 'center', 'right', 'justify'] as const
+
+export interface AITextStyle {
+  bold?: boolean
+  italic?: boolean
+  underline?: boolean
+  font_family?: typeof fonts[number]
+  font_size?: number
+  color?: string
+  background?: string
+}
+
+export interface AIChange extends AITextStyle {
+  block: number
+  style?: typeof styles[number]
+  level?: number
+  align?: typeof alignments[number]
+  border?: typeof borders[number]
+  border_color?: string
+  highlights?: (AITextStyle & { quote: string })[]
+}
 export interface AIIssue {
   field: 'title' | 'body'; block?: number; kind: typeof issueKinds[number]
   quote: string; reason: string; replacement?: string
@@ -55,11 +95,26 @@ function blockID(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
+function layoutColor(value: unknown) {
+  return value === undefined || typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+}
+
+function textStyle(value: Record<string, unknown>) {
+  return ['bold', 'italic', 'underline'].every(key => value[key] === undefined || typeof value[key] === 'boolean') &&
+    (value.font_family === undefined || fonts.some(font => font === value.font_family)) &&
+    (value.font_size === undefined || blockID(value.font_size) && value.font_size >= 12 && value.font_size <= 24) &&
+    layoutColor(value.color) && layoutColor(value.background)
+}
+
 function change(value: unknown): value is AIChange {
   return record(value) && blockID(value.block) &&
     (value.style === undefined || styles.some(style => style === value.style)) &&
     (value.level === undefined || blockID(value.level)) &&
-    (value.bold === undefined || typeof value.bold === 'boolean')
+    (value.align === undefined || alignments.some(align => align === value.align)) &&
+    (value.border === undefined || borders.some(border => border === value.border)) &&
+    layoutColor(value.border_color) && textStyle(value) &&
+    (value.highlights === undefined || Array.isArray(value.highlights) && value.highlights.every(item =>
+      record(item) && typeof item.quote === 'string' && item.quote.trim() && textStyle(item)))
 }
 
 function issue(value: unknown): value is AIIssue {
@@ -104,11 +159,46 @@ function parseEvent(value: unknown): AIEvent | undefined {
   throw new ApiError('AI 返回的内容格式无效，请重试。', 502)
 }
 
-export async function runOfficialAI(path: ApiPath, request: AIRequest, signal: AbortSignal, onEvent: (event: AIEvent) => void) {
+type ChatEvent = ChatResult
+  | { type: 'stage'; stage: 'chat' }
+  | { type: 'error'; stage: 'chat'; code: string; message: string }
+  | { type: 'reasoning'; text: string }
+  | Extract<AIEvent, { type: 'credit_estimate' | 'credit_result' | 'done' }>
+
+function parseChatEvent(value: unknown): ChatEvent | undefined {
+  if (record(value)) {
+    if (value.type === 'stage' && value.stage === 'chat') return { type: 'stage', stage: 'chat' }
+    if (value.type === 'error' && value.stage === 'chat' && typeof value.code === 'string' && typeof value.message === 'string') {
+      return { type: 'error', stage: 'chat', code: value.code, message: value.message }
+    }
+    if ((value.type === 'reply' || value.type === 'clarify') && typeof value.text === 'string' && value.text.trim()) {
+      return { type: value.type, text: value.text }
+    }
+    if (value.type === 'action' && typeof value.instruction === 'string' && value.instruction.trim()) {
+      const skill = chatSkills.find(name => name === value.skill)
+      if (skill) return { type: 'action', skill, instruction: value.instruction }
+    }
+  }
+  const event = parseEvent(value)
+  if (!event || event.type === 'credit_estimate' || event.type === 'credit_result' || event.type === 'done') return event
+  if (event.type === 'reasoning') return { type: 'reasoning', text: event.text }
+  throw new ApiError('AI 返回的内容格式无效，请重试。', 502)
+}
+
+export function runOfficialAI(path: ApiPath, request: AIRequest, signal: AbortSignal, onEvent: (event: AIEvent) => void) {
+  return runStream(path, request, signal, onEvent, parseEvent)
+}
+
+export function runOfficialChat(path: ApiPath, request: ChatRequest, signal: AbortSignal, onEvent: (event: ChatEvent) => void) {
+  return runStream(path, request, signal, onEvent, parseChatEvent)
+}
+
+async function runStream<T extends AIEvent | ChatEvent>(path: ApiPath, request: AIRequest | ChatRequest,
+  signal: AbortSignal, onEvent: (event: T) => void, parse: (value: unknown) => T | undefined) {
   let done = false
   await postEventStream(`${path}/ai`, request, signal, value => {
     if (done) throw new ApiError('AI 返回的内容格式无效，请重试。', 502)
-    const event = parseEvent(value)
+    const event = parse(value)
     if (!event) return
     if (event.type === 'done') done = true
     onEvent(event)

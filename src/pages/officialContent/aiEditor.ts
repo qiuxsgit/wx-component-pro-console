@@ -67,6 +67,16 @@ export function aiTarget(state: EditorState, scope: 'selection' | 'all' = 'all')
     blocks: publicBlocks(scope === 'selection' && from !== to ? blocks.filter(block => block.from < to && block.to > from) : blocks) }
 }
 
+export function rewriteTarget(state: EditorState): AiTarget {
+  const target = aiTarget(state, 'selection')
+  const { empty, $from } = state.selection
+  if (empty && $from.parent.isTextblock) {
+    target.from = $from.start()
+    target.to = $from.end()
+  }
+  return target
+}
+
 export function selectedAiText({ doc, from, to }: AiTarget) {
   const text = doc.textBetween(from, to, '\n')
   return text.trim() ? text : undefined

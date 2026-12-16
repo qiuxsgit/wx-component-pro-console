@@ -2,6 +2,14 @@
 
 微信授权账号和工作空间的桌面管理入口。应用以 React、Vite 和 Ant Design 构建，通过同源 `/api/v1` 使用服务端会话。
 
+## 本地体验
+
+安装依赖后，在工作区根目录或本目录执行 `pnpm preview`，访问 [本地工作台](http://localhost:4173)。Vite 直接运行本地源码，支持热更新，无需构建。工作台接口与品牌配置通过同源代理访问 [测试服务器](https://console-huacui-pub.qiuxs.cn)。
+
+首次访问请在 localhost 登录测试账号。保存会写入测试环境，推送和发布会调用关联的微信账号。仅需查看构建产物时使用 `pnpm preview:dist`。
+
+## 本地后端开发
+
 ```bash
 nvm use
 npm ci

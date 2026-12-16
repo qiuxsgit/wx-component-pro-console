@@ -20,14 +20,11 @@ export interface ImageJob {
   error?: string
 }
 
-export function imageQuoteLabel(quote: ImageQuote) {
-  if (quote.points === '0') return '免扣点'
-  return `${quote.exact ? '' : '最多冻结 '}${formatCredits(quote.points)} 点`
-}
-
-export function needsNewImageQuote(before: ImageQuote, after: ImageQuote, oldPrompt: string, newPrompt: string) {
-  return oldPrompt !== newPrompt || before.model_name !== after.model_name || before.meter !== after.meter ||
-    before.points !== after.points || before.exact !== after.exact
+export function imageCost(job: ImageJob) {
+  if (job.billing_pending) return '点数待核对'
+  if (pendingImageJob(job.state)) return job.frozen_points ? '已冻结 ' + formatCredits(job.frozen_points) + ' 点' : ''
+  if (job.charged_points == null) return ''
+  return job.charged_points === '0' ? '未扣点' : '本次消耗 ' + formatCredits(job.charged_points) + ' 点'
 }
 
 export function pendingImageJob(state?: ImageJob['state']) {

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { runOfficialAI, type AIEvent } from './officialAi'
+import { runOfficialAI, runOfficialChat, type AIEvent } from './officialAi'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -123,4 +123,28 @@ it('decodes clarification and image positions independently from the article bod
     await runOfficialAI('/content', { operation: 'compose', guided: 'ask' }, new AbortController().signal, e => items.push(e))
     expect(items[0]).toEqual(event)
   }
+})
+
+it('accepts rich layout events and rejects unsafe nested styles', async () => {
+  const run = (color: string) => {
+    const changes = [{ block: 1, style: 'lead', border: 'left', highlights: [{ quote: '周五', underline: true, color }] }]
+    const events = [{ type: 'layout', changes }, { type: 'done' }]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(events.map(event => JSON.stringify(event)).join('\n'), {
+      headers: { 'Content-Type': 'application/x-ndjson' },
+    })))
+    return runOfficialAI('/content', { operation: 'format' }, new AbortController().signal, vi.fn())
+  }
+  await expect(run('#AB3020')).resolves.toBeUndefined()
+  await expect(run('red;position:fixed')).rejects.toThrow('格式无效')
+})
+
+it('rejects unsupported chat skills before dispatch', async () => {
+  const payload = [{ type: 'action', skill: 'publish', instruction: '发布' }, { type: 'done' }]
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(payload.map(event => JSON.stringify(event)).join('\n'), {
+    headers: { 'Content-Type': 'application/x-ndjson' },
+  })))
+  const onEvent = vi.fn()
+  await expect(runOfficialChat('/content', { operation: 'chat', instruction: '发布', skills: ['write'], history: [] },
+    new AbortController().signal, onEvent)).rejects.toThrow('格式无效')
+  expect(onEvent).not.toHaveBeenCalled()
 })
