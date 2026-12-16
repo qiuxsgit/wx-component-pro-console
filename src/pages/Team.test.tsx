@@ -10,7 +10,8 @@ vi.mock('../lib/useRequest', () => ({
     const members = (['owner', 'admin', 'user'] as const).map((role, i) => ({
       account_id: String(i + 1), phone: '138****000' + i, role, created_at: '2026-12-03T08:00:00Z',
     }))
-    const data = path?.endsWith('/members') ? members : []
+    const data = path?.endsWith('/members') ? members : path?.endsWith('/permissions') ? { permissions: [] } :
+      ['oa.menu.manage', 'oa.menu.publish'].map(key => ({ key, ceiling: 'user' }))
     return [{ status: 'success', data }, () => {}]
   },
 }))
@@ -38,4 +39,11 @@ describe('团队与工作空间权限', () => {
     expect(page.includes('删除工作空间')).toBe(role === 'owner')
     expect(page.includes('退出工作空间')).toBe(role !== 'owner')
   })
+})
+
+it('officialMenu 所有者可分别配置菜单草稿和发布权限', () => {
+  const page = renderToStaticMarkup(<MemoryRouter><Team workspace={{ ...workspace, role: 'owner' }} section="roles" /></MemoryRouter>)
+  expect(page).toContain('公众号菜单')
+  expect(page).toContain('管理菜单草稿')
+  expect(page).toContain('发布和下线菜单')
 })

@@ -10,7 +10,7 @@ import { contentPath, contentQuery, type ContentItem } from '../../lib/officialC
 import { useRequest } from '../../lib/useRequest'
 import { ContentList, useContentList } from '../officialContent/ContentList'
 
-const groups = [
+export const groups = [
   ['跳转', [['view', '网页', LinkOutlined], ['miniprogram', '小程序', AppstoreOutlined], ['article_view_limited', '已发布图文', ReadOutlined]]],
   ['发送', [['article_id', '已发布图文', SendOutlined], ['media_id', '永久素材', FolderOpenOutlined], ['location_select', '位置', EnvironmentOutlined]]],
   ['事件', [['click', '点击', SelectOutlined], ['scancode_push', '扫码', ScanOutlined], ['scancode_waitmsg', '扫码等消息', QrcodeOutlined]]],

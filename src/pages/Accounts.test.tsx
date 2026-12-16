@@ -199,3 +199,9 @@ it.each([['wx-official', 'privacy'], ['wx-mini', 'dispatch'], ['wx-mini', 'unkno
     if (detail === 'dispatch') expect(read).not.toHaveBeenCalledWith(`/tenants/100/authorizers/${appid}/endpoint`)
   },
 )
+
+it('officialMenu 仅在公众号内容管理后展示', () => {
+  const page = renderDetail('wx-official')
+  expect(page.indexOf('自定义菜单')).toBeGreaterThan(page.indexOf('内容管理'))
+  expect(renderDetail('wx-mini', 'menu')).not.toContain('自定义菜单')
+})

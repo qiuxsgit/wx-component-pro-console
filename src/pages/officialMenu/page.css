@@ -1,0 +1,15 @@
+.panel.om-page { padding: 0; }
+.om-toolbar, .om-footer { display: flex; align-items: center; gap: 6px; padding: 12px; }
+.om-toolbar { border-bottom: 1px solid var(--line); }
+.om-toolbar .ant-select { width: 19%; min-width: 115px; flex-shrink: 1; }
+.om-toolbar .ant-btn { padding-inline: 10px; }
+.om-toolbar .ant-btn-link { padding-inline: 2px; }
+.om-end { flex: 1; }
+.om-footer { position: sticky; bottom: 0; background: var(--paper); border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; color: var(--ant-color-text-secondary); font-size: 13px; z-index: 2; }
+.om-footer [role=status] { overflow-wrap: anywhere; }
+.om-footer [role=alert] { color: var(--ant-color-error); }
+.om-blank { min-height: 510px; display: grid; align-content: center; justify-items: center; padding: 20px; }
+.om-data { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 380px; overflow: auto; margin-top: 10px; max-width: 100%; background: var(--ant-color-fill-quaternary); padding: 12px; }
+.om-result { margin: 0; padding-left: 20px; }
+.om-result li { margin-block: 6px; }
+.om-result li div { color: var(--ant-color-text-secondary); }

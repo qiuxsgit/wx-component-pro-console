@@ -28,3 +28,13 @@ test('reads the current site brand from the same-origin public endpoint without 
   await expect(getSiteBrand(signal)).resolves.toEqual(settings)
   expect(fetchMock).toHaveBeenCalledWith('/api/public/v1/site', { credentials: 'omit', cache: 'no-store', signal })
 })
+
+test('officialMenu 匹配通过工作台写请求发送，OpenID 只在请求体中', async () => {
+  const send = vi.fn<(path: string, options: RequestInit) => Promise<Response>>(async () => respond({ code: 200, data: {} }))
+  vi.stubGlobal('fetch', send)
+  await api('/tenants/1/authorizers/wx/menu/match', { method: 'POST', body: { user_id: 'sample' } })
+  const [path, options] = send.mock.calls[0]
+  expect(new Headers(options.headers).get('X-Workspace-Request')).toBe('1')
+  expect(path).not.toContain('sample')
+  expect(options.body).toBe('{"user_id":"sample"}')
+})

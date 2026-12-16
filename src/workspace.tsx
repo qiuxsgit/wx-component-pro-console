@@ -1,7 +1,7 @@
 import { Alert, Button, Dropdown, Menu, Modal } from 'antd'
 import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
+import { Link, matchPath, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { AccountNavigation } from './AccountNavigation'
 import { WorkspaceCredits } from './WorkspaceCredits'
 import { api, ApiError, errorText } from './lib/api'
@@ -22,6 +22,14 @@ import { AccountIdentity, Brand, Loading, NotificationTrigger, RequestError, WeC
 const OfficialDraftEditor = lazy(() => import('./pages/officialContent/DraftEditor').then(module => ({ default: module.OfficialDraftEditor })))
 const profileRoute = 'settings/profile'
 const profilePath = `/${profileRoute}`
+
+export function logoutPrompt(pathname: string) {
+  const menu = matchPath('/tenants/:tid/authorizers/:appid/menu', pathname)
+  return {
+    message: (menu ? '如有未保存的菜单修改，退出后将丢失。' : '') + '下次进入工作台时需要重新登录。',
+    cancelText: menu ? '继续编辑' : '取消',
+  }
+}
 
 export function WorkspaceApplication({ initialCallback, initialRegistrationReturn }: {
   initialCallback?: AuthorizationReturn; initialRegistrationReturn?: RegistrationReturn
@@ -69,6 +77,7 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
   if (failure) return <div className="entry-main"><RequestError error={failure} retry={() => { setFailure(undefined); setLoad(value => value + 1) }} /></div>
   if (account === undefined) return <Loading />
 
+  const prompt = logoutPrompt(location.pathname)
   const requestedPath: unknown = location.state?.returnTo
   const returnTo = typeof requestedPath === 'string' && !requestedPath.includes('\\') &&
     (requestedPath === profilePath || requestedPath === '/notifications' || requestedPath === '/invitations' ||
@@ -111,9 +120,9 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
       onReauthenticate={message => reset(message, location.pathname)} /> :
       <Navigate to="/login" replace state={{ returnTo: location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname }} />} />
   </Routes>
-    <Modal centered title="退出登录" open={logout} onCancel={() => { setLogout(false); setLogoutError('') }} onOk={() => void signOut()}
-      confirmLoading={loggingOut} okText="退出登录" cancelText="取消">
-      <p>下次进入工作台时需要重新登录。</p>
+    <Modal centered title="退出登录" open={logout} onCancel={() => { if (loggingOut) return; setLogout(false); setLogoutError('') }} onOk={() => void signOut()}
+      confirmLoading={loggingOut} okText="退出登录" cancelText={prompt.cancelText} cancelButtonProps={{ disabled: loggingOut }}>
+      <p>{prompt.message}</p>
       {logoutError && <Alert type="error" title={logoutError} showIcon />}
     </Modal>
   </>
