@@ -2,10 +2,22 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { getSchema } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
-import { buildBrief, illustrate, placeImages, type SourceImage } from './guidedCompose'
+import { buildBrief, illustrate, pendingImages, placeImages, type SourceImage } from './guidedCompose'
 import { breakLines } from './articleArt'
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('只将本轮新增图片放入消息，修改说明后原图仍可用于后续成稿', () => {
+  const first: SourceImage = { file: new File(['a'], 'image.png'), caption: '', role: 'body' }
+  const next = { ...first, file: new File(['b'], 'image.png') }
+  const images = [{ ...first, caption: '记账' }, next]
+  const history = [{ images: [first] }, { images: [] }]
+  expect(pendingImages(images, history)).toEqual([next])
+  expect(pendingImages(images, [...history, { images: [next] }])).toEqual([])
+  expect(JSON.parse(buildBrief([], '', images, true).instruction!).素材).toEqual([
+    { 用途: '正文', 说明: '记账' }, { 用途: '正文', 说明: '' },
+  ])
+})
 
 it('retains the conversation and labels but never gives asset IDs to the writer', () => {
   const images = [{ caption: '三笔账', role: 'body', id: '999' }, { role: 'end', caption: '小程序码' }] as SourceImage[]

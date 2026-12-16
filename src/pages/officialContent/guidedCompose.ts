@@ -8,6 +8,11 @@ import { afterParagraph } from './imagePlan'
 export type SourceImage = { file: File; caption: string; role: 'body' | 'end' | 'cover' }
 export type Turn = { answer: string; question: string }
 
+// 追问期间保留原图供成稿使用，修改说明或用途不算重新添加。
+export function pendingImages(images: SourceImage[], messages: { images: SourceImage[] }[]) {
+  return images.filter(image => !messages.some(message => message.images.some(item => item.file === image.file)))
+}
+
 export function imageError(images: SourceImage[], files: File[]) {
   if (files.length + images.length > 4) return '一次创作最多添加 4 张图片。'
   if (files.some(file => !['image/jpeg', 'image/png'].includes(file.type) || file.size > 10 * 1024 * 1024)) {

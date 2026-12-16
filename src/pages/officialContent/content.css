@@ -494,7 +494,11 @@
 
 .oa-brief { display: grid; gap: 12px; max-height: 68vh; overflow: auto; padding: 4px; }
 .oa-brief-turn { display: grid; gap: 8px; overflow-wrap: anywhere; }
-.oa-brief-turn > p { justify-self: end; margin: 0; max-width: 90%; max-height: 90px; overflow: auto; white-space: pre-wrap; background: var(--ant-color-primary-bg); border-radius: 10px 10px 2px; padding: 8px 12px; }
+.oa-chat-user { justify-self: end; max-width: 90%; background: var(--ant-color-primary-bg); border-radius: 10px 10px 2px; padding: 8px 12px; }
+.oa-chat-user p { margin: 0; max-height: 90px; overflow: auto; white-space: pre-wrap; }
+.oa-chat-user .oa-chat-photos { margin-bottom: 6px; }
+.oa-chat-user .ant-image { overflow: hidden; border-radius: 7px; }
+.oa-chat-user img { object-fit: cover; }
 .oa-brief-turn > strong { display: block; font-size: 12px; color: var(--ant-color-primary-text); }
 .oa-source-row { display: grid; align-items: center; grid-template-columns: 48px 112px minmax(0, 1fr) 32px; gap: 8px; }
 .oa-source-row img { width: 48px; height: 48px; object-fit: contain; background: var(--ant-color-fill-tertiary); border-radius: 6px; }

@@ -1,5 +1,5 @@
 import { ArrowUpOutlined, PaperClipOutlined, ThunderboltFilled } from '@ant-design/icons'
-import { Alert, Button, Modal, Tooltip } from 'antd'
+import { Alert, Button, Image, Modal, Tooltip } from 'antd'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ApiError, errorText, type ApiPath } from '../../lib/api'
@@ -15,11 +15,13 @@ import { styleCommand } from './articlePresets'
 import { chatContext, editCommand, skillResult } from './chatEditing'
 import { chatImagePlan, isDirectImageRequest, type ImagePlan } from './imagePlan'
 import { thumbnail } from './articleArt'
-import { buildBrief, imageError, type SourceImage, type Turn } from './guidedCompose'
+import { buildBrief, imageError, pendingImages, type SourceImage, type Turn } from './guidedCompose'
+import { useObjectURL } from './CoverCrop'
 import type { AiEditing } from './useAiEditing'
 
 type Message = {
   user: string
+  images: SourceImage[]
   action?: Skill
   reply?: string
   output?: string
@@ -29,6 +31,11 @@ type Message = {
   previousCharges?: AICreditProgress[]
   failed?: boolean
   editing?: boolean
+}
+
+function ChatPhoto({ image }: { image: SourceImage }) {
+  const src = useObjectURL(image.file)
+  return <Image src={src} alt={image.caption || image.file.name} width={48} height={48} />
 }
 
 function cost({ chatCredit, skillCredit, previousCharges = [] }: Message) {
@@ -55,6 +62,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
   const [messages, setMessages] = useState<Message[]>([])
   const [turns, setTurns] = useState<Turn[]>([])
   const [images, setImages] = useState<SourceImage[]>([])
+  const pending = pendingImages(images, messages)
   const [vision, setVision] = useState(false)
   const [materials, setMaterials] = useState(false)
   const [error, setError] = useState('')
@@ -69,7 +77,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
     (key !== 'image' || platform) && (key !== 'compose' || compose) && (key !== 'write' || !selected))
   const imageSkill = skill === 'continue' ? 'continue' : selected || skill === 'rewrite' ? 'rewrite' : 'write'
   const needsText = skill !== 'image' && skill !== 'review' && skill !== 'format'
-  const disabled = busy || (needsText && !text.trim() && !(skill === 'compose' && asking && vision && images.length))
+  const disabled = busy || (needsText && !text.trim() && !(skill === 'compose' && asking && vision && pending.length))
 
   useEffect(() => {
     const node = thread.current
@@ -94,13 +102,18 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
     ai.retry(title)
   }
 
+  function clearPending() {
+    const remaining = compose && turns.length ? images.filter(image => !pending.includes(image)) : []
+    setImages(remaining)
+    if (!remaining.length) setVision(false)
+  }
+
   async function insertImages() {
     setError('')
     setPreparing(true)
     try {
-      await insertSourceImages(editor, path, platform, images)
-      setImages([])
-      setVision(false)
+      await insertSourceImages(editor, path, platform, pending)
+      clearPending()
       editor.commands.focus()
     } catch (cause) { setError(errorText(cause)) }
     finally { setPreparing(false) }
@@ -119,7 +132,8 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
     const replacingLayout = !!ai.state?.layout
     function send() {
       follow.current = true
-      setMessages(items => [...items, { user }])
+      setMessages(items => [...items, { user, images: pending }])
+      clearPending()
       input.current?.clear()
       sent = true
     }
@@ -127,13 +141,22 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
       setMessages(items => items.map((item, i) => i === index ? { ...item, ...change } :
         change.editing && item.editing ? { ...item, editing: false, reply: replacingLayout ? '排版未应用。' : item.reply } : item))
     }
+    function restoreMaterials() {
+      setImages(images)
+      setVision(vision)
+    }
+    function restore(value: string, selectedSkill?: Skill) {
+      restoreMaterials()
+      update({ images: [] })
+      input.current?.restore(value, selectedSkill)
+    }
     function checkTarget() {
       if (editor.isDestroyed || !editor.isEditable || state.doc !== editor.state.doc) throw new ApiError('文章已修改，请重新发送。', 409)
     }
-    async function previews() {
+    async function previews(sources: SourceImage[]) {
       setPreparing(true)
       try {
-        const result = await Promise.all(images.map(item => thumbnail(item.file)))
+        const result = await Promise.all(sources.map(item => thumbnail(item.file)))
         checkTarget()
         return result
       } catch (cause) {
@@ -160,11 +183,14 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
         const history = messages.filter(item => !item.error && !item.failed && (item.reply || item.output)).map(item => ({
           user: item.user, reply: [item.action && skills[item.action].label, item.output, item.reply].filter(Boolean).join('\n'),
         }))
-        const prompt = images.length ? instruction + '\n（本轮附有 ' + images.length + ' 张图片，写作技能可以参考附图。用户要求用原图配图时，提示点击「插入正文」。）' : instruction
+        const prompt = pending.length ? instruction + '\n（本轮附有 ' + pending.length + ' 张图片，写作技能可以参考附图。用户要求用原图配图时，提示点击「插入正文」。）' : instruction
         const result = await ai.chat({ operation: 'chat', title, instruction: prompt, history, skills: options, ...chatContext(state) },
           chatCredit => update({ chatCredit }), send)
         checkTarget()
-        if (result.type !== 'action') return update({ reply: result.text })
+        if (result.type !== 'action') {
+          if (result.type === 'clarify') restoreMaterials()
+          return update({ reply: result.text })
+        }
         current = result.skill
         requirement = result.instruction
         update({ action: current })
@@ -184,21 +210,22 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
       }
       if (current !== 'compose') {
         const { request, target } = editCommand(state, current, requirement, title)
-        if (images.length && (current === 'write' || current === 'rewrite' || current === 'continue')) {
-          const usePreviews = byImage || vision || !images.some(image => image.caption.trim())
+        const references = turns.length || byImage ? pending : images
+        if (references.length && (current === 'write' || current === 'rewrite' || current === 'continue')) {
+          const usePreviews = byImage || vision || !references.some(image => image.caption.trim())
           if (usePreviews && !byImage && !vision) {
             const confirmed = await modal.confirm({ centered: true, title: '参考图片写作？',
               content: '将把图片缩略图发给写作模型，可能增加点数消耗。', okText: '看图写作', cancelText: '取消' })
             if (!confirmed) {
               if (sent) {
                 update({ reply: '已取消写作。' })
-                input.current?.restore(text, skill)
+                restore(text, skill)
               }
               return
             }
           }
-          if (usePreviews) request.image_previews = await previews()
-          request.instruction = writingInstruction(requirement, images)
+          if (usePreviews) request.image_previews = await previews(references)
+          request.instruction = writingInstruction(requirement, references)
         }
         if (!sent) send()
         update({ editing: true })
@@ -206,16 +233,17 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
         return
       }
       const brief = buildBrief(turns, requirement, images, direct)
-      if (vision && images.length) brief.image_previews = await previews()
+      if (vision && images.length) brief.image_previews = await previews(images)
       if (!sent) send()
       update({ editing: true })
       let asked = false
       const ok = await onCompose(brief, images, question => {
         asked = true
+        restoreMaterials()
         setTurns(items => [...items, { answer: requirement, question }])
         update({ reply: question })
       })
-      if (!ok) input.current?.restore(direct ? text : requirement, 'compose')
+      if (!ok) restore(direct ? text : requirement, 'compose')
       if (ok && !asked) {
         setTurns([])
         setImages([])
@@ -224,7 +252,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
     } catch (cause) {
       if (!sent) return setError(errorText(cause))
       update({ error: errorText(cause) })
-      input.current?.restore(text, skill)
+      restore(text, skill)
     }
   }
 
@@ -246,7 +274,12 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
         const live = message.editing && ai.state && !ai.state.external
         const charge = cost(message)
         return <div className="oa-brief-turn" key={i}>
-          <p>{message.user}</p>
+          <div className="oa-chat-user">
+            {message.images.length > 0 && <div className="oa-chat-photos">
+              <Image.PreviewGroup>{message.images.map((image, i) => <ChatPhoto key={i} image={image} />)}</Image.PreviewGroup>
+            </div>}
+            <p>{message.user}</p>
+          </div>
           {message.action && <strong>{skills[message.action].label}</strong>}
           {live ? <AiResults ai={ai} editor={editor} locked={locked || ai.chatting} caretPopupVisible={caretPopupVisible}
             title={title} locateTitle={locateTitle} onRetry={retry} /> : message.output && <ChatOutput text={message.output} />}
@@ -264,9 +297,9 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
       setSkill(next)
       setError('')
     }} onSubmit={() => void submit()} placeholder={skill === 'image' ? '描述画面，留空按当前段落配图' : asking ? '补充资料，或按现有资料写' : '告诉我你想做什么…'}
-      attachments={images.length > 0 && <div className="oa-chat-attachments">
+      attachments={pending.length > 0 && <div className="oa-chat-attachments">
         <div className="oa-chat-photos">
-          {images.map((image, i) => <ImageAttachment key={i} image={image} index={i} disabled={busy}
+          {pending.map((image, i) => <ImageAttachment key={i} image={image} index={i} disabled={busy}
             onOpen={() => setMaterials(true)} onRemove={() => {
               setImages(images.filter(item => item !== image))
               if (images.length === 1) setVision(false)
