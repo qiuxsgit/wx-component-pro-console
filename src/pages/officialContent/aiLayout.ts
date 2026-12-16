@@ -1,6 +1,7 @@
 import { Fragment, type Node } from '@tiptap/pm/model'
 import { Transform } from '@tiptap/pm/transform'
 import type { AIBlock, AIChange, AIRequest, AITextStyle } from '../../lib/officialAi'
+import { defaultAccent, presets, styleAttrs } from './articlePresets'
 import type { ArticleAppearance } from './articleTypography'
 import { documentBlocks, type AiTarget, type BlockRange } from './aiEditor'
 
@@ -46,21 +47,24 @@ function styleBlock(node: Node, change: AIChange) {
     content = content.cut(0, from).append(Fragment.fromArray(selected)).append(content.cut(end))
   }
   const attrs = { ...node.attrs }
-  if (change.style === 'lead') Object.assign(attrs, { fontFamily: 'serif', fontSize: '18px', lineHeight: '1.75', spacing: '16px' })
-  Object.assign(attrs, appearance(change))
-  if (change.align) attrs.textAlign = change.align
-  if (change.border) {
-    const color = change.border_color ?? change.color ?? '#678481'
-    attrs.border = change.border === 'box' ? '1px solid ' + color : null
-    attrs.borderLeft = change.border === 'left' ? '3px solid ' + color : null
-    attrs.borderBottom = change.border === 'bottom' ? '2px solid ' + color : null
+  const preset = change.style === 'lead' || change.style === 'callout' || change.style === 'blockquote' && 'preset' in attrs
+    ? change.style : undefined
+  if (preset) Object.assign(attrs, styleAttrs(attrs, { preset, accent: change.accent ?? change.border_color }))
+  else if (change.style && attrs.preset) Object.assign(attrs, styleAttrs(attrs, { preset: 'body' }))
+  const style = appearance(change)
+  if (preset) {
+    delete style.fontFamily
+    delete style.fontSize
   }
-  if (attrs.background || attrs.border || attrs.borderLeft) attrs.padding = '12px'
-  else if (change.border) attrs.padding = null
+  Object.assign(attrs, style)
+  if (change.align) attrs.textAlign = change.align
+  if (!preset && change.border) {
+    Object.assign(attrs, styleAttrs(attrs, { border: change.border, line: change.border_color ?? change.color ?? '#678481' }))
+  } else if (attrs.background && !attrs.padding) attrs.padding = '12px'
   if (change.style === 'heading') return nodes.heading.create({ ...attrs, level: change.level }, content)
   if (!change.style) return node.type.create(attrs, content, node.marks)
   const paragraph = nodes.paragraph.create(attrs, content)
-  if (change.style === 'blockquote') return nodes.blockquote.create(null, paragraph)
+  if (change.style === 'blockquote' && !preset) return nodes.blockquote.create(null, paragraph)
   if (change.style === 'bullet_list' || change.style === 'ordered_list') {
     const type = change.style === 'ordered_list' ? nodes.orderedList : nodes.bulletList
     return type.create(null, nodes.listItem.create(null, paragraph))
@@ -102,15 +106,12 @@ export function previewLayout(doc: Node, changes: AIChange[], allowedBlocks: Set
   return { doc: next, blockRanges }
 }
 
-const autoDirection = '请为手机阅读设计明确的视觉层次。通读后把引言标为 lead，给小标题统一主色。教程逐步用 highlights 标出最关键的动作或选项，突出读者必须做出的选择。用浅底框突出重要限制或文末行动，时间节点可加下划线。保留普通叙述的留白。'
+const autoDirection = '请为手机阅读设计明确的视觉层次。通读后把引言标为 lead，给小标题统一主色。教程逐步用 highlights 标出最关键的动作或选项，突出读者必须做出的选择。用 callout 提示框突出重要限制或文末行动，时间节点可加下划线。保留普通叙述的留白。'
 
 function accentuate(change: AIChange, node: Node, step: boolean, accent: string): AIChange {
   const next = { ...change }
-  if (change.style === 'lead' && !node.attrs.border && !node.attrs.borderBottom && !node.attrs.borderLeft) {
-    next.border ??= 'left'
-    next.border_color ??= accent
-    if (!node.attrs.background) next.background ??= '#F0F7F5'
-    if (!node.attrs.color) next.color ??= '#23483F'
+  if (change.style === 'lead' || change.style === 'blockquote' || change.style === 'callout') {
+    next.accent ??= change.border_color ?? accent
   }
   if (change.style === 'heading') {
     next.color ??= node.attrs.color ?? accent
@@ -162,7 +163,7 @@ export function planArticleLayout(target: AiTarget, request: AIRequest) {
   function preview(changes: AIChange[]) {
     const byID = new Map(changes.map(change => [change.block, change]))
     if (byID.size !== changes.length || changes.some(change => !sources[change.block])) return
-    const accent = changes.find(c => c.style === 'heading')?.color ?? '#24715F'
+    const accent = changes.find(c => c.style === 'heading')?.color ?? defaultAccent
     const tutorial = items.length > 0 || changes.some(c => c.style === 'ordered_list')
     const tr = new Transform(doc)
     const top: AIChange[] = []
@@ -180,7 +181,8 @@ export function planArticleLayout(target: AiTarget, request: AIRequest) {
       if (auto) change = accentuate(change, node, step, accent)
       if (pos === undefined) top.push({ ...change, block: id })
       else {
-        const paragraph = styleBlock(node, { ...change, style: 'paragraph' })
+        const style = change.style && change.style in presets ? change.style : undefined
+        const paragraph = styleBlock(node, { ...change, style })
         if (!paragraph) return
         if (!paragraph.eq(node)) tr.replaceWith(pos, pos + node.nodeSize, paragraph)
       }

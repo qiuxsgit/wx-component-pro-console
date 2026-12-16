@@ -17,8 +17,8 @@ it('keeps the lead distinct from a quotation and carries its styling through com
   const lead = generalArticleLayout(result.doc).child(0)
   expect(lead.type.name).toBe('paragraph')
   expect(lead.attrs).toMatchObject({
-    fontFamily: 'serif', fontSize: '18px', textAlign: 'center', background: '#effaf7',
-    borderLeft: '3px solid #167765', padding: '12px',
+    fontFamily: 'serif', fontSize: '17px', textAlign: 'center', background: '#effaf7',
+    borderLeft: '4px solid #167765', padding: '13px 15px',
   })
   expect(original.textContent).toBe(result.doc.textContent)
   expect(original.child(0).attrs.borderLeft).toBeNull()
@@ -90,7 +90,7 @@ it('gives a sparse automatic layout a visible lead, key decision and step hierar
   ])!
   const doc = result.doc
   expect(doc.textContent).toBe(article.textContent)
-  expect(doc.child(0).attrs).toMatchObject({ borderLeft: '3px solid #24715F', padding: '12px' })
+  expect(doc.child(0).attrs).toMatchObject({ borderLeft: '4px solid #247568', padding: '13px 15px' })
   expect(doc.child(0).attrs.background).toBeTruthy()
   expect(schema.marks.oaTextAppearance.isInSet(doc.child(1).child(1).marks)?.attrs.background).toBeTruthy()
   expect(doc.child(2).attrs.start).toBe(3)
@@ -124,4 +124,12 @@ it('styles a tutorial opening and short step labels even if the model only finds
   expect(firstStep.child(0).text).toBe('操作从注册入口开始')
   expect(schema.marks.bold.isInSet(firstStep.child(0).marks)).toBeTruthy()
   expect(firstStep.child(1).marks).toHaveLength(0)
+})
+
+it('honors a preset inside an existing list without losing numbering', () => {
+  const plan = planArticleLayout(aiTarget(EditorState.create({ doc: article })), { operation: 'format', instruction: '用提示框标记关键步骤' })
+  const result = plan.preview([{ block: 2, style: 'callout', accent: '#247568' }])!
+  expect(result.doc.child(2).attrs.start).toBe(3)
+  expect(result.doc.child(2).firstChild?.firstChild?.attrs.preset).toBe('callout')
+  expect(result.doc.textContent).toBe(article.textContent)
 })

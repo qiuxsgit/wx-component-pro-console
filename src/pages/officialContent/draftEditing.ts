@@ -61,14 +61,12 @@ export function hasUnsupportedBody(body?: string, platform = false) {
     if (!node.matches('p,div,span,br,b,strong,i,em,u,s,strike,a,ul,ol,li,blockquote,h1,h2,h3,h4,h5,h6,hr,img,code,pre')) return true
     const style = node.getAttribute('style')?.trim()
     if (!style) return false
-    if (platform && node instanceof HTMLElement) {
-      // CSSOM enumerates the individual sides of a shorthand, even for a single border or padding.
-      for (const name of ['border', 'border-left', 'border-bottom', 'padding']) {
-        const value = node.style.getPropertyValue(name)
-        if (value && inlineStyleAllowed(node.localName, name, value)) node.style.removeProperty(name)
-      }
-      return Array.from(node.style).some(property => !inlineStyleAllowed(node.localName, property, node.style.getPropertyValue(property).trim()))
-    }
+    // Check the saved declarations directly. CSSOM expands padding and borders differently across DOM implementations.
+    if (platform) return style.split(';').some(declaration => {
+      if (!declaration.trim()) return false
+      const colon = declaration.indexOf(':')
+      return colon < 0 || !inlineStyleAllowed(node.localName, declaration.slice(0, colon).trim().toLowerCase(), declaration.slice(colon + 1).trim())
+    })
     return !(node.matches('p,h1,h2,h3,h4,h5,h6') && /^text-align\s*:\s*(left|right|center|justify)\s*;?$/i.test(style))
   })
 }

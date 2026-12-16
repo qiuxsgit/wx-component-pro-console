@@ -126,8 +126,10 @@ it('decodes clarification and image positions independently from the article bod
 })
 
 it('accepts rich layout events and rejects unsafe nested styles', async () => {
-  const run = (color: string) => {
-    const changes = [{ block: 1, style: 'lead', border: 'left', highlights: [{ quote: '周五', underline: true, color }] }]
+  const run = (color: string, accent = '#247568') => {
+    const changes = [
+      { block: 0, style: 'callout', accent }, { block: 1, style: 'lead', border: 'left', highlights: [{ quote: '周五', underline: true, color }] },
+    ]
     const events = [{ type: 'layout', changes }, { type: 'done' }]
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(events.map(event => JSON.stringify(event)).join('\n'), {
       headers: { 'Content-Type': 'application/x-ndjson' },
@@ -135,6 +137,7 @@ it('accepts rich layout events and rejects unsafe nested styles', async () => {
     return runOfficialAI('/content', { operation: 'format' }, new AbortController().signal, vi.fn())
   }
   await expect(run('#AB3020')).resolves.toBeUndefined()
+  await expect(run('#AB3020', 'url(bad)')).rejects.toThrow('格式无效')
   await expect(run('red;position:fixed')).rejects.toThrow('格式无效')
 })
 

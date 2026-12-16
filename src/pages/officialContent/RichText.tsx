@@ -13,6 +13,8 @@ import { Alert, Button, ColorPicker, Input, Modal, Select, Space, Tooltip } from
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorText, type ApiPath } from '../../lib/api'
 import { draftAssetURL, safeExternalURL, sanitizedArticle, uploadContentFile, uploadDraftAsset, wechatImage } from '../../lib/officialContent'
+import { PresetToolbar } from './PresetToolbar'
+import { styleTransaction } from './articlePresets'
 import { AiSlashMenu, type SlashCommand } from './AiSlashMenu'
 import { aiHistoryPlugin, aiRewriteHighlightPlugin, highlightAiRewrite, type AiTarget } from './aiEditor'
 import { imageSlotPlugin } from './imageSlot'
@@ -75,8 +77,8 @@ export function RichText({ heading, path, workspaceID, platform = false, html, o
     editable: !locked && !disabled && !unsupported,
     editorProps: {
       attributes: { 'aria-label': '正文', role: 'textbox', 'aria-multiline': 'true', class: 'oa-rich-body' },
-      scrollThreshold: { top: 64, bottom: 12, left: 0, right: 0 },
-      scrollMargin: { top: 80, bottom: 32, left: 0, right: 0 },
+      scrollThreshold: { top: platform ? 96 : 64, bottom: 12, left: 0, right: 0 },
+      scrollMargin: { top: platform ? 106 : 80, bottom: 32, left: 0, right: 0 },
       transformPastedHTML: markup => sanitizePastedBody(markup, platform ? path : undefined),
       handleClickOn(view, _pos, node, nodePos) {
         if (!node.attrs.card || !view.editable) return false
@@ -146,7 +148,8 @@ export function RichText({ heading, path, workspaceID, platform = false, html, o
       onContinue?.()
       return
     }
-    if (command === 'literal') editor.view.dispatch(closeHistory(editor.state.tr.insertText('/', position)))
+    if (platform && command === 'quote') editor.view.dispatch(styleTransaction(editor.state, { preset: 'blockquote' }))
+    else if (command === 'literal') editor.view.dispatch(closeHistory(editor.state.tr.insertText('/', position)))
     else {
       const chain = editor.chain().setTextSelection(position).command(({ tr }) => { closeHistory(tr); return true })
       if (command === 'heading') chain.setHeading({ level: 2 }).run()
@@ -170,7 +173,7 @@ export function RichText({ heading, path, workspaceID, platform = false, html, o
     const block = editor.isActive('heading') ? editor.getAttributes('heading') : editor.getAttributes('paragraph')
     const text = editor.getAttributes('oaTextAppearance')
     setAppearance({
-      fontSize: text.fontSize ?? block.fontSize, color: text.color ?? block.color,
+      fontFamily: text.fontFamily ?? block.fontFamily, fontSize: text.fontSize ?? block.fontSize, color: text.color ?? block.color,
       lineHeight: block.lineHeight, spacing: block.spacing, width: editor.getAttributes('image').width,
     })
     setTool('style')
@@ -184,12 +187,12 @@ export function RichText({ heading, path, workspaceID, platform = false, html, o
     if (!editor) return
     setError('')
     if (tool === 'style') {
-      const { color, fontSize, lineHeight, spacing, width } = appearance
+      const { color, fontFamily, fontSize, lineHeight, spacing, width } = appearance
       const chain = editor.chain().focus()
       if (editor.isActive('image')) chain.updateAttributes('image', { width })
       else {
-        if (!editor.state.selection.empty) chain.setMark('oaTextAppearance', { color, fontSize })
-        const style = editor.state.selection.empty ? { color, fontSize, lineHeight, spacing } : { lineHeight, spacing }
+        if (!editor.state.selection.empty) chain.setMark('oaTextAppearance', { color, fontFamily, fontSize })
+        const style = editor.state.selection.empty ? { color, fontFamily, fontSize, lineHeight, spacing } : { lineHeight, spacing }
         chain.updateAttributes('paragraph', style).updateAttributes('heading', style)
       }
       chain.run()
@@ -227,32 +230,35 @@ export function RichText({ heading, path, workspaceID, platform = false, html, o
 
   return <div className="oa-rich-editor" ref={focused} tabIndex={-1}>
     <div className="oa-rich-toolbar" role="toolbar" aria-label="正文格式">
-      <div>{button('撤销', <UndoOutlined aria-hidden />, () => editor.chain().focus().undo().run(), undefined, !selection?.undo)}
-        {button('重做', <RedoOutlined aria-hidden />, () => editor.chain().focus().redo().run(), undefined, !selection?.redo)}</div>
-      <div><Select variant="borderless" size="small" disabled={locked} aria-label="段落样式" value={selection?.heading ?? 0}
-        options={[{ label: '正文', value: 0 }, ...[1, 2, 3, 4, 5, 6].map(level => ({ label: `标题 ${level}`, value: level }))]}
-        onChange={value => { if (value === 0) editor.chain().focus().setParagraph().run()
-          else editor.chain().focus().setHeading({ level: value as 1 | 2 | 3 | 4 | 5 | 6 }).run() }} />
-        {button('粗体', <BoldOutlined aria-hidden />, () => editor.chain().focus().toggleBold().run(), selection?.bold)}
-        {button('斜体', <ItalicOutlined aria-hidden />, () => editor.chain().focus().toggleItalic().run(), selection?.italic)}
-        {button('下划线', <UnderlineOutlined aria-hidden />, () => editor.chain().focus().toggleUnderline().run(), selection?.underline)}</div>
-      <div>{button('项目列表', <UnorderedListOutlined aria-hidden />, () => editor.chain().focus().toggleBulletList().run(), selection?.bullet)}
-        {button('编号列表', <OrderedListOutlined aria-hidden />, () => editor.chain().focus().toggleOrderedList().run(), selection?.ordered)}
-        {button('引用', <span className="oa-quote-icon">❝</span>, () => editor.chain().focus().toggleBlockquote().run(), selection?.quote)}</div>
-      <div>{button('左对齐', <AlignLeftOutlined aria-hidden />, () => editor.chain().focus().setTextAlign('left').run(), selection?.align === 'left')}
-        {button('居中', <AlignCenterOutlined aria-hidden />, () => editor.chain().focus().setTextAlign('center').run(), selection?.align === 'center')}
-        {button('右对齐', <AlignRightOutlined aria-hidden />, () => editor.chain().focus().setTextAlign('right').run(), selection?.align === 'right')}
-        {platform && button('正文样式', <FontColorsOutlined aria-hidden />, openAppearance)}</div>
-      <div>{button('链接', <LinkOutlined aria-hidden />, () => open('link'))}{button('图片', <FileImageOutlined aria-hidden />, () => open('image'))}
-        {button('小程序', <WechatOutlined aria-hidden />, () => setDialog('mini'), undefined, !selection?.allowMini)}
-        {button('公众号', <IdcardOutlined aria-hidden />, () => setDialog('profile'), undefined, !selection?.allowProfile)}
-        {onQuickImage && button('快速配图', <PictureOutlined aria-hidden />, onQuickImage)}
-        {button('清除格式', <ClearOutlined aria-hidden />, () => {
-          const chain = editor.chain().focus().unsetAllMarks().clearNodes().unsetTextAlign()
-          if (platform) chain.resetAttributes('paragraph', [...blockKeys])
-            .resetAttributes('heading', [...blockKeys]).resetAttributes('image', 'width')
-          chain.run()
-        })}</div>
+      <div className="oa-tool-row">
+        <div>{button('撤销', <UndoOutlined aria-hidden />, () => editor.chain().focus().undo().run(), undefined, !selection?.undo)}
+          {button('重做', <RedoOutlined aria-hidden />, () => editor.chain().focus().redo().run(), undefined, !selection?.redo)}</div>
+        <div><Select variant="borderless" size="small" disabled={locked} aria-label="段落样式" value={selection?.heading ?? 0}
+          options={[{ label: '正文', value: 0 }, ...[1, 2, 3, 4, 5, 6].map(level => ({ label: `标题 ${level}`, value: level }))]}
+          onChange={value => { if (value === 0) editor.chain().focus().setParagraph().run()
+            else editor.chain().focus().setHeading({ level: value as 1 | 2 | 3 | 4 | 5 | 6 }).run() }} />
+          {button('粗体', <BoldOutlined aria-hidden />, () => editor.chain().focus().toggleBold().run(), selection?.bold)}
+          {button('斜体', <ItalicOutlined aria-hidden />, () => editor.chain().focus().toggleItalic().run(), selection?.italic)}
+          {button('下划线', <UnderlineOutlined aria-hidden />, () => editor.chain().focus().toggleUnderline().run(), selection?.underline)}</div>
+        <div>{button('项目列表', <UnorderedListOutlined aria-hidden />, () => editor.chain().focus().toggleBulletList().run(), selection?.bullet)}
+          {button('编号列表', <OrderedListOutlined aria-hidden />, () => editor.chain().focus().toggleOrderedList().run(), selection?.ordered)}
+          {!platform && button('引用', <span className="oa-quote-icon">❝</span>, () => editor.chain().focus().toggleBlockquote().run(), selection?.quote)}</div>
+        <div>{button('左对齐', <AlignLeftOutlined aria-hidden />, () => editor.chain().focus().setTextAlign('left').run(), selection?.align === 'left')}
+          {button('居中', <AlignCenterOutlined aria-hidden />, () => editor.chain().focus().setTextAlign('center').run(), selection?.align === 'center')}
+          {button('右对齐', <AlignRightOutlined aria-hidden />, () => editor.chain().focus().setTextAlign('right').run(), selection?.align === 'right')}
+          {platform && button('正文样式', <FontColorsOutlined aria-hidden />, openAppearance)}</div>
+        <div>{button('链接', <LinkOutlined aria-hidden />, () => open('link'))}{button('图片', <FileImageOutlined aria-hidden />, () => open('image'))}
+          {button('小程序', <WechatOutlined aria-hidden />, () => setDialog('mini'), undefined, !selection?.allowMini)}
+          {button('公众号', <IdcardOutlined aria-hidden />, () => setDialog('profile'), undefined, !selection?.allowProfile)}
+          {onQuickImage && button('快速配图', <PictureOutlined aria-hidden />, onQuickImage)}
+          {button('清除格式', <ClearOutlined aria-hidden />, () => {
+            const chain = editor.chain().focus().unsetAllMarks().clearNodes().unsetTextAlign()
+            if (platform) chain.resetAttributes('paragraph', [...blockKeys, 'preset', 'accent'])
+              .resetAttributes('heading', [...blockKeys, 'preset', 'accent']).resetAttributes('image', 'width')
+            chain.run()
+          })}</div>
+      </div>
+      {platform && <PresetToolbar editor={editor} locked={locked} />}
       {selection?.card && !locked && <div className="oa-card-actions">
         <span>{selection.card.kind === 'profile' ? '公众号名片' : '小程序'} · {selection.card.name}</span>
         <Button type="link" size="small" onClick={() => setDialog(selection.card?.kind === 'profile' ? 'profile' : 'mini')}>编辑</Button>
@@ -277,12 +283,16 @@ export function RichText({ heading, path, workspaceID, platform = false, html, o
       cancelText="取消" confirmLoading={busy} onOk={() => void applyTool()} onCancel={() => { if (!busy) setTool(undefined) }}>
       <div className="oa-form">
         {tool === 'style' ? editor.isActive('image') ? appearanceField('width', '图片宽度', ['100%', '80%', '60%', '40%']) : <>
-          {appearanceField('fontSize', '字号', ['12px', '14px', '16px', '18px', '20px', '24px'])}
+          <label>字体<Select aria-label="字体" value={appearance.fontFamily ?? ''}
+            options={[{ value: '', label: '默认' }, { value: 'serif', label: '衬线体' }, { value: 'sans-serif', label: '无衬线体' },
+              { value: 'KaiTi', label: '楷体' }, { value: 'monospace', label: '等宽体' }]}
+            onChange={fontFamily => setAppearance(previous => ({ ...previous, fontFamily: fontFamily || null }))} /></label>
+          {appearanceField('fontSize', '字号', ['12px', '14px', '15px', '16px', '17px', '18px', '20px', '24px'])}
           <div><div>文字颜色</div><Space>
             <ColorPicker value={appearance.color ?? '#202124'} onChange={color => setAppearance(previous => ({ ...previous, color: color.toHexString() }))} />
             <Button size="small" onClick={() => setAppearance(previous => ({ ...previous, color: null }))}>恢复默认颜色</Button>
           </Space></div>
-          {appearanceField('lineHeight', '行距', ['1.25', '1.5', '1.75', '2'])}
+          {appearanceField('lineHeight', '行距', ['1.25', '1.5', '1.75', '1.78', '1.85', '2'])}
           {appearanceField('spacing', '段距', ['0px', '8px', '12px', '16px', '24px'])}
         </> : tool === 'link' ? <label>链接地址<Input value={link} onChange={event => setLink(event.target.value)} onPressEnter={() => void applyTool()} /></label> :
           <>

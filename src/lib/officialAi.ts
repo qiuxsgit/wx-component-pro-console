@@ -35,13 +35,13 @@ export type ChatResult =
   | { type: 'reply' | 'clarify'; text: string }
   | { type: 'action'; skill: ChatSkill; instruction: string }
 
-const styles = ['paragraph', 'lead', 'heading', 'bullet_list', 'ordered_list', 'blockquote'] as const
+const styles = ['paragraph', 'lead', 'heading', 'bullet_list', 'ordered_list', 'blockquote', 'callout'] as const
 const issueKinds = ['typo', 'expression', 'consistency', 'verify'] as const
 const creditStatuses = ['estimating', 'estimated', 'settled', 'pending_review', 'disabled', 'failed'] as const
 const stages: readonly AIStage[] = ['write', 'continue', 'format', 'review']
 
 const fonts = ['serif', 'sans-serif', 'monospace', 'KaiTi'] as const
-const borders = ['left', 'box', 'bottom'] as const
+const borders = ['left', 'box', 'bottom', 'top'] as const
 const alignments = ['left', 'center', 'right', 'justify'] as const
 
 export interface AITextStyle {
@@ -60,6 +60,7 @@ export interface AIChange extends AITextStyle {
   level?: number
   align?: typeof alignments[number]
   border?: typeof borders[number]
+  accent?: string
   border_color?: string
   highlights?: (AITextStyle & { quote: string })[]
 }
@@ -112,7 +113,7 @@ function change(value: unknown): value is AIChange {
     (value.level === undefined || blockID(value.level)) &&
     (value.align === undefined || alignments.some(align => align === value.align)) &&
     (value.border === undefined || borders.some(border => border === value.border)) &&
-    layoutColor(value.border_color) && textStyle(value) &&
+    layoutColor(value.accent) && layoutColor(value.border_color) && textStyle(value) &&
     (value.highlights === undefined || Array.isArray(value.highlights) && value.highlights.every(item =>
       record(item) && typeof item.quote === 'string' && item.quote.trim() && textStyle(item)))
 }

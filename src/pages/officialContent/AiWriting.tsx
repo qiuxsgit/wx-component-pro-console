@@ -11,6 +11,7 @@ import { AiThinking } from './AiThinking'
 import { insertSourceImages, writingInstruction } from './writingImages'
 import { ComposeDialog, ImageAttachment } from './ComposeDialog'
 import { totalPoints } from './aiChat'
+import { styleCommand } from './articlePresets'
 import { chatContext, editCommand, skillResult } from './chatEditing'
 import { chatImagePlan, isDirectImageRequest, type ImagePlan } from './imagePlan'
 import { thumbnail } from './articleArt'
@@ -142,6 +143,16 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
     }
     setError('')
     try {
+      if (platform && !images.length && !asking && (!manual || manual === 'format')) {
+        const local = styleCommand(state, instruction)
+        if (local) {
+          checkTarget()
+          send()
+          if (local.tr?.docChanged) editor.view.dispatch(local.tr)
+          update({ reply: local.message })
+          return
+        }
+      }
       let current = manual
       let requirement = instruction
       if (!current && platform && !images.length && isDirectImageRequest(instruction)) current = 'image'
@@ -225,7 +236,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
     }}>
       {!messages.length && <div className="oa-chat-intro">
         <strong>{empty ? '今天想写点什么？' : '想怎么调整这篇文章？'}</strong>
-        <p>{empty ? '可以先聊聊选题，也可以直接让我起草。' : '可以讨论文章、润色选中的文字，或审阅全文。'}</p>
+        <p>{empty ? '可以先聊聊选题，也可以直接让我起草。' : platform ? '试试“把第一段改成引言”或“给这段加浅黄色背景”。' : '可以讨论文章、润色选中的文字，或审阅全文。'}</p>
         <div className="oa-chat-skills">
           {([compose ? 'compose' : empty ? 'write' : 'rewrite', 'continue', 'review', 'format'] as Skill[]).map(key =>
             <Button key={key} disabled={busy} onClick={() => input.current?.choose(key)} icon={skills[key].icon}>{skills[key].label}</Button>)}
@@ -281,7 +292,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, hasCover,
       {ai.chatting || running && !ai.state?.external ? <Button size="small" onClick={ai.stop}>停止生成</Button> :
         <Button type="primary" shape="circle" aria-label="发送" icon={<ArrowUpOutlined />} disabled={!!disabled} onClick={() => void submit()} />}
     </AiChatInput>
-    <small className="oa-chat-note">按用量计点 · Shift + Enter 换行</small>
+    <small className="oa-chat-note">{platform ? '本地排版免费 · AI 按用量计点' : '按用量计点'} · Shift + Enter 换行</small>
     {materials && <ComposeDialog compose={compose} images={images} vision={vision} hasCover={hasCover} onClose={() => setMaterials(false)}
       onChange={(next, see) => { setImages(next); setVision(see) }} />}
   </aside>

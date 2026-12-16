@@ -142,7 +142,7 @@ export function sanitizedArticle(html = '', path?: ApiPath) {
     for (const property of Array.from(node.style)) {
       // Removing the implicit border-image reset breaks serialization of the border shorthand.
       if (property.startsWith('border-image-') && node.style.border && node.style.borderImageSource === 'none') continue
-      if (!/^(color|background-color|font-(size|style|weight|family)|text-(align|decoration)|line-height|letter-spacing|margin(-[a-z]+)?|padding(-[a-z]+)?|border(-[a-z]+|-(top|right|bottom|left)-(color|style|width))?|width|height|max-width)$/.test(property) ||
+      if (!/^(color|background-color|font-(size|style|weight|family)|text-(align|decoration)|line-height|letter-spacing|margin(-[a-z]+)?|padding(-[a-z]+)?|border(-block-start(-color|-style|-width)?|-[a-z]+|-(top|right|bottom|left)-(color|style|width))?|width|height|max-width)$/.test(property) ||
         /url\s*\(|image-set\s*\(|var\s*\(/i.test(node.style.getPropertyValue(property))) node.style.removeProperty(property)
     }
   })

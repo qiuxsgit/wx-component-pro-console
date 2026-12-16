@@ -31,3 +31,15 @@ it('applies the general article layout while preserving explicit formatting and 
   expect(layout.child(1)).toBe(photo)
   expect(layout.child(2).attrs).toMatchObject({ fontSize: '20px', lineHeight: '1.5', spacing: '8px' })
 })
+
+it('allows the precise persisted preset shapes only on blocks', () => {
+  for (const [key, value] of [
+    ['padding', '13px 15px'], ['padding', '12px 12px 11px 38px'], ['padding', '12px 14px'],
+    ['border-left', '4px solid rgb(36, 117, 104)'], ['border-block-start', '3px solid #247568'],
+  ]) {
+    expect(inlineStyleAllowed('p', key, value)).toBe(true)
+    expect(inlineStyleAllowed('span', key, value)).toBe(false)
+  }
+  expect(inlineStyleAllowed('p', 'padding', '100px 10px')).toBe(false)
+  expect(inlineStyleAllowed('p', 'border-block-start', '3px solid url(foo)')).toBe(false)
+})
