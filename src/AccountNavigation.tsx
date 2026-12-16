@@ -14,6 +14,16 @@ export function AccountNavigation({ tid, accounts, appid }: { tid: string; accou
   })
 }
 
+function AccountAvatar({ src, name, authorized }: { src: string; name: string; authorized: boolean }) {
+  const [failed, setFailed] = useState(false)
+  return <span className="account-nav-avatar" aria-hidden>
+    {src && !failed
+      ? <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      : Array.from(name)[0]}
+    <span className={authorized ? 'account-nav-dot' : 'account-nav-dot account-nav-dot-warning'} />
+  </span>
+}
+
 function AccountTypeGroup({ tid, type, accounts, appid }: { tid: string; type: string; accounts: WeChatAccount[]; appid?: string }) {
   const id = useId()
   const [expanded, setExpanded] = useState(false)
@@ -42,7 +52,7 @@ function AccountTypeGroup({ tid, type, accounts, appid }: { tid: string; type: s
         return <li key={row.appid}><Link className="account-nav-link" to={authorizerPath(tid, row.appid)}
           data-appid={row.appid} aria-current={row.appid === appid ? 'location' : undefined}
           aria-label={`${name} ${row.appid}，${authorized ? '已授权' : '需重新授权'}`}>
-          <span className={authorized ? 'account-nav-dot' : 'account-nav-dot account-nav-dot-warning'} aria-hidden />
+          <AccountAvatar key={row.head_img} src={row.head_img} name={name} authorized={authorized} />
           <span><span className="account-nav-name" title={name}>{name}</span>
             <span className="account-nav-appid">{row.appid}</span></span>
         </Link></li>

@@ -14,6 +14,19 @@ function render(accounts: WeChatAccount[], appid?: string) {
   </MemoryRouter>)
 }
 
+it('每行展示对应的账号头像，缺少头像时显示名称首字', () => {
+  const page = render([
+    account('mp', { head_img: '/mp.png' }),
+    account('oa', { account_type: 1, head_img: '/oa.png' }),
+    account('other', { nick_name: '映她' }),
+  ])
+  const links = page.split('</a>')
+  for (const id of ['mp', 'oa']) {
+    expect(links.find(link => link.includes(`data-appid="${id}"`))).toContain(`src="/${id}.png"`)
+  }
+  expect(links.find(link => link.includes('data-appid="other"'))).toContain('>映<')
+})
+
 it('每组最多显示三条并保留当前账号', () => {
   const page = render([
     ...['mp-a', 'mp-b', 'mp-c', 'mp-d'].map(id => account(id)),
