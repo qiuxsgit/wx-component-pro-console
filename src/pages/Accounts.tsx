@@ -295,7 +295,10 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
     {selection === 'auto-reply' && <AutoReply key={path} workspace={workspace} account={row} />}
     {selection === 'menu' && <MenuPage key={path} workspace={workspace} account={row} onReauthorize={() => onReauthorize(row)} />}
     {selection === 'content' && <OfficialContentPage workspace={workspace} account={row} onReauthorize={() => onReauthorize(row)} />}
-    {selection === 'categories' && <MPCategories key={path} path={path} canManage={row.auth_status === 1 && workspace.permissions.includes('mp.category.manage')} />}
+    {selection === 'categories' && (row.auth_status !== 1
+      ? <Alert type="warning" showIcon title="此小程序的授权已失效，请重新授权后管理服务类目。"
+          action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
+      : <MPCategories key={path} path={path} canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.category.manage')} />)}
     {selection === 'privacy' && <PrivacySettings path={path} />}
     {selection === 'permissions' && <section className="panel"><PanelHeading title="已授权给服务商的权限集" />
       {permissions.status === 'loading' && <Loading />}

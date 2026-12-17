@@ -36,6 +36,7 @@ beforeEach(() => {
     if (path?.endsWith('/categories')) data = { limit: 5, quota: 2, category_limit: 10, categories: [
       { first: 1, second: 2, first_name: '教育', second_name: '在线教育', audit_status: 2, audit_reason: '许可证过期' },
       { first: 1, second: 3, first_name: '教育', second_name: '留学', audit_status: 1 },
+      { first: 1, second: 4, first_name: '教育', second_name: '培训', audit_status: 3 },
     ] }
     if (path?.endsWith('/privacy')) data = {
       code_exist: 1, update_time: 0, privacy_list: [], privacy_desc: [],
@@ -268,7 +269,17 @@ it('服务类目展示驳回原因与主营指引，按权限和审核状态开�
   expect(page).toContain('许可证过期')
   expect(page).toContain('设置主营类目')
   expect(page).toContain('补充资质')
-  expect(page.match(/>删\s*除</g)).toHaveLength(1)
+  expect(page.match(/>更换类目</g)).toHaveLength(2)
+  expect(renderDetail('wx-mini', 'categories', ['mp.audit'])).toContain('管理服务类目和资质')
+  expect(page.match(/>删\s*除</g)).toHaveLength(2)
   expect(renderDetail('wx-mini', 'categories', ['mp.audit'])).not.toContain('补充资质')
   expect(renderDetail('wx-official', 'categories')).not.toContain('服务类目')
+})
+
+it('授权失效后先重新授权，不向微信读取类目', () => {
+  read.mockReturnValueOnce([{ status: 'success', data: { appid: 'wx-mini', account_type: 2, auth_status: 0 } }, vi.fn()])
+  const page = renderDetail('wx-mini', 'categories', ['authorizer.authorize', 'mp.category.manage'])
+  expect(page).toContain('重新授权')
+  expect(page).not.toContain('更换类目')
+  expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/categories')
 })

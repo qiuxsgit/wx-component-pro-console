@@ -315,3 +315,16 @@ h2 { font-size: 16px; font-weight: 650; }
 .registration-page .ant-tag.ant-tag-filled.ant-tag-warning:not(.ant-tag-disabled) { color: var(--ant-color-warning-text); }
 .registration-page .ant-tag.ant-tag-filled.ant-tag-error:not(.ant-tag-disabled) { color: var(--ant-color-error-text); }
 .registration-page .ant-tag.ant-tag-filled.ant-tag-processing:not(.ant-tag-disabled) { color: var(--ant-color-info-text); }
+
+.category-doc-heading, .category-doc-title, .category-doc-file, .category-doc-drop { display: flex; align-items: center; gap: 8px; }
+.category-doc-heading { justify-content: space-between; margin: 16px 0 12px; }
+.category-doc-title { margin-bottom: 8px; align-items: flex-start; }
+.category-doc-title > .ant-tag { flex-shrink: 0; }
+.category-doc-title a { flex: none; margin-left: auto; font-size: 13px; }
+.category-document + .category-document { margin-top: 16px; }
+.category-doc-drop { justify-content: center; min-height: 46px; color: var(--ant-color-text-secondary); gap: 12px; }
+.category-doc-drop strong, .category-doc-drop .anticon { color: var(--ant-color-primary); }
+.category-doc-drop .anticon { font-size: 24px; }
+.category-doc-file { border: 1px solid var(--ant-color-border-secondary); background: var(--ant-color-fill-quaternary); border-radius: 8px; padding: 10px; }
+.category-doc-meta { flex: 1; min-width: 0; }
+.category-doc-meta > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
