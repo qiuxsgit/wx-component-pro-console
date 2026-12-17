@@ -28,6 +28,7 @@ beforeEach(() => {
     const path = request?.split('?')[0]
     const accountType = path?.includes('/wx-mini') ? 2 : path?.includes('/wx-official') ? 1 : 0
     let data: unknown = { appid: path?.split('/').at(-1), account_type: accountType, auth_status: 1 }
+    if (path?.endsWith('/auto-reply')) data = { enabled: true, version: 1, rules: [{ name: '营业时间', enabled: true, trigger: 'exact', keywords: ['开门'], reply: { type: 'text', content: '上午九点' } }] }
     if (path?.endsWith('/funcinfo')) data = { func_ids: accountType === 2 ? [17, 195] : [1, 17] }
     if (path?.endsWith('/slots')) data = { trial: null, auditing: null, approved: null, released: null }
     if (path?.endsWith('/versions')) data = { items: [version, reviewing, failed], total: 3 }
@@ -216,4 +217,12 @@ it('officialMenu 仅在公众号内容管理后展示', () => {
   const page = renderDetail('wx-official')
   expect(page.indexOf('自定义菜单')).toBeGreaterThan(page.indexOf('内容管理'))
   expect(renderDetail('wx-mini', 'menu')).not.toContain('自定义菜单')
+})
+
+it('仅公众号展示自动回复，分配成员可测试，管理权限可写', () => {
+  expect(renderDetail('wx-mini', 'auto-reply')).not.toContain('自动回复')
+  const page = renderDetail('wx-official', 'auto-reply')
+  for (const text of ['自动回复', '营业时间', '开门', '上午九点', '测试匹配', '事件转发']) expect(page).toContain(text)
+  expect(page).not.toContain('新建规则')
+  expect(renderDetail('wx-official', 'auto-reply', ['oa.reply.manage'])).toContain('新建规则')
 })

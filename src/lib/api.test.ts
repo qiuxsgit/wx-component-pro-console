@@ -38,3 +38,10 @@ test('officialMenu 匹配通过工作台写请求发送，OpenID 只在请求体
   expect(path).not.toContain('sample')
   expect(options.body).toBe('{"user_id":"sample"}')
 })
+
+test('保存自动回复时携带工作台请求头', async () => {
+  const send = vi.fn<(path: string, options: RequestInit) => Promise<Response>>(async () => respond({ code: 200, data: {} }))
+  vi.stubGlobal('fetch', send)
+  await api('/tenants/1/authorizers/wx/auto-reply', { method: 'PUT', body: { rules: [] } })
+  expect(new Headers(send.mock.calls[0][1].headers).get('X-Workspace-Request')).toBe('1')
+})

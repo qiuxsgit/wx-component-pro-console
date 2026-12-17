@@ -12,6 +12,7 @@ import { AccountLabel, AccountStatus, Loading, PageHeading, PanelHeading, Reques
 import { AccountTools, useAutoRelease } from './AccountTools'
 import { LegacyMPSettingsNotice, PrivacySettings } from './MPSettings'
 import { ScanCode } from './ScanCode'
+import { AutoReply } from './AutoReply'
 import { MenuPage } from './officialMenu/MenuPage'
 import { OfficialContentPage } from './officialContent/ContentPage'
 
@@ -250,7 +251,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   const canRefresh = workspace.permissions.includes('token.refresh')
   const canRemove = workspace.permissions.includes('authorizer.unbind')
   const items = [{ key: 'overview', label: '账号概览' },
-    ...(row.account_type === 1 ? [{ key: 'content', label: '内容管理' }, { key: 'menu', label: '自定义菜单' }] : []),
+    ...(row.account_type === 1 ? [{ key: 'content', label: '内容管理' }, { key: 'menu', label: '自定义菜单' }, { key: 'auto-reply', label: '自动回复' }] : []),
     ...(row.account_type === 2 ? [
       { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'privacy', label: '隐私' },
     ] : []),
@@ -290,6 +291,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
         {canRefresh && <div className="account-action-feedback" role="status">{error && <span className="account-action-error">{error}</span>}</div>}
       </section>}
     </>}
+    {selection === 'auto-reply' && <AutoReply key={path} workspace={workspace} account={row} />}
     {selection === 'menu' && <MenuPage key={path} workspace={workspace} account={row} onReauthorize={() => onReauthorize(row)} />}
     {selection === 'content' && <OfficialContentPage workspace={workspace} account={row} onReauthorize={() => onReauthorize(row)} />}
     {selection === 'privacy' && <PrivacySettings path={path} />}

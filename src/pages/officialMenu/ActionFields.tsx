@@ -17,16 +17,16 @@ export const groups = [
   ['图片', [['pic_sysphoto', '拍照', CameraOutlined], ['pic_photo_or_album', '拍照或相册', PictureOutlined], ['pic_weixin', '微信相册', WechatOutlined]]],
 ] as const
 
-function ContentPicker({ tenant, appid, media, choose, close }: {
-  tenant: string; appid: string; media: boolean; choose: (id: string) => void; close: () => void
+export function ContentPicker({ tenant, appid, media, fixedKind, choose, close }: {
+  tenant: string; appid: string; media: boolean; fixedKind?: string; choose: (id: string) => void; close: () => void
 }) {
-  const [kind, setKind] = useState('image')
+  const [kind, setKind] = useState(fixedKind ?? 'image')
   const [page, setPage] = useState(1)
   const path = contentPath(tenant, appid)
   const [result, reload] = useContentList<ContentItem>(media ? contentQuery(`${path}/materials`, { type: kind }) : `${path}/published`,
     path, media ? 'materials' : 'records', page, 8)
   return <Modal centered open title={media ? '选择永久素材' : '选择已发布图文'} onCancel={close} footer={null}>
-    {media && <Segmented value={kind} onChange={value => { setKind(value); setPage(1) }}
+    {media && !fixedKind && <Segmented value={kind} onChange={value => { setKind(value); setPage(1) }}
       options={[{ label: '图片', value: 'image' }, { label: '语音', value: 'voice' }, { label: '视频', value: 'video' }]} />}
     <ContentList result={result} reload={reload} page={page} setPage={setPage} limit={8} empty="暂无可选内容，可返回手填 ID">{items =>
       items.map(item => {

@@ -11,7 +11,7 @@ vi.mock('../lib/useRequest', () => ({
       account_id: String(i + 1), phone: '138****000' + i, role, created_at: '2026-12-03T08:00:00Z',
     }))
     const data = path?.endsWith('/members') ? members : path?.endsWith('/permissions') ? { permissions: [] } :
-      ['oa.menu.manage', 'oa.menu.publish'].map(key => ({ key, ceiling: 'user' }))
+      ['oa.menu.manage', 'oa.menu.publish', 'oa.reply.manage'].map(key => ({ key, ceiling: 'user' }))
     return [{ status: 'success', data }, () => {}]
   },
 }))
@@ -46,4 +46,5 @@ it('officialMenu 所有者可分别配置菜单草稿和发布权限', () => {
   expect(page).toContain('公众号菜单')
   expect(page).toContain('管理菜单草稿')
   expect(page).toContain('发布和下线菜单')
+  expect(page).toContain('管理自动回复')
 })
