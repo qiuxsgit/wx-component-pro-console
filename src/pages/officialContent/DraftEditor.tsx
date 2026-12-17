@@ -527,6 +527,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
   }
 
   function setCoverAsset(asset: string) {
+    if (ai.chatting) ai.stop()
     if (coverPlan) changeImage(coverPlan.id)
     setEntry(previous => ({ article: { ...previous.article, cover_asset_id: asset, thumb_media_id: '', thumb_url: '' } }))
     setFieldError(undefined)
@@ -708,16 +709,17 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
       </aside>
       {showChat && editor && <AiWriting tid={workspace.tenant_id} article={imageKey} path={path} onChatImage={generateChatImage} key={path + generation} editor={editor} ai={ai} locked={aiLocked} platform={platform}
         title={entry.article.title ?? ''} onSettings={applyChatSettings}
+        cover={entry.cover || entry.article.cover_asset_id || entry.article.thumb_media_id || coverURL}
         settings={{ digest: entry.article.digest, content_source_url: entry.article.content_source_url, comments: commentSetting(entry.article), has_cover: !!coverURL }}
         caretPopupVisible={caretPopupVisible}
         locateTitle={(from, to) => { title.current?.focus(); title.current?.setSelectionRange(from, to) }}
-        onCompose={(request, images, onQuestion, originals) => {
+        onCompose={(request, images, onQuestion, project) => {
           composeSeed.current = { title: entry.article.title, digest: entry.article.digest }
           return ai.start({ ...request, title: entry.article.title }, aiTarget(editor.state), {
-            images, onQuestion, originals, makeCover: !coverURL,
+            images, onQuestion, makeCover: !coverURL,
             onCover: file => setEntry(previous => previous.cover || previous.article.cover_asset_id || previous.article.thumb_media_id
               ? previous : { ...previous, cover: file }),
-          })
+          }, false, project)
         }} />}
       <main className="oa-editor-body">
         <div className="oa-editor-paper">

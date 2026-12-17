@@ -39,7 +39,9 @@ export function QuestionCard({ questions, access, canAllow, busy, onSubmit, onCa
         onChange={e => change({ selected: [e.target.value] })} /> :
       question.kind === 'multiple' && <Checkbox.Group disabled={busy} options={options} value={answer.selected ?? []}
         onChange={selected => change({ selected })} />}
-    {allow && access}
+    {allow && access && <fieldset disabled={busy} style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
+      {access}
+    </fieldset>}
     {!permission && <Input.TextArea key={question.id} rows={2} aria-label="自由回答" disabled={busy}
       placeholder={question.kind === 'text' ? '输入回答' : '也可以自行回答或补充'} value={answer.text ?? ''}
       onChange={e => change({ text: e.target.value })} />}

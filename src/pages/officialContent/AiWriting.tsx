@@ -20,9 +20,10 @@ import { chatImagePlan, isDirectImageRequest, type ImagePlan } from './imagePlan
 import { thumbnail } from './articleArt'
 import { buildBrief, imageError, pendingImages, type SourceImage, type Turn } from './guidedCompose'
 import { useObjectURL } from './CoverCrop'
-import type { AiEditing } from './useAiEditing'
+import type { AiEditing, ProjectContext } from './useAiEditing'
 
 type Paused = {
+  cover?: File | string
   group: Questions
   request: ChatRequest
   state: EditorState
@@ -31,6 +32,7 @@ type Paused = {
 }
 
 type Message = {
+  scope: Reference[]
   reads?: string[]
   summaries?: string[]
   earlierChats?: AICreditProgress[]
@@ -64,12 +66,13 @@ function cost({ chatCredit, skillCredit, previousCharges = [], earlierChats = []
     : '本次消耗 ' + formatCredits(total) + ' 点'
 }
 
-export function AiWriting({ tid, article, path, editor, ai, locked, platform, title, settings, onSettings, onCompose, onChatImage, locateTitle, caretPopupVisible }: {
+export function AiWriting({ tid, article, path, editor, ai, locked, platform, title, settings, cover, onSettings, onCompose, onChatImage, locateTitle, caretPopupVisible }: {
   tid: string; article: string; path: ApiPath; editor: Editor; ai: AiEditing; locked: boolean; platform: boolean; title: string
   settings: NonNullable<ChatRequest['settings']>
+  cover?: File | string
   onSettings: (result: ChatSettingsChange) => string
   onChatImage: (plan: ImagePlan) => void
-  onCompose: (request: AIRequest, images: SourceImage[], onQuestion: (text: string) => void, originals?: boolean) => Promise<boolean>
+  onCompose: (request: AIRequest, images: SourceImage[], onQuestion: (text: string) => void, project?: ProjectContext) => Promise<boolean>
   locateTitle: (from: number, to: number) => void; caretPopupVisible: boolean
 }) {
   const [modal, modalHolder] = Modal.useModal()
@@ -220,7 +223,7 @@ export function AiWriting({ tid, article, path, editor, ai, locked, platform, ti
         return
       }
       setRefs(scope)
-      setMessages(items => [...items, { user, instruction, images: pending }])
+      setMessages(items => [...items, { user, instruction, images: pending, scope }])
       clearPending()
       input.current?.clear()
       sent = true
@@ -239,7 +242,17 @@ export function AiWriting({ tid, article, path, editor, ai, locked, platform, ti
       input.current?.restore(value, selectedSkill)
     }
     function checkTarget() {
-      if (editor.isDestroyed || !editor.isEditable || state.doc !== editor.state.doc || paused && (paused.request.title !== title || paused.request.assistant?.article !== article)) throw new ApiError('文章已修改，请重新发送。', 409)
+      if (editor.isDestroyed || !editor.isEditable || state.doc !== editor.state.doc ||
+        paused && (paused.request.title !== title || paused.request.assistant?.article !== article)) {
+        throw new ApiError('文章已修改，请重新发送。', 409)
+      }
+      if (paused) {
+        const sent = paused.request.settings
+        if (sent?.digest !== settings.digest || sent?.content_source_url !== settings.content_source_url ||
+          sent?.comments !== settings.comments || sent.has_cover !== settings.has_cover || cover !== paused.cover) {
+          throw new ApiError('发布设置已修改，请重新发送。', 409)
+        }
+      }
     }
     async function previews(sources: SourceImage[]) {
       setPreparing(true)
@@ -272,7 +285,8 @@ export function AiWriting({ tid, article, path, editor, ai, locked, platform, ti
       let guided = direct
       if (fastImage) current = 'image'
       else if (paused || scope.length || !direct && !byImage && !asking) {
-        const history = messages.filter(item => !item.error && !item.failed && (item.modelReply || item.output)).map(item => ({
+        const history = messages.filter(item => !item.error && !item.failed && (item.modelReply || item.output) &&
+          item.scope.every(ref => refs.includes(ref))).map(item => ({
           user: item.instruction, reply: item.output || item.modelReply || '',
         }))
         const screenshots = !paused && deleting && pending.length ? await previews(pending) : undefined
@@ -313,7 +327,7 @@ export function AiWriting({ tid, article, path, editor, ai, locked, platform, ti
               : [...choices ?? [], answer.text].filter(Boolean).join('、')
             return question.text + ' · ' + value
           })
-          update({ summaries: [...messages[index].summaries ?? [], ...summary] })
+          update({ scope, summaries: [...messages[index].summaries ?? [], ...summary] })
           setPaused(undefined)
           setAdditions([])
           setRefs(scope)
@@ -322,7 +336,7 @@ export function AiWriting({ tid, article, path, editor, ai, locked, platform, ti
         if (result.type === 'questions') {
           task.current = result.task_id
           restoreMaterials()
-          setPaused({ group: result, request: snapshot, state, pending, byImage })
+          setPaused({ group: result, request: snapshot, state, pending, byImage, cover })
           return
         }
         if (result.type === 'delete_text') return update({ reply: applyChatDelete(editor, state, result) })
@@ -358,6 +372,7 @@ export function AiWriting({ tid, article, path, editor, ai, locked, platform, ti
         update({ reply: '已在正文插入占位图，生成完成后会自动替换。' })
         return
       }
+      const project = scope.length ? { originals: !!picks.length } : undefined
       if (current !== 'compose') {
         const { request, target } = editCommand(state, current, requirement, title)
         const references = turns.length || byImage ? pending : images
@@ -379,7 +394,7 @@ export function AiWriting({ tid, article, path, editor, ai, locked, platform, ti
         }
         if (!sent) send()
         update({ editing: true })
-        const ok = await ai.start(request, target, undefined, false, !!picks.length)
+        const ok = await ai.start(request, target, undefined, false, project)
         if (ok && picks.length) await placeOriginals(index, scope, picks)
         return
       }
@@ -393,7 +408,7 @@ export function AiWriting({ tid, article, path, editor, ai, locked, platform, ti
         restoreMaterials()
         setTurns(items => [...items, { answer: requirement, question }])
         update({ reply: question, modelReply: question })
-      }, !!picks.length)
+      }, project)
       if (!ok) restore(instruction, 'compose')
       if (ok && !asked) {
         if (picks.length) await placeOriginals(index, scope, picks)

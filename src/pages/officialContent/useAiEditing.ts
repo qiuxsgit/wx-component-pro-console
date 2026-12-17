@@ -17,7 +17,10 @@ import { appendThinkingLine, emptyThinkingLine, type ThinkingLine } from './thin
 type Status = 'running' | 'done' | 'stopped' | 'error' | 'stale'
 type ReviewItem = { id: number; issue: AIIssue; range?: BlockRange; handled?: 'applied' | 'ignored' | 'verified' }
 
+export type ProjectContext = { originals: boolean }
+
 export interface AiEditingState {
+  project?: ProjectContext
   status: Status
   external?: boolean
   request: AIRequest
@@ -115,8 +118,8 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
   }
 
   async function start(request: AIRequest, target: AiTarget, guided?: {
-    images: SourceImage[]; originals?: boolean; makeCover: boolean; onQuestion: (text: string) => void; onCover: (file: File) => void
-  }, external = false, originals = false) {
+    images: SourceImage[]; makeCover: boolean; onQuestion: (text: string) => void; onCover: (file: File) => void
+  }, external = false, project?: ProjectContext) {
     if (!editor || locked || !editor.isEditable || active.current || target.doc !== editor.state.doc) return false
     const run: Run = { controller: new AbortController(), editor, expected: target.doc }
     active.current = run
@@ -137,7 +140,9 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
     let metadata: AICompose | undefined
     let thinking = request.operation === 'draft' ? undefined : emptyThinkingLine
     let thinkingFrame = 0
-    setState({ status: 'running', request, stage, target, thinking, external })
+    // 项目事实只用于本次请求，后续须通过对话重新核权。
+    const savedRequest = project ? { ...request, instruction: undefined, image_previews: undefined } : request
+    setState({ status: 'running', request: savedRequest, stage, target, thinking, external, project })
     const current = () => active.current === run && !editor.isDestroyed && editor.isEditable && editor.state.doc === run.expected
     const dispatch = (tr: Transaction) => {
       editor.view.dispatch(tr)
@@ -268,7 +273,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
         if (metadata) onCompose?.(metadata)
         if (guided && metadata) {
           const cover = guided.makeCover && !guided.images.some(image => image.role === 'cover')
-          const hasBody = guided.originals || guided.images.some(image => image.role === 'body')
+          const hasBody = project?.originals || guided.images.some(image => image.role === 'body')
           onImages?.(composePlans(doc, { ...metadata, title: request.title?.trim() || metadata.title }, cover, hasBody))
         }
         message = warning ? '正文已保留，请检查图片。' : '正文已生成，请预览并保存草稿。'
@@ -276,7 +281,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
         const doc = editor.state.doc
         const index = doc.resolve(cursor).index(0)
         const text = doc.child(index).textContent
-        if (!originals && needsIllustration(request.instruction ?? '', text)) onImages?.([bodyPlan(doc, index, request.title ?? '')])
+        if (!project?.originals && needsIllustration(request.instruction ?? '', text)) onImages?.([bodyPlan(doc, index, request.title ?? '')])
       } else if (request.operation === 'write' && !rewrite && lines.length) {
         dispatch(written())
         message = '文案已写入正文，可撤销。'
@@ -286,7 +291,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
       return true
     } catch (cause) {
       if (current()) setState(previous => previous && { ...previous, stage, status: 'error', thinking: undefined,
-        message: errorText(cause) })
+        message: errorText(cause), warning: project ? '请核对项目授权后，在写作助手中重新发起。' : undefined })
       return false
     } finally {
       window.cancelAnimationFrame(thinkingFrame)
@@ -295,7 +300,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
     }
   }
 
-  const retryTarget = state && editor && (state.request.operation === 'compose' && state.stage === 'write' && !editor.isEmpty ||
+  const retryTarget = state && !state.project && !state.request.guided && editor && (state.request.operation === 'compose' && state.stage === 'write' && !editor.isEmpty ||
     (state.request.operation === 'continue' || state.request.operation === 'write' && !state.request.selection) && state.target.doc !== editor.state.doc
     ? undefined : retryAiTarget(editor.state, state.target, state.request.operation))
 
@@ -360,7 +365,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
   }
 
   const rewriteTarget = state?.request.selection && (state.status === 'running' || state.paragraphs) ? state.target : undefined
-  return { state, chat, chatting, start, stop, reset, dismiss, retry, retryAvailable: !!retryTarget && !state?.request.guided, rewriteTarget, invalidate, applyLayout, applyCandidate, locate, handleIssue }
+  return { state, chat, chatting, start, stop, reset, dismiss, retry, retryAvailable: !!retryTarget, rewriteTarget, invalidate, applyLayout, applyCandidate, locate, handleIssue }
 }
 
 export type AiEditing = ReturnType<typeof useAiEditing>
