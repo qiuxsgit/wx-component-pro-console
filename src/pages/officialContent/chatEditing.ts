@@ -123,7 +123,7 @@ export function editCommand(state: EditorState, skill: Exclude<ChatSkill, 'compo
 
 export function skillResult(state: AiEditingState) {
   const review = state.review?.map(({ issue, handled }) =>
-    [issue.quote, issue.reason, issue.replacement, handled ?? '待处理'].filter(Boolean).join(' · ')).join('\n')
+    [issue.quote, issue.reason, issue.replacement, handled].filter(Boolean).join(' · ')).join('\n')
   const reply = state.message || (state.paragraphs ? '改稿待确认' : state.layout ? '排版待确认' : state.review ? '已完成审稿' : '')
   return { reply, output: state.output || review, skillCredit: state.credit }
 }

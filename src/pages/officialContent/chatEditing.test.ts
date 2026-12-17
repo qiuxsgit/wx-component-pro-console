@@ -36,6 +36,7 @@ it('uses only selected text and preserves cancelled candidates as conversation c
   expect(request.selection).toBe('第二')
   expect(() => editCommand(editor.state, 'write', '插入', '')).toThrow('插入位置')
   const state = { status: 'done', stage: 'write', request, target, output: '候选二' } as const
+  expect(skillResult({ ...state, output: undefined, review: [{ id: 1, issue: { kind: 'typo', field: 'body', quote: '原文', replacement: '替换', reason: '理由' } }] }).output).not.toContain('待处理')
   expect(skillResult({ ...state, paragraphs: ['候选二'] }).reply).toContain('待确认')
   expect(skillResult({ ...state, message: '已取消改稿。' })).toMatchObject({ reply: '已取消改稿。', output: '候选二' })
   editor.destroy()
