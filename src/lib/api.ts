@@ -94,7 +94,7 @@ export async function imageApi(path: ApiPath, options?: Pick<RequestInit, 'signa
 
 export async function getSiteBrand(signal: AbortSignal) {
   const response = await fetch('/api/public/v1/site', { credentials: 'omit', cache: 'no-store', signal })
-  return readEnvelope<{ platform_name: string; icon_url: string | null }>(response, false)
+  return readEnvelope<{ platform_name: string; icon_url: string | null; wechat_name: string; wechat_guide: string; wechat_qrcode_url: string | null }>(response, false)
 }
 
 async function readEnvelope<T>(response: Response, notifySession = true): Promise<T> {

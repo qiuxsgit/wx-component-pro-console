@@ -17,7 +17,7 @@ import { OperationLogs, Templates } from './pages/Records'
 import { CreateWorkspace, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
 import { Team } from './pages/Team'
 import { WorkspaceSettings } from './pages/WorkspaceSettings'
-import { AccountIdentity, Brand, Loading, NotificationTrigger, RequestError, WeChatAccountHeading } from './ui'
+import { AccountIdentity, Brand, FollowWeChat, Loading, NotificationTrigger, RequestError, useBrand, WeChatAccountHeading } from './ui'
 
 const OfficialDraftEditor = lazy(() => import('./pages/officialContent/DraftEditor').then(module => ({ default: module.OfficialDraftEditor })))
 const profileRoute = 'settings/profile'
@@ -182,6 +182,7 @@ function WorkspaceRoute(props: WorkspaceProps) {
 }
 
 function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, onSelect, onCreate, onInvitationAccepted, onLogout, onNicknameChange, onReauthenticate, reload }: WorkspaceProps & { tid: string }) {
+  const { wechat } = useBrand()
   const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid))
   const [accounts, refreshAccounts] = useWeChatAccounts(detail.status === 'success' ? tid : null)
   const [authorization, setAuthorization] = useState<WeChatAccount | null | undefined>()
@@ -286,7 +287,9 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
       onOpenChange={keys => setSettingsOpen(keys.includes('account-settings'))}
       items={[...names.map(([key, label, icon]) => ({ key, label, icon })),
         { key: 'account-settings', label: '设置', icon: <SettingOutlined />, children: [{ key: profileRoute, label: '账号与安全' }] }]}
-      onClick={({ key }) => { void navigate(`${base}/${key}`) }} /></nav></aside>
+      onClick={({ key }) => { void navigate(`${base}/${key}`) }} /></nav>
+      <FollowWeChat wechat={wechat} />
+    </aside>
     <main className="work-main">
       {detail.status === 'loading' && <Loading />}
       {detail.status === 'error' && <><RequestError error={detail.error} retry={refresh} /><Button type="link" onClick={() => void navigate('/tenants')}>切换工作空间</Button></>}

@@ -59,7 +59,11 @@ h2 { font-size: 16px; font-weight: 650; }
 .brand span { overflow: hidden; text-overflow: ellipsis; }
 .workspace-layout { display: grid; min-height: 100vh; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: 52px 1fr; }
 .workspace-layout > .top-bar { grid-column: 1 / -1; }
-.workspace-nav { position: sticky; top: 0; align-self: start; height: calc(100vh - 52px); overflow-y: auto; scrollbar-width: thin; background: var(--sidebar); border-right: 1px solid var(--line); padding: 12px 10px; }
+.workspace-nav { position: sticky; top: 0; align-self: start; height: calc(100vh - 52px); display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--line); padding: 12px 10px; }
+.workspace-nav > nav { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+.workspace-nav .follow-wechat { flex: none; justify-content: flex-start; height: 36px; margin-top: 8px; padding-inline: 12px; }
+.follow-wechat-content { display: grid; justify-items: center; text-align: center; gap: 12px; padding-top: 8px; overflow-wrap: anywhere; }
+.follow-wechat-content img { object-fit: contain; }
 .workspace-nav .ant-menu { background: none; border-inline-end: 0 !important; }
 .workspace-nav :is(.ant-menu-item, .ant-menu-submenu-title) { height: 36px; margin-inline: 0; width: 100%; padding-inline: 12px !important; }
 .workspace-nav .ant-menu-sub .ant-menu-item { padding-inline-start: 38px !important; }
