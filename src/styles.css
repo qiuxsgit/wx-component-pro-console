@@ -145,7 +145,8 @@ h2 { font-size: 16px; font-weight: 650; }
 .account-audit-feedback summary { cursor: pointer; color: var(--ant-color-primary-text); }
 .account-audit-preview { display: inline-block; max-width: calc(100% - 18px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .account-audit-feedback[open] .account-audit-preview, .account-audit-feedback:not([open]) .account-audit-collapse { display: none; }
-.account-audit-feedback p { margin-top: 4px; white-space: pre-wrap; }
+.account-audit-reason { white-space: pre-wrap; overflow-wrap: anywhere; }
+.account-audit-feedback .account-audit-reason { margin-top: 4px; }
 .plain-action { padding-inline: 0; }
 .workbench-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .action-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-top: 1px solid #ececf0; padding: 6px 0; }

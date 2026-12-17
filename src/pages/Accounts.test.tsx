@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -182,6 +183,22 @@ it('版本记录只给有微信反馈的驳回版本提供查看原因入口', (
   expect(rows.find(row => row.includes(rejected.user_version))).toContain('查看原因')
   expect(rows.find(row => row.includes('2.7.8'))).toContain('暂无驳回原因')
   expect(page.match(/查看原因/g)).toHaveLength(1)
+})
+
+it('微信反馈摘要只显示文字，展开后保留换行和强调并过滤危险内容', () => {
+  const audit_reason = '类目信息不符合规则:<br>(1)请补充<strong onclick="alert(1)">资质</strong>\n请重新提交<script>alert(2)</script>'
+  const items = [{ ...version, stage: 'audit_fail', audit_reason }]
+  const defaultRead = read.getMockImplementation()!
+  read.mockImplementation((request: string | null) => request?.includes('/audits?')
+    ? [{ status: 'success', data: { items, total: 1 } }, vi.fn()]
+    : defaultRead(request))
+
+  const page = document.createElement('div')
+  page.innerHTML = renderDetail('wx-mini', 'audits')
+  const feedback = page.querySelector('details.account-audit-feedback')!
+  expect(feedback.querySelector('.account-audit-preview')?.textContent).toBe('类目信息不符合规则: (1)请补充资质 请重新提交')
+  expect(feedback.innerHTML).toContain('类目信息不符合规则:<br>(1)请补充<strong>资质</strong>\n请重新提交')
+  expect(feedback.innerHTML).not.toContain('alert')
 })
 
 it.each(['versions', 'audits'])('%s 列表首列显示序号', detail => {

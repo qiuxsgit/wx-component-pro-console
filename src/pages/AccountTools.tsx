@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Checkbox, Empty, Form, Input, Modal, Select, Space, Switch, Table, Tag } from 'antd'
+import DOMPurify from 'dompurify'
 import { Link } from 'react-router-dom'
 import { focusFormError } from '../lib/accountForms'
 import { api, ApiError, errorText, imageApi, type ApiPath } from '../lib/api'
@@ -247,7 +248,7 @@ function VersionStatus({ version, audit }: { version: Version; audit: boolean })
       <Button size="small" type="link" className="plain-action" onClick={() => setShowReason(true)}>查看原因</Button>
       <Modal centered open={showReason} title={`驳回原因 · ${version.user_version}`} onCancel={() => setShowReason(false)}
         footer={<Button onClick={() => setShowReason(false)}>关闭</Button>}>
-        <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{reason}</p>
+        <AuditFeedback reason={reason} />
       </Modal>
     </> : <span className="subtle">暂无驳回原因</span>}
   </Space>
@@ -277,11 +278,22 @@ function AutoReleaseStatus({ version }: { version: Version }) {
   return version.stage === 'auditing' ? '已开启' : '已开启，未执行'
 }
 
-function AuditFeedback({ version }: { version: Version }) {
-  if (!version.audit_reason) return '—'
+function AuditFeedback({ reason, collapsible }: { reason: string; collapsible?: boolean }) {
+  if (!reason) return '—'
+  const body = DOMPurify.sanitize(reason, {
+    ALLOWED_TAGS: ['br', 'p', 'div', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'a'],
+    ALLOWED_ATTR: ['href'], RETURN_DOM: true,
+  })
+  if (!body?.textContent.trim()) return '—'
+  const content = <div className="account-audit-reason" dangerouslySetInnerHTML={{ __html: body.innerHTML }} />
+  if (!collapsible) return content
+
+  // textContent 不保留换行，摘要里用空格分隔各行。
+  body.querySelectorAll('br, p, div, li').forEach(node => node.after(' '))
+  const preview = body.textContent.replace(/\s+/g, ' ').trim()
   return <details className="account-audit-feedback">
-    <summary><span className="account-audit-preview">{version.audit_reason}</span><span className="account-audit-collapse">收起反馈</span></summary>
-    <p>{version.audit_reason}</p>
+    <summary><span className="account-audit-preview">{preview}</span><span className="account-audit-collapse">收起反馈</span></summary>
+    {content}
   </details>
 }
 
@@ -366,7 +378,7 @@ function Versions({ path, workspace, appid, section, autoRelease }: Omit<Props, 
             ...(audits ? [
               { title: '审核单号', width: '17%', className: 'account-detail-mono', render: (_: unknown, v: Version) => v.audit_id === '0' ? '—' : v.audit_id },
               { title: '微信反馈时间', width: '21%', className: 'account-detail-mono', render: (_: unknown, v: Version) => auditFeedbackTime(v) },
-              { title: '微信反馈', render: (_: unknown, v: Version) => <AuditFeedback version={v} /> },
+              { title: '微信反馈', render: (_: unknown, v: Version) => <AuditFeedback reason={v.audit_reason} collapsible /> },
             ] : [
               { title: '版本说明', dataIndex: 'user_desc' },
               { title: '创建时间', width: '24%', className: 'account-detail-mono', render: (_: unknown, v: Version) => new Date(v.created_at).toLocaleString() },
