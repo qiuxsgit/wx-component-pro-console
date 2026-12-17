@@ -8,6 +8,7 @@ import { authorizerPath, workspacePath, type WorkspaceDetail } from '../lib/mode
 import { useRequest } from '../lib/useRequest'
 import { PanelHeading } from '../ui'
 import { Dispatch } from './Dispatch'
+import { AuditCategories } from './MPCategories'
 import { ActionModal, ReadState } from './MPForms'
 
 interface Version {
@@ -88,6 +89,7 @@ function parseJSON(text: string, array: boolean) {
   let data: unknown
   try { data = JSON.parse(text) } catch { throw Error('JSON 格式有误，请检查括号、引号和逗号。') }
   if (array) {
+    if (Array.isArray(data) && data.length > 5) throw Error('最多选择 5 个提审类目。')
     if (!Array.isArray(data) || data.some(v => !v || typeof v !== 'object' || Array.isArray(v))) throw Error('页面类目应填写 JSON 对象数组。')
   } else if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('扩展配置应填写 JSON 对象。')
   return data as object
@@ -204,7 +206,7 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
     {action === 'audit' && <Form layout="vertical"><p>提交体验版 {slots.trial?.user_version} 给微信审核。</p>
       <Form.Item label="版本说明" htmlFor="audit-desc"><Input.TextArea id="audit-desc" value={desc} onChange={e => setDesc(e.target.value)} /></Form.Item>
       <Form.Item label="反馈说明" htmlFor="feedback"><Input.TextArea id="feedback" value={feedback} onChange={e => setFeedback(e.target.value)} /></Form.Item>
-      <Form.Item label="页面类目（选填，JSON 数组）" htmlFor="audit-items"><Input.TextArea id="audit-items" value={extra} onChange={e => setExtra(e.target.value)} /></Form.Item>
+      <AuditCategories path={path} value={extra} onChange={setExtra} />
       {canRelease && <Checkbox checked={autoRelease} onChange={e => setAutoRelease(e.target.checked)}>审核通过后自动发布</Checkbox>}
     </Form>}
     {action === 'withdraw' && <p>确认撤回 {slots.auditing?.user_version} 的审核申请？如需发布，请重新提交审核。</p>}

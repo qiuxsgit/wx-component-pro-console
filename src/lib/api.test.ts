@@ -45,3 +45,15 @@ test('保存自动回复时携带工作台请求头', async () => {
   await api('/tenants/1/authorizers/wx/auto-reply', { method: 'PUT', body: { rules: [] } })
   expect(new Headers(send.mock.calls[0][1].headers).get('X-Workspace-Request')).toBe('1')
 })
+
+test('资质图片和类目变更携带工作台请求头，浏览器生成 multipart 边界', async () => {
+  const send = vi.fn<(path: string, options: RequestInit) => Promise<Response>>(async () => respond({ code: 200, data: {} }))
+  vi.stubGlobal('fetch', send)
+  const body = new FormData()
+  body.set('file', new Blob(['image']), 'permit.png')
+  await api('/tenants/1/authorizers/wx/categories/file', { method: 'POST', body })
+  await api('/tenants/1/authorizers/wx/categories/add', { method: 'POST', body: { first: 1, second: 2 } })
+  for (const [, opts] of send.mock.calls) expect(new Headers(opts.headers).get('X-Workspace-Request')).toBe('1')
+  expect(send.mock.calls[0][1].body).toBe(body)
+  expect(new Headers(send.mock.calls[0][1].headers).has('Content-Type')).toBe(false)
+})

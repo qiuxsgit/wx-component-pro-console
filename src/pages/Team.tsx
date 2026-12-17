@@ -77,7 +77,7 @@ const groups: Record<string, Record<string, string>> = {
   '微信账号': { 'authorizer.authorize': '添加微信账号、重新授权和同步资料', 'authorizer.unbind': '移除微信账号', 'dispatch.manage': '设置事件转发', 'token.refresh': '刷新微信账号令牌' },
   '公众号消息': { 'oa.reply.manage': '管理自动回复' },
   '公众号菜单': { 'oa.menu.manage': '管理菜单草稿', 'oa.menu.publish': '发布和下线菜单' },
-  '小程序管理': { 'mp.code.commit': '提交模板代码', 'mp.audit': '管理版本审核', 'mp.release': '发布与回退版本' },
+  '小程序管理': { 'mp.code.commit': '提交模板代码', 'mp.category.manage': '管理服务类目和资质', 'mp.audit': '管理版本审核', 'mp.release': '发布与回退版本' },
 }
 function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; onChanged?: () => void }) {
   const [role, setRole] = useState<Role>('user')

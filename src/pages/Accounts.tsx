@@ -10,6 +10,7 @@ import { permissionName } from '../lib/permissionNames'
 import { useRequest } from '../lib/useRequest'
 import { AccountLabel, AccountStatus, Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools, useAutoRelease } from './AccountTools'
+import { MPCategories } from './MPCategories'
 import { LegacyMPSettingsNotice, PrivacySettings } from './MPSettings'
 import { ScanCode } from './ScanCode'
 import { AutoReply } from './AutoReply'
@@ -253,7 +254,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   const items = [{ key: 'overview', label: '账号概览' },
     ...(row.account_type === 1 ? [{ key: 'content', label: '内容管理' }, { key: 'menu', label: '自定义菜单' }, { key: 'auto-reply', label: '自动回复' }] : []),
     ...(row.account_type === 2 ? [
-      { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'privacy', label: '隐私' },
+      { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
     ] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
@@ -294,6 +295,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
     {selection === 'auto-reply' && <AutoReply key={path} workspace={workspace} account={row} />}
     {selection === 'menu' && <MenuPage key={path} workspace={workspace} account={row} onReauthorize={() => onReauthorize(row)} />}
     {selection === 'content' && <OfficialContentPage workspace={workspace} account={row} onReauthorize={() => onReauthorize(row)} />}
+    {selection === 'categories' && <MPCategories key={path} path={path} canManage={row.auth_status === 1 && workspace.permissions.includes('mp.category.manage')} />}
     {selection === 'privacy' && <PrivacySettings path={path} />}
     {selection === 'permissions' && <section className="panel"><PanelHeading title="已授权给服务商的权限集" />
       {permissions.status === 'loading' && <Loading />}
