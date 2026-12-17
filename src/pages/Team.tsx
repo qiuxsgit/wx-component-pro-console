@@ -73,7 +73,7 @@ function TeamDialog({ action, path, owner, close, done }: { action: Action; path
 
 type Permission = { key: string; name: string; ceiling: Role }
 const groups: Record<string, Record<string, string>> = {
-  '工作空间与团队': { 'tenant.update': '修改工作空间资料', 'member.manage': '邀请和移除成员、撤回邀请', 'member.assign': '为成员分配微信账号', 'oplog.view': '查看操作日志' },
+  '工作空间与团队': { 'tenant.update': '修改工作空间资料', 'member.manage': '邀请和移除成员、撤回邀请', 'member.assign': '为成员分配微信账号', 'access_key.manage': '管理访问密钥（可获取微信令牌）', 'oplog.view': '查看操作日志' },
   '微信账号': { 'authorizer.authorize': '添加微信账号、重新授权和同步资料', 'authorizer.unbind': '移除微信账号', 'dispatch.manage': '设置事件转发', 'token.refresh': '刷新微信账号令牌' },
   '公众号消息': { 'oa.reply.manage': '管理自动回复' },
   '公众号菜单': { 'oa.menu.manage': '管理菜单草稿', 'oa.menu.publish': '发布和下线菜单' },

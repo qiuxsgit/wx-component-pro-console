@@ -57,3 +57,12 @@ test('资质图片和类目变更携带工作台请求头，浏览器生成 mult
   expect(send.mock.calls[0][1].body).toBe(body)
   expect(new Headers(send.mock.calls[0][1].headers).has('Content-Type')).toBe(false)
 })
+
+test('访问密钥的创建、修改、吊销需要工作台请求头', async () => {
+  const send = vi.fn<(path: string, options: RequestInit) => Promise<Response>>(async () => respond({ code: 200, data: {} }))
+  vi.stubGlobal('fetch', send)
+  await api('/tenants/1/access-keys', { method: 'POST', body: { appids: ['wx1', 'wx2'] } })
+  await api('/tenants/1/access-keys/3', { method: 'PUT', body: { appids: ['wx2'] } })
+  await api('/tenants/1/access-keys/3/revoke', { method: 'POST' })
+  for (const [, options] of send.mock.calls) expect(new Headers(options.headers).get('X-Workspace-Request')).toBe('1')
+})

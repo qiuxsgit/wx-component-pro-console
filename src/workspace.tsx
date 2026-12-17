@@ -1,5 +1,5 @@
 import { Alert, Button, Dropdown, Menu, Modal } from 'antd'
-import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { AccountNavigation } from './AccountNavigation'
@@ -10,6 +10,7 @@ import type { RegistrationReturn } from './lib/miniProgramRegistration'
 import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
 import { useRequest } from './lib/useRequest'
 import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWeChatAccounts, Workbench } from './pages/Accounts'
+import { AccessKeys } from './pages/AccessKeys'
 import { Auth } from './pages/Auth'
 import { MiniProgramRegistrationPage } from './pages/MiniProgramRegistration'
 import { Profile } from './pages/Profile'
@@ -207,6 +208,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
     ...(canAuthorize ? [['mini-program-registration', '注册小程序', <AppstoreAddOutlined />] as [string, string, ReactNode]] : []),
     ['templates', '代码模板', <BookOutlined />],
     ['team', '团队', <TeamOutlined />], ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
+    ...(can('access_key.manage') ? [['access-keys', '访问密钥', <KeyOutlined />] as [string, string, ReactNode]] : []),
     ['settings', '工作空间设置', <SettingOutlined />],
   ]
   const route = location.pathname.slice(base.length + 1).replace(/\/$/, '')
@@ -308,6 +310,9 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route path="team/roles" element={<Team workspace={detail.data} section="roles" onChanged={changed} />} />
         <Route path="notifications" element={<NotificationCenter onAccepted={onInvitationAccepted} />} />
         <Route path="templates" element={<Templates workspace={detail.data} />} />
+        <Route path="access-keys" element={can('access_key.manage')
+          ? <AccessKeys key={tid} tid={tid} accounts={accounts.status === 'success' ? accounts.data.items : []} />
+          : <Alert type="warning" showIcon title="你没有管理访问密钥的权限" />} />
         <Route path="oplog" element={<OperationLogs workspace={detail.data} />} />
         <Route path={profileRoute} element={<Profile account={account} onNicknameChange={onNicknameChange} onReauthenticate={onReauthenticate} />} />
         <Route path="settings" element={<WorkspaceSettings workspace={detail.data} onChanged={changed} onExit={() => { reload(); void navigate('/tenants', { replace: true }) }} />} />
