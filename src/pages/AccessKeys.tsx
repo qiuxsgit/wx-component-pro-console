@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { BookOutlined } from '@ant-design/icons'
 import { Alert, Button, Form, Input, Modal, Radio, Select, Space, Table, Tag, Typography } from 'antd'
 import { createAccessKey, type Credentials } from '../lib/accessKeys'
 import { focusFormError } from '../lib/accountForms'
 import { api, errorText, type ApiPath } from '../lib/api'
 import { workspacePath, type WeChatAccount } from '../lib/model'
 import { useRequest } from '../lib/useRequest'
-import { RequestError } from '../ui'
+import { RequestError, useBrand } from '../ui'
 
 type KeyRow = {
   id: string
@@ -83,6 +84,7 @@ function KeyDialog({ action, path, accounts, close, saved }: {
 }
 
 export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAccount[] }) {
+  const { publicURL } = useBrand()
   const path: ApiPath = `${workspacePath(tid)}/access-keys`
   const [result, reload] = useRequest<{ items: KeyRow[] }>(path)
   const [action, setAction] = useState<Action>()
@@ -92,7 +94,12 @@ export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAcc
     <section className="table-panel">
       <div className="table-tools">
         <Typography.Text strong>访问密钥</Typography.Text>
-        <Space><Button onClick={reload}>刷新</Button><Button type="primary" onClick={() => setAction({ kind: 'create' })}>创建密钥</Button></Space>
+        <Space>
+          {publicURL && <Button type="link" icon={<BookOutlined />} href={publicURL + '/docs/api/authorizer-access-token/'}
+            target="_blank" rel="noopener noreferrer">接口文档</Button>}
+          <Button onClick={reload}>刷新</Button>
+          <Button type="primary" onClick={() => setAction({ kind: 'create' })}>创建密钥</Button>
+        </Space>
       </div>
       {result.status === 'error' ? <RequestError error={result.error} retry={reload} /> :
         <Table<KeyRow> size="small" rowKey="id" loading={result.status === 'loading'} pagination={false}
@@ -112,11 +119,6 @@ export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAcc
             </Space> },
           ]} />}
     </section>
-    <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
-      服务端通过 HTTPS 请求 <Typography.Text code copyable>POST /api/v1/integration/authorizer-access-token</Typography.Text>，
-      用 AccessSecret 在本地计算 HMAC-SHA256 签名。请求头携带 X-Access-Key、X-Timestamp、X-Nonce 和 X-Signature。JSON 请求体为 <Typography.Text code>{'{"appid":"微信账号 AppID"}'}</Typography.Text>。
-      <br />签名原文依次为请求方法、路径、AccessKey、秒级时间戳、随机数和原始 JSON，各段用换行符分隔。随机数使用 16 字节随机值的小写十六进制，签名用小写十六进制。请在 5 分钟内发送，每次使用新随机数。
-    </Typography.Paragraph>
     {action && <KeyDialog action={action} path={path} accounts={accounts} close={() => setAction(undefined)}
       saved={credentials => { setAction(undefined); setPair(credentials); reload() }} />}
     {pair && <Modal open centered closable={false} keyboard={false} title="保存访问密钥"
