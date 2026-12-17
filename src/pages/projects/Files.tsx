@@ -5,7 +5,7 @@ import { marked } from 'marked'
 import { useCallback, useEffect, useRef, useState, type Key } from 'react'
 import { focusFormError } from '../../lib/accountForms'
 import { api, ApiError, errorText } from '../../lib/api'
-import { moveError, nodesPath, projectPath, saveNode, type NodeFields, type Project, type ProjectNode } from '../../lib/projects'
+import { matchesTree, moveError, nodesPath, projectPath, saveNode, type NodeFields, type Project, type ProjectNode } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
 import './projects.css'
@@ -161,8 +161,12 @@ export function Files({ project, tid, editable }: { project: Project; tid: strin
   const replacement = useRef<HTMLInputElement>(null)
   const node = nodes.find(n => n.id === selected)
   const [detail, retry] = useRequest<ProjectNode>(node && node.kind !== 'dir' ? `${path}/${node.id}` : null, { revision: node?.version })
-  const file = detail.status === 'success' ? detail.data : undefined
-  const active = file ?? node
+  const stale = result.status === 'success' && (
+    (detail.status === 'success' && !matchesTree(nodes, [detail.data])) ||
+    (keyword && matches.status === 'success' && !matchesTree(nodes, matches.data.items))
+  )
+  const file = detail.status === 'success' && !stale ? detail.data : undefined
+  const active = node?.kind === 'dir' ? node : file
   const parent = node?.kind === 'dir' ? node.id : node?.parent_id ?? '0'
   const location = projectPath(project, nodes, selected)
   const ready = result.status === 'success' && !busy
@@ -214,10 +218,17 @@ export function Files({ project, tid, editable }: { project: Project; tid: strin
     return () => document.removeEventListener('paste', paste)
   }, [editable, ready, action, upload])
 
+  function refresh() {
+    reload()
+    retrySearch()
+  }
+  if (stale) return <Alert type="warning" showIcon title="项目资料已更新，请刷新目录后再操作。"
+    action={<Button onClick={refresh}>刷新目录</Button>} />
+
   return <section className="project-files">
     <aside className="panel">
       <Input.Search placeholder="搜索文件名和正文" allowClear value={search} onChange={event => setSearch(event.target.value)}
-        onSearch={value => setKeyword(value.trim())} />
+        onSearch={value => { setKeyword(value.trim()); refresh() }} />
       {editable && <Flex gap={8}>
         <Button disabled={!ready} onClick={() => setAction({ kind: 'create', node: { name: '', parent_id: parent, kind: 'dir' } })}>新建目录</Button>
         <Button disabled={!ready} onClick={() => setAction({ kind: 'create', node: { name: '', parent_id: parent, kind: 'text' } })}>新建文本</Button>

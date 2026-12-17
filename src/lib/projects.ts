@@ -96,3 +96,9 @@ export function saveToken(tid: string, { name, write, all, project_ids }: TokenF
     method: token ? 'PUT' : 'POST', body: { name: name.trim(), write, all, project_ids: all ? [] : project_ids, version: token?.version },
   })
 }
+
+// 文件详情与搜索结果只能按同一版本的目录树定位。
+export function matchesTree(nodes: ProjectNode[], items: ProjectNode[]) {
+  const versions = new Map(nodes.map(item => [item.id, item.version]))
+  return items.every(item => versions.get(item.id) === item.version)
+}

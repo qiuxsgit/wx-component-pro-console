@@ -135,3 +135,10 @@ it('项目资料编辑可清空微信账号，成员分配由独立接口处理'
     method: 'PUT', body: JSON.stringify({ member_ids: [dir.id], version: 3 }),
   }))
 })
+
+it('拒绝将新的文件详情和过时的搜索路径组合为删除目标', async () => {
+  const { matchesTree } = await import('../../lib/projects')
+  expect(matchesTree(nodes, [file])).toBe(true)
+  expect(matchesTree(nodes, [{ ...file, version: 6, name: '新名称.md' }])).toBe(false)
+  expect(matchesTree(nodes, [{ ...file, id: '123' }])).toBe(false)
+})

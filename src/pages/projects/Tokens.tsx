@@ -70,7 +70,7 @@ export function Tokens({ tid, canRead }: { tid: string; canRead: boolean }) {
       <Button type="primary" onClick={() => setAction({ kind: 'issue' })}>签发令牌</Button></div>
     <div className="table-tools subtle">仅列出你在当前工作空间的个人令牌。客户端使用 Bearer 令牌连接，不能使用微信访问密钥。</div>
     {result.status === 'error' && <RequestError error={result.error} retry={retry} />}
-    {!canRead && <Alert type="warning" title="你还没有查看项目的权限。获得权限后，令牌才能访问相应资料。" />}
+    {!canRead && <Alert type="warning" title="你还没有查看项目的权限，令牌无法列出或读取资料。写入权限取决于本人编辑权限、项目分配和令牌授权。" />}
     {tokens.status === 'error' ? <RequestError error={tokens.error} retry={reload} /> :
       <Table<ProjectToken> size="small" rowKey="id" pagination={false} loading={tokens.status === 'loading'}
         dataSource={tokens.status === 'success' ? tokens.data.items : []} locale={{ emptyText: '你还没有签发令牌' }}
