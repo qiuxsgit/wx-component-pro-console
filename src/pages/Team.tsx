@@ -74,6 +74,7 @@ function TeamDialog({ action, path, owner, close, done }: { action: Action; path
 type Permission = { key: string; name: string; ceiling: Role }
 const groups: Record<string, Record<string, string>> = {
   '工作空间与团队': { 'tenant.update': '修改工作空间资料', 'member.manage': '邀请和移除成员、撤回邀请', 'member.assign': '为成员分配微信账号', 'access_key.manage': '管理访问密钥（可获取微信令牌）', 'oplog.view': '查看操作日志' },
+  '项目': { 'project.read': '查看已分配的项目和资料', 'project.edit': '编辑项目和资料', 'project.create': '创建项目', 'project.assign': '分配项目成员' },
   '微信账号': { 'authorizer.authorize': '添加微信账号、重新授权和同步资料', 'authorizer.unbind': '移除微信账号', 'dispatch.manage': '设置事件转发', 'token.refresh': '刷新微信账号令牌' },
   '公众号消息': { 'oa.reply.manage': '管理自动回复' },
   '公众号菜单': { 'oa.menu.manage': '管理菜单草稿', 'oa.menu.publish': '发布和下线菜单' },
@@ -108,7 +109,7 @@ function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; 
     <Flex align="center" justify="space-between"><Radio.Group value={role} onChange={e => { setRole(e.target.value); setMessage('') }} optionType="button"
       options={(['owner', 'admin', 'user'] as const).map(value => ({ value, label: roleLabels[value] }))} />
       {owner && role !== 'owner' && <Button type="primary" disabled={!changed || keys.status !== 'success' || catalog.status !== 'success'} onClick={() => { setMessage(''); setConfirm(true) }}>保存角色权限</Button>}</Flex>
-    <p>{role === 'owner' ? '所有者拥有完整权限，可以转让或删除工作空间。' : role === 'user' ? '普通成员的权限只适用于分配给自己的微信账号。' : '管理员的权限适用于当前工作空间。'}</p>
+    <p>{role === 'owner' ? '所有者拥有完整权限，可以转让或删除工作空间。' : role === 'user' ? '普通成员的权限只适用于分配给自己的微信账号和项目。' : '管理员可访问当前工作空间的微信账号，项目需要单独分配。'}</p>
     {catalog.status === 'error' ? <RequestError error={catalog.error} retry={retryCatalog} /> : role !== 'owner' && keys.status === 'error' ? <RequestError error={keys.error} retry={retryKeys} /> :
       catalog.status !== 'success' || (role !== 'owner' && keys.status !== 'success') ? <Spin /> :
         <Flex gap={40} wrap>{Object.entries(groups).map(([title, labels]) => <section key={title}><h3>{title}</h3><Space orientation="vertical">

@@ -1,5 +1,5 @@
 import { Alert, Button, Dropdown, Menu, Modal } from 'antd'
-import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, FolderOpenOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { AccountNavigation } from './AccountNavigation'
@@ -13,13 +13,14 @@ import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWe
 import { AccessKeys } from './pages/AccessKeys'
 import { Auth } from './pages/Auth'
 import { MiniProgramRegistrationPage } from './pages/MiniProgramRegistration'
-import { Profile } from './pages/Profile'
+import { PersonalSettings } from './pages/Profile'
 import { OperationLogs, Templates } from './pages/Records'
 import { CreateWorkspace, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
 import { Team } from './pages/Team'
 import { WorkspaceSettings } from './pages/WorkspaceSettings'
 import { AccountIdentity, Brand, FollowWeChat, Loading, NotificationTrigger, RequestError, useBrand, WeChatAccountHeading } from './ui'
 
+const Projects = lazy(() => import('./pages/projects/Projects').then(module => ({ default: module.Projects })))
 const OfficialDraftEditor = lazy(() => import('./pages/officialContent/DraftEditor').then(module => ({ default: module.OfficialDraftEditor })))
 const profileRoute = 'settings/profile'
 const profilePath = `/${profileRoute}`
@@ -202,6 +203,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const base = workspacePath(tid)
   const can = (key: string) => detail.status === 'success' && detail.data.permissions.includes(key)
   const canAuthorize = can('authorizer.authorize')
+  const canOpenProjects = can('project.read') || can('project.create') || (detail.status === 'success' && detail.data.role === 'owner')
   const detailName = detail.status === 'success' ? detail.data.name.trim() : ''
   const workspaceName = detailName || spaces.find(space => space.tenant_id === tid)?.name.trim() || '工作空间'
   const names: [string, string, ReactNode][] = [
@@ -254,7 +256,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
       <span className="top-bar-divider" aria-hidden />
       <Dropdown trigger={['click']} placement="bottomRight" autoFocus open={accountMenuOpen} onOpenChange={setAccountMenuOpen}
         popupRender={menu => <div className="top-bar-popup"><div className="top-bar-popup-identity"><AccountIdentity account={account} /></div>{menu}</div>}
-        menu={{ items: [{ key: `${base}/${profileRoute}`, icon: <SafetyOutlined aria-hidden />, label: '账号与安全' },
+        menu={{ items: [{ key: `${base}/${profileRoute}`, icon: <SafetyOutlined aria-hidden />, label: '个人设置' },
           { key: 'logout', icon: <LogoutOutlined aria-hidden />, label: '退出登录' }],
         onClick: ({ key }) => { if (key === 'logout') onLogout(); else void navigate(key) },
         onKeyDown: event => {
@@ -285,10 +287,13 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
           ? <AccountNavigation tid={tid} accounts={accounts.data.items} appid={appid} />
           : <p className="account-nav-state">{detail.data.role === 'user' ? '你还没有可管理的微信账号' : '这里还没有微信账号'}</p>)}
       </section>}
+      {canOpenProjects && <Link className="workspace-home-link" to={`${base}/projects`} aria-current={active === 'projects' ? 'page' : undefined}>
+        <FolderOpenOutlined aria-hidden />项目
+      </Link>}
       <Menu mode="inline" selectedKeys={[active]} openKeys={profileActive || settingsOpen ? ['account-settings'] : []}
       onOpenChange={keys => setSettingsOpen(keys.includes('account-settings'))}
       items={[...names.map(([key, label, icon]) => ({ key, label, icon })),
-        { key: 'account-settings', label: '设置', icon: <SettingOutlined />, children: [{ key: profileRoute, label: '账号与安全' }] }]}
+        { key: 'account-settings', label: '设置', icon: <SettingOutlined />, children: [{ key: profileRoute, label: '个人设置' }] }]}
       onClick={({ key }) => { void navigate(`${base}/${key}`) }} /></nav>
       <FollowWeChat wechat={wechat} />
     </aside>
@@ -305,6 +310,9 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route path="authorizers/return" element={<ReturnPage id={tid} callback={callback} />} />
         <Route path="authorizers/:appid/:detail?" element={<AccountDetail key={appid} workspace={detail.data} profileRequest={profileRequest}
           onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />
+        <Route path="projects/:pid?" element={canOpenProjects ? <Suspense fallback={<Loading />}>
+          <Projects workspace={detail.data} accounts={accounts.status === 'success' ? accounts.data.items : []} />
+        </Suspense> : <Alert type="warning" showIcon title="你没有查看项目的权限" />} />
         <Route path="team" element={<Team workspace={detail.data} section="members" onChanged={changed} />} />
         <Route path="team/invitations" element={<Team workspace={detail.data} section="invitations" onChanged={changed} />} />
         <Route path="team/roles" element={<Team workspace={detail.data} section="roles" onChanged={changed} />} />
@@ -314,7 +322,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
           ? <AccessKeys key={tid} tid={tid} accounts={accounts.status === 'success' ? accounts.data.items : []} />
           : <Alert type="warning" showIcon title="你没有管理访问密钥的权限" />} />
         <Route path="oplog" element={<OperationLogs workspace={detail.data} />} />
-        <Route path={profileRoute} element={<Profile account={account} onNicknameChange={onNicknameChange} onReauthenticate={onReauthenticate} />} />
+        <Route path={profileRoute} element={<PersonalSettings workspace={detail.data} account={account} onNicknameChange={onNicknameChange} onReauthenticate={onReauthenticate} />} />
         <Route path="settings" element={<WorkspaceSettings workspace={detail.data} onChanged={changed} onExit={() => { reload(); void navigate('/tenants', { replace: true }) }} />} />
         <Route path="*" element={<Navigate to={`${base}/workbench`} replace />} />
       </Routes>}

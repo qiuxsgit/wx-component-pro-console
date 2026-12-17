@@ -1,8 +1,9 @@
-import { Alert, Button, Form, Input, Modal, Space } from 'antd'
+import { Alert, Button, Form, Input, Modal, Space, Tabs } from 'antd'
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { confirmPasswordRules, focusFormError, nicknameRules, passwordLengthRule, phoneRules, smsCodeRules } from '../lib/accountForms'
 import { api, ApiError, errorText } from '../lib/api'
-import type { Account } from '../lib/model'
+import { Tokens } from './projects/Tokens'
+import type { Account, WorkspaceDetail } from '../lib/model'
 import { useSmsChallenge, useSmsCountdown } from '../SmsChallenge'
 
 type Action = 'nickname' | 'password' | 'phone'
@@ -12,6 +13,14 @@ interface Props {
   account: Account
   onNicknameChange: (value: string) => void
   onReauthenticate: (message: string) => void
+}
+
+export function PersonalSettings({ workspace, ...props }: Props & { workspace: WorkspaceDetail }) {
+  return <Tabs destroyOnHidden items={[
+    { key: 'profile', label: '账号与安全', children: <Profile {...props} /> },
+    { key: 'tokens', label: 'MCP 令牌', children: <Tokens tid={workspace.tenant_id}
+      canRead={workspace.role === 'owner' || workspace.permissions.includes('project.read')} /> },
+  ]} />
 }
 
 export function Profile({ account, onNicknameChange, onReauthenticate }: Props) {

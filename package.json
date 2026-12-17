@@ -24,6 +24,7 @@
     "@tiptap/starter-kit": "^3.35.1",
     "antd": "^6.7.2",
     "dompurify": "^3.5.1",
+    "marked": "^18.4.2",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

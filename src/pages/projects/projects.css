@@ -1,0 +1,16 @@
+.project-files { display: grid; grid-template-columns: 308px minmax(0, 1fr); gap: 12px; }
+.project-files > .panel { height: max(460px, calc(100vh - 184px)); overflow: auto; overflow-wrap: anywhere; }
+.project-files > aside { display: flex; flex-direction: column; gap: 12px; }
+.project-files > aside .subtle { margin-top: auto; }
+.project-files .project-match { display: block; white-space: normal; text-align: left; height: auto; }
+.project-reader .ant-typography { overflow-wrap: anywhere; }
+.project-image { display: block; max-width: 100%; max-height: 50vh; margin: 8px auto; object-fit: contain; }
+.project-text, .project-markdown pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.project-draft { height: 45vh; overflow: auto; margin-block: 8px 24px; }
+.project-markdown { overflow-wrap: anywhere; line-height: 1.7; }
+.project-markdown :is(h1, h2, h3, h4, p, ul, ol, blockquote, pre, table) { margin-block: 0 12px; }
+.project-markdown :is(ul, ol) { padding-inline-start: 24px; }
+.project-markdown pre, .project-markdown code { background: var(--ant-color-fill-quaternary); border-radius: var(--ant-border-radius-sm); padding: 2px 4px; }
+.project-markdown pre { padding: 12px; }
+.project-markdown blockquote { margin-inline: 0; padding-inline-start: 12px; color: var(--ant-color-text-secondary); border-inline-start: 3px solid var(--ant-color-border); }
+.project-markdown :is(th, td) { padding: 4px 8px; border: 1px solid var(--ant-color-border); }
