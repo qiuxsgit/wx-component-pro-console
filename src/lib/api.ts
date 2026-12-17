@@ -22,7 +22,7 @@ function workspaceRequest(path: ApiPath, { body, ...options }: Options = {}) {
   const headers = new Headers(options.headers)
   const form = body instanceof FormData
   if (body !== undefined && !form) headers.set('Content-Type', 'application/json')
-  if ((path.includes('/access-keys') || path.includes('/content/') || path.includes('/menu/') || path.includes('/auto-reply') || path.includes('/categories/')) && options.method && options.method !== 'GET') headers.set('X-Workspace-Request', '1')
+  if ((path.includes('/projects') || path.includes('/mcp-tokens') || path.includes('/access-keys') || path.includes('/content/') || path.includes('/menu/') || path.includes('/auto-reply') || path.includes('/categories/')) && options.method && options.method !== 'GET') headers.set('X-Workspace-Request', '1')
   return fetch(`/api/v1${path}`, {
     ...options,
     credentials: 'same-origin',
