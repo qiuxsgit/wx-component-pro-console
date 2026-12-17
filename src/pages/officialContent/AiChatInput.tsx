@@ -5,6 +5,7 @@ import { EditorContent, Node, NodeViewWrapper, ReactNodeViewRenderer, useEditor,
 import StarterKit from '@tiptap/starter-kit'
 import { Button } from 'antd'
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
+import { ReferenceChoices, useReferenceChoices, type Reference } from './ProjectReferences'
 import './AiChatInput.css'
 
 export const skills = {
@@ -41,6 +42,11 @@ export const chatExtensions = [
     listKeymap: false, orderedList: false, strike: false, underline: false, trailingNode: false,
   }),
   skillNode,
+  Node.create({
+    name: 'reference', group: 'inline', inline: true, atom: true, selectable: false,
+    addAttributes: () => ({ project_id: {}, node_id: {}, label: {} }),
+    renderHTML: ({ node }) => ['span', { class: 'oa-chat-reference' }, '@' + node.attrs.label],
+  }),
 ]
 
 export function plainContent(text: string, skill?: Skill) {
@@ -54,12 +60,28 @@ export function plainContent(text: string, skill?: Skill) {
 
 export function chatText(doc: DocumentNode) {
   let skill: Skill | undefined
-  const text = doc.textBetween(0, doc.content.size, '\n', node => {
-    if (node.type.name === 'hardBreak') return '\n'
-    skill = node.attrs.skill
-    return ''
+  const refs: Reference[] = []
+  doc.descendants((node, _, parent, index) => {
+    if (node.type.name === 'skill') skill = node.attrs.skill
+    // 正在向下浏览时，不能把尚未选完的路径作为上级目录授权。
+    if (node.type.name === 'reference' && !parent?.maybeChild(index + 1)?.text?.startsWith('/')) {
+      refs.push(node.attrs as Reference)
+    }
   })
-  return { text, skill }
+  const text = doc.textBetween(0, doc.content.size, '\n', node => node.type.name === 'hardBreak' ? '\n' : '')
+  return { text, skill, refs: refs.length ? refs : undefined }
+}
+
+export function referenceAt({ selection: { $from, empty }, doc }: EditorState) {
+  if (!empty) return
+  const text = $from.nodeBefore?.text ?? ''
+  const at = text.lastIndexOf('@')
+  if (at >= 0) return { from: $from.pos - text.length + at, query: text.slice(at + 1) }
+  if (text.startsWith('/')) {
+    const from = $from.pos - text.length - 1
+    const ref = doc.nodeAt(from)
+    if (ref?.type.name === 'reference') return { from, query: ref.attrs.label + text }
+  }
 }
 
 export function slashAt({ selection: { $from, empty } }: EditorState) {
@@ -83,17 +105,20 @@ export function insertSkill(editor: Editor, skill: Skill, from = editor.state.se
 
 type Menu = { from?: number; query: string }
 
-export function AiChatInput({ ref, busy, options, placeholder, onChange, onSubmit, onPasteFiles, attachments, children }: {
+export function AiChatInput({ ref, tid, busy, options, placeholder, onChange, onSubmit, onPasteFiles, attachments, children }: {
   ref?: Ref<AiChatInputHandle>
+  tid: string
   busy: boolean
   options: Skill[]
   placeholder: string
-  onChange: (text: string, skill?: Skill) => void
+  onChange: (text: string, skill?: Skill, refs?: Reference[]) => void
   onSubmit: () => void
   onPasteFiles: (files: File[]) => void
   attachments?: ReactNode
   children: ReactNode
 }) {
+  const [mention, setMention] = useState<{ from: number; query: string }>()
+  const references = useReferenceChoices(tid, mention?.query)
   const [menu, setMenu] = useState<Menu>()
   const [active, setActive] = useState(0)
   const list = useRef<HTMLDivElement>(null)
@@ -101,15 +126,18 @@ export function AiChatInput({ ref, busy, options, placeholder, onChange, onSubmi
     extensions: chatExtensions,
     editorProps: { attributes: { role: 'textbox', 'aria-label': '给 AI 发消息', 'aria-multiline': 'true' } },
     onUpdate: ({ editor, transaction }) => {
-      const { text, skill } = chatText(editor.state.doc)
-      onChange(text, skill)
-      const slash = slashAt(editor.state)
+      const { text, skill, refs } = chatText(editor.state.doc)
+      onChange(text, skill, refs)
+      const reference = referenceAt(editor.state)
+      setMention(reference)
+      const slash = !reference && slashAt(editor.state)
       const changed = transaction.before.content.findDiffStart(transaction.doc.content)
       setMenu(current => slash && (current?.from === slash.from || changed === slash.from) ? slash : undefined)
       setActive(0)
     },
     onSelectionUpdate: ({ editor, transaction }) => {
       if (transaction.docChanged) return
+      setMention(current => current && referenceAt(editor.state))
       const slash = slashAt(editor.state)
       setMenu(current => current?.from === undefined ? current : slash?.from === current.from ? slash : undefined)
     },
@@ -120,7 +148,14 @@ export function AiChatInput({ ref, busy, options, placeholder, onChange, onSubmi
   useEffect(() => { editor.setEditable(!busy, false) }, [busy, editor])
   useEffect(() => {
     list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
-  }, [active, menu])
+  }, [active, menu, mention])
+
+  function insertReference(value: Reference | string) {
+    if (!mention) return
+    editor.commands.insertContentAt({ from: mention.from, to: editor.state.selection.from },
+      typeof value === 'string' ? { type: 'text', text: '@' + value } : { type: 'reference', attrs: value })
+    editor.commands.focus()
+  }
 
   function choose(skill: Skill) {
     insertSkill(editor, skill, menu?.from)
@@ -137,8 +172,14 @@ export function AiChatInput({ ref, busy, options, placeholder, onChange, onSubmi
   useImperativeHandle(ref, () => ({ choose, clear: () => restore(''), restore }))
 
   return <div className="oa-chat-box" onBlur={e => {
-    if (!e.currentTarget.contains(e.relatedTarget)) setMenu(undefined)
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setMenu(undefined)
+      setMention(undefined)
+    }
   }}>
+    {mention && <div ref={list} className="oa-ai-slash-menu oa-skill-menu" role="listbox" aria-label="引用项目资料">
+      <ReferenceChoices {...references} active={active} onActive={setActive} onSelect={insertReference} onOpen={insertReference} />
+    </div>}
     {menu && <div ref={list} className="oa-ai-slash-menu oa-skill-menu" role="listbox" aria-label="AI 技能">
       {matches.map((key, i) => <button type="button" key={key} role="option" aria-selected={active === i}
         onMouseDown={e => e.preventDefault()} onMouseMove={() => setActive(i)} onClick={() => choose(key)}>
@@ -156,13 +197,21 @@ export function AiChatInput({ ref, busy, options, placeholder, onChange, onSubmi
         const text = e.clipboardData.getData('text/plain')
         if (text) editor.commands.insertContent(plainContent(text).content[0].content)
         setMenu(undefined)
+        setMention(undefined)
       }}
       onKeyDownCapture={e => {
         if (busy || e.nativeEvent.isComposing || e.keyCode === 229 || editor.view.composing) {
           e.stopPropagation()
           return
         }
-        if (menu && ['ArrowDown', 'ArrowUp', 'Escape', 'Enter'].includes(e.key)) {
+        if (mention && ['ArrowDown', 'ArrowUp', 'Escape', 'Enter'].includes(e.key)) {
+          e.preventDefault()
+          e.stopPropagation()
+          const { choices } = references
+          if (e.key === 'Escape') setMention(undefined)
+          else if (e.key === 'Enter') { if (choices[active]) insertReference(choices[active]) }
+          else if (choices.length) setActive((active + (e.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length)
+        } else if (menu && ['ArrowDown', 'ArrowUp', 'Escape', 'Enter'].includes(e.key)) {
           e.preventDefault()
           e.stopPropagation()
           if (e.key === 'Escape') setMenu(undefined)
@@ -180,10 +229,13 @@ export function AiChatInput({ ref, busy, options, placeholder, onChange, onSubmi
       if (menu && (e.target as Element).closest('[aria-label="发送"]')) e.stopPropagation()
     }}>
       <Button type="text" size="small" disabled={busy} onMouseDown={e => e.preventDefault()} onClick={() => {
+        setMention(undefined)
         setMenu(menu ? undefined : { query: '' })
         setActive(0)
         editor.commands.focus()
       }}>/ 技能</Button>
+      <Button type="text" size="small" disabled={busy} onMouseDown={e => e.preventDefault()}
+        onClick={() => editor.chain().focus().insertContent({ type: 'text', text: '@' }).run()}>@ 资料</Button>
       {children}
     </div>
   </div>

@@ -12,3 +12,10 @@
 .oa-chat-photo button:last-child { position: absolute; top: -5px; right: -5px; width: 16px; height: 16px; border-radius: 50%; background: var(--ant-color-bg-container); color: var(--ant-color-text-secondary); box-shadow: var(--ant-box-shadow-tertiary); font-size: 10px; }
 .oa-chat-photo-actions { margin-top: 6px; }
 .oa-chat-photo-actions .ant-btn { font-size: 13px; padding-inline: 2px; }
+.oa-chat-reference { color: var(--ant-color-primary-text); background: var(--ant-color-primary-bg); border-radius: 5px; padding-inline: 4px; margin-inline: 2px; }
+.oa-ref-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.oa-ref-row button { overflow-wrap: anywhere; }
+.oa-ref-row button:hover { background: var(--ant-color-fill-tertiary); }
+.oa-access-list { max-height: 180px; overflow: auto; }
+.oa-chat h2 .ant-btn { margin-left: auto; }
+.oa-ref-list { max-height: 130px; overflow: auto; overflow-wrap: anywhere; font-size: 13px; }

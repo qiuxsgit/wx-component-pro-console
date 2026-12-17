@@ -90,17 +90,17 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
     }
   }, [editor, abort, invalidate])
 
-  async function chat(request: ChatRequest, onCredit: (credit: AICreditProgress) => void, onSend: () => void) {
+  async function chat(request: ChatRequest, onCredit: (credit: AICreditProgress) => void, onSend: (sent: ChatRequest) => void, onMaterial?: (name: string) => void) {
     if (!editor || locked || !editor.isEditable || active.current) throw new ApiError('请稍后再试。', 409)
     const run = { controller: new AbortController(), editor, expected: editor.state.doc }
     active.current = run
     setChatting(true)
     let finished = false
     try {
-      const result = await runChat(path, { ...request, platform }, run.controller.signal, onCredit, () => {
-        onSend()
+      const result = await runChat(path, { ...request, platform }, run.controller.signal, onCredit, sent => {
+        onSend(sent)
         onCreditActivity('started')
-      })
+      }, onMaterial)
       run.controller.signal.throwIfAborted()
       finished = true
       return result
@@ -115,8 +115,8 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
   }
 
   async function start(request: AIRequest, target: AiTarget, guided?: {
-    images: SourceImage[]; makeCover: boolean; onQuestion: (text: string) => void; onCover: (file: File) => void
-  }, external = false) {
+    images: SourceImage[]; originals?: boolean; makeCover: boolean; onQuestion: (text: string) => void; onCover: (file: File) => void
+  }, external = false, originals = false) {
     if (!editor || locked || !editor.isEditable || active.current || target.doc !== editor.state.doc) return false
     const run: Run = { controller: new AbortController(), editor, expected: target.doc }
     active.current = run
@@ -268,7 +268,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
         if (metadata) onCompose?.(metadata)
         if (guided && metadata) {
           const cover = guided.makeCover && !guided.images.some(image => image.role === 'cover')
-          const hasBody = guided.images.some(image => image.role === 'body')
+          const hasBody = guided.originals || guided.images.some(image => image.role === 'body')
           onImages?.(composePlans(doc, { ...metadata, title: request.title?.trim() || metadata.title }, cover, hasBody))
         }
         message = warning ? '正文已保留，请检查图片。' : '正文已生成，请预览并保存草稿。'
@@ -276,7 +276,7 @@ export function useAiEditing({ path, editor, locked, platform, onCreditActivity,
         const doc = editor.state.doc
         const index = doc.resolve(cursor).index(0)
         const text = doc.child(index).textContent
-        if (needsIllustration(request.instruction ?? '', text)) onImages?.([bodyPlan(doc, index, request.title ?? '')])
+        if (!originals && needsIllustration(request.instruction ?? '', text)) onImages?.([bodyPlan(doc, index, request.title ?? '')])
       } else if (request.operation === 'write' && !rewrite && lines.length) {
         dispatch(written())
         message = '文案已写入正文，可撤销。'

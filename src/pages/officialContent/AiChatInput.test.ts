@@ -1,6 +1,6 @@
 import { Editor } from '@tiptap/react'
 import { describe, expect, it } from 'vitest'
-import { chatExtensions, chatText, insertSkill, slashAt, plainContent } from './AiChatInput'
+import { chatExtensions, chatText, insertSkill, referenceAt, slashAt, plainContent } from './AiChatInput'
 
 function input(text: string) {
   const editor = new Editor({ element: null, extensions: chatExtensions, content: plainContent(text) })
@@ -31,4 +31,32 @@ describe('写作助手输入', () => {
     const text = '你好\n\n<b>/改稿</b>\n'
     expect(chatText(input(text).state.doc)).toEqual({ text })
   })
+})
+
+it('路径文本不授予权限，行内项目和文件引用保留稳定 ID 并可整体删除', () => {
+  const editor = input('@路径/文档.md')
+  expect(chatText(editor.state.doc).refs).toBeUndefined()
+  const refs = [
+    { project_id: '9007199254740993', node_id: '0', label: '下单前' },
+    { project_id: '2', node_id: '123', label: '规范/截图.png' },
+  ]
+  editor.commands.insertContent(refs.map(attrs => ({ type: 'reference', attrs })))
+  insertSkill(editor, 'write')
+  expect(chatText(editor.state.doc)).toMatchObject({ text: '@路径/文档.md', skill: 'write', refs })
+  const pos = editor.state.selection.from
+  editor.commands.deleteRange({ from: pos - 2, to: pos - 1 })
+  expect(chatText(editor.state.doc).refs).toEqual(refs.slice(0, 1))
+})
+
+it('项目标签后输入 / 进入下级目录，选择文件后替换项目级授权', () => {
+  const editor = input('文字')
+  const project = { project_id: '1', node_id: '0', label: '下单前' }
+  editor.commands.insertContent({ type: 'reference', attrs: project })
+  editor.commands.insertContent({ type: 'text', text: '/需求/' })
+  expect(chatText(editor.state.doc).refs).toBeUndefined()
+  const match = referenceAt(editor.state)!
+  expect(match).toEqual({ from: 3, query: '下单前/需求/' })
+  const file = { ...project, node_id: '3', label: '下单前/需求/登录.md' }
+  editor.commands.insertContentAt({ from: match.from, to: editor.state.selection.from }, { type: 'reference', attrs: file })
+  expect(chatText(editor.state.doc)).toMatchObject({ text: '文字', refs: [file] })
 })

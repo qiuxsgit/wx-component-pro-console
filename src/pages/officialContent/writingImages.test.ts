@@ -3,7 +3,7 @@ import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
 import { history, undo } from '@tiptap/pm/history'
 import { afterEach, expect, it, vi } from 'vitest'
-import { insertSourceImages, writingInstruction } from './writingImages'
+import { insertProjectImages, insertSourceImages, writingInstruction } from './writingImages'
 
 const images = ['第一张', '第二张'].map(caption => ({ file: new File(['image'], caption + '.png', { type: 'image/png' }), role: 'body' as const, caption }))
 const editor = () => {
@@ -119,5 +119,32 @@ it('替换目标不是图片时不上传附件', async () => {
   vi.stubGlobal('fetch', fetch)
   await expect(insertSourceImages(instance, '/test', true, [images[0]], 0)).rejects.toThrow('配图')
   expect(fetch).not.toHaveBeenCalled()
+  instance.destroy()
+})
+
+it('项目原图按授权子树和版本读取，保留原始字节，按段落插入并可单独撤销', async () => {
+  const instance = editor()
+  instance.registerPlugin(history())
+  const original = instance.state.doc
+  const pick = { project_id: '1', node_id: '2', version: 3, after_paragraph: 2 }
+  const refs = [{ project_id: '1', node_id: '9' }]
+  const node = { id: '2', parent_id: '9', kind: 'image', version: 3, name: '截图.png' }
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith('draft-assets')) {
+      const file = (init.body as FormData).get('file') as File
+      expect(file.type).toBe('image/png')
+      expect(Buffer.from(await file.arrayBuffer()).toString('base64')).toBe('iVBORw0KGgo=')
+      return Response.json({ code: 200, data: { id: '55' } })
+    }
+    return Response.json({ code: 200, data: url.endsWith('/nodes') ? { items: [node] } : { ...node, image: 'iVBORw0KGgo=' } })
+  })
+  vi.stubGlobal('fetch', fetch)
+  await expect(insertProjectImages(instance, '/test', true, '10', [], [pick])).rejects.toThrow()
+  await expect(insertProjectImages(instance, '/test', true, '10', refs, [{ ...pick, version: 2 }])).rejects.toThrow()
+  expect(fetch.mock.calls.some(([url]) => url.endsWith('draft-assets'))).toBe(false)
+  await insertProjectImages(instance, '/test', true, '10', refs, [pick])
+  expect(instance.state.doc.child(2).attrs.src).toBe('/api/v1/test/draft-assets/55')
+  undo(instance.state, instance.view.dispatch)
+  expect(instance.state.doc.eq(original)).toBe(true)
   instance.destroy()
 })

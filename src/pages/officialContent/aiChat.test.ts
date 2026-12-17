@@ -133,3 +133,28 @@ it('截图删除需本轮允许、流结束且结算成功，保留第零块', a
     await expect(runChat('/content', req, signal, vi.fn())).rejects.toThrow()
   }
 })
+
+it('逐条报告资料，结算后交付反问或配图', async () => {
+  const questions = { type: 'questions', task_id: 't', questions: [{ id: 'q', kind: 'access', text: '需要截图' }] }
+  const read = vi.fn()
+  stream({ type: 'material', text: '说明.md' }, questions, result, done)
+  await expect(runChat('/content', request, signal, vi.fn(), vi.fn(), read)).resolves.toEqual(questions)
+  expect(read).toHaveBeenCalledWith('说明.md')
+  const write = { ...action, skill: 'write', images: [{ project_id: '1', node_id: '2', version: 3, after_paragraph: 1 }] }
+  stream(write, result, done)
+  await expect(runChat('/content', { ...request, skills: ['write'] }, signal, vi.fn())).resolves.toEqual(write)
+})
+
+it('裁剪历史时计入助手元数据，恢复后不因新增回答二次裁剪', async () => {
+  const history = [{ user: '先前', reply: '旧'.repeat(32750) }, { user: '本次', reply: '新' }]
+  const assistant = { conversation: '会话', article: '篇目', revision: '版本' }
+  const send = vi.fn()
+  stream(action, result, done)
+  await runChat('/content', { ...request, assistant, history }, signal, vi.fn(), send)
+  const sent = send.mock.calls[0][0] as ChatRequest
+  expect(sent.history).toEqual(history.slice(1))
+  const resumed = { ...sent, assistant: { ...assistant, task_id: 'task', answers: [{ id: 'q', text: '确认' }] } }
+  const fetch = stream(action, result, done)
+  await runChat('/content', resumed, signal, vi.fn())
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(resumed)
+})

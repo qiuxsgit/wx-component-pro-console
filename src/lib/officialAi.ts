@@ -1,4 +1,5 @@
-import { ApiError, postEventStream, type ApiPath } from './api'
+import type { Answer, Question } from '../QuestionCard'
+import { api, ApiError, postEventStream, type ApiPath } from './api'
 import { safeExternalURL, type CommentSetting } from './officialContent'
 
 export type AIStage = 'write' | 'continue' | 'format' | 'review'
@@ -29,7 +30,19 @@ export interface ChatSettingsChange {
   cover_prompt?: string
 }
 
+export type ProjectRef = { project_id: string; node_id: string }
+export type ProjectImage = ProjectRef & { version: number; after_paragraph: number }
+export type Questions = { type: 'questions'; task_id: string; questions: Question[] }
+
+export function cancelQuestions(path: ApiPath, task: string) {
+  return api(`${path}/ai/questions/${encodeURIComponent(task)}`, { method: 'DELETE' })
+}
+
 export interface ChatRequest {
+  assistant?: {
+    conversation: string; article: string; revision: string; manual?: ChatSkill; vision?: boolean
+    refs?: ProjectRef[]; task_id?: string; answers?: Answer[]
+  }
   attachment_count?: number
   can_delete_text?: boolean
   image_previews?: string[]
@@ -56,12 +69,13 @@ export interface ChatImageEdit {
 export type ChatDeleteText = { type: 'delete_text'; block: number; quote: string }
 
 export type ChatResult =
+  | Questions
   | ChatDeleteText
   | ChatImageEdit
   | { type: 'image_edit'; mode: 'replace'; source: number }
   | ChatSettingsChange
   | { type: 'reply' | 'clarify'; text: string }
-  | { type: 'action'; skill: ChatSkill; instruction: string }
+  | { type: 'action'; skill: ChatSkill; instruction: string; images?: ProjectImage[] }
 
 const styles = ['paragraph', 'lead', 'heading', 'bullet_list', 'ordered_list', 'blockquote', 'callout'] as const
 const issueKinds = ['typo', 'expression', 'consistency', 'verify'] as const
@@ -188,7 +202,21 @@ function parseEvent(value: unknown): AIEvent | undefined {
   throw new ApiError('AI 返回的内容格式无效，请重试。', 502)
 }
 
+function question(value: unknown): value is Question {
+  return record(value) && typeof value.id === 'string' && typeof value.text === 'string' &&
+    (value.kind === 'access' || value.kind === 'text' || (value.kind === 'single' || value.kind === 'multiple') &&
+      Array.isArray(value.options) && value.options.every(option => record(option) && typeof option.id === 'string' &&
+        typeof option.label === 'string' && (option.detail === undefined || typeof option.detail === 'string')))
+}
+
+function projectImage(value: unknown): value is ProjectImage {
+  return record(value) && typeof value.project_id === 'string' && /^\d+$/.test(value.project_id) &&
+    typeof value.node_id === 'string' && /^\d+$/.test(value.node_id) && blockID(value.version) &&
+    blockID(value.after_paragraph) && value.after_paragraph > 0
+}
+
 type ChatEvent = ChatResult
+  | { type: 'material'; text: string }
   | { type: 'stage'; stage: 'chat' }
   | { type: 'error'; stage: 'chat'; code: string; message: string }
   | { type: 'reasoning'; text: string }
@@ -196,6 +224,11 @@ type ChatEvent = ChatResult
 
 function parseChatEvent(value: unknown): ChatEvent | undefined {
   if (record(value)) {
+    if (value.type === 'material' && typeof value.text === 'string') return { type: 'material', text: value.text }
+    if (value.type === 'questions' && typeof value.task_id === 'string' && value.task_id &&
+        Array.isArray(value.questions) && value.questions.length && value.questions.every(question)) {
+      return { type: 'questions', task_id: value.task_id, questions: value.questions }
+    }
     if (value.type === 'stage' && value.stage === 'chat') return { type: 'stage', stage: 'chat' }
     if (value.type === 'error' && value.stage === 'chat' && typeof value.code === 'string' && typeof value.message === 'string') {
       return { type: 'error', stage: 'chat', code: value.code, message: value.message }
@@ -226,7 +259,10 @@ function parseChatEvent(value: unknown): ChatEvent | undefined {
     }
     if (value.type === 'action' && typeof value.instruction === 'string' && value.instruction.trim()) {
       const skill = chatSkills.find(name => name === value.skill)
-      if (skill) return { type: 'action', skill, instruction: value.instruction }
+      const images = value.images
+      if (skill && (images === undefined || Array.isArray(images) && images.length <= 4 && images.every(projectImage))) {
+        return { type: 'action', skill, instruction: value.instruction, images }
+      }
     }
   }
   const event = parseEvent(value)
