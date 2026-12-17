@@ -8,6 +8,7 @@ export type AIBlock = { id: number; kind: string; text: string }
 export interface AIRequest {
   operation: AIOperation
   platform?: boolean
+  list_items?: number[]
   guided?: 'ask' | 'write'
   image_previews?: string[]
   title?: string
@@ -29,6 +30,7 @@ export interface ChatSettingsChange {
 }
 
 export interface ChatRequest {
+  attachment_count?: number
   can_delete_text?: boolean
   image_previews?: string[]
   can_replace_image?: boolean

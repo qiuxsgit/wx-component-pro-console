@@ -21,6 +21,8 @@ import type { AiEditing } from './useAiEditing'
 
 type Message = {
   user: string
+  instruction: string
+  modelReply?: string
   images: SourceImage[]
   action?: Skill
   reply?: string
@@ -128,14 +130,14 @@ export function AiWriting({ path, editor, ai, locked, platform, title, settings,
     const byImage = mode === 'vision'
     const state = editor.state
     const manual = direct ? 'compose' : byImage ? imageSkill : skill
-    const instruction = text.trim() || (byImage ? '请根据所附图片' + skills[imageSkill].label : '')
+    const instruction = text.trim()
     const user = [manual && skills[manual].label, direct && '按现有资料写', instruction].filter(Boolean).join(' · ')
     const index = messages.length
     let sent = false
     const replacingLayout = !!ai.state?.layout
     function send() {
       follow.current = true
-      setMessages(items => [...items, { user, images: pending }])
+      setMessages(items => [...items, { user, instruction, images: pending }])
       clearPending()
       input.current?.clear()
       sent = true
@@ -183,13 +185,12 @@ export function AiWriting({ path, editor, ai, locked, platform, title, settings,
       let requirement = instruction
       if (!current && platform && !images.length && isDirectImageRequest(instruction)) current = 'image'
       if (!current) {
-        const history = messages.filter(item => !item.error && !item.failed && (item.reply || item.output)).map(item => ({
-          user: item.user, reply: [item.action && skills[item.action].label, item.output, item.reply].filter(Boolean).join('\n'),
+        const history = messages.filter(item => !item.error && !item.failed && (item.modelReply || item.output)).map(item => ({
+          user: item.instruction, reply: item.output || item.modelReply || '',
         }))
         const screenshots = deleting && pending.length ? await previews(pending) : undefined
-        const prompt = !screenshots && pending.length ? instruction + '\n（本轮附有 ' + pending.length + ' 张图片，写作技能可以参考附图。用户要求新增原图时，提示点击「插入正文」。）' : instruction
-        const result = await ai.chat({ operation: 'chat', title, settings, instruction: prompt, history, skills: options,
-          can_delete_text: deleting, image_previews: screenshots,
+        const result = await ai.chat({ operation: 'chat', title, settings, instruction, history, skills: options,
+          attachment_count: !screenshots && pending.length || undefined, can_delete_text: deleting, image_previews: screenshots,
           can_replace_image: !screenshots && images.length === 1 && !compose, ...chatContext(state) },
           chatCredit => update({ chatCredit }), send)
         checkTarget()
@@ -205,7 +206,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, settings,
         if (result.type === 'settings') return update({ reply: onSettings(result) })
         if (result.type !== 'action') {
           if (result.type === 'clarify') restoreMaterials()
-          return update({ reply: result.text })
+          return update({ reply: result.text, modelReply: result.text })
         }
         current = result.skill
         requirement = result.instruction
@@ -257,7 +258,7 @@ export function AiWriting({ path, editor, ai, locked, platform, title, settings,
         asked = true
         restoreMaterials()
         setTurns(items => [...items, { answer: requirement, question }])
-        update({ reply: question })
+        update({ reply: question, modelReply: question })
       })
       if (!ok) restore(direct ? text : requirement, 'compose')
       if (ok && !asked) {

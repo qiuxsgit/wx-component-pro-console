@@ -797,7 +797,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
         const { doc, selection } = editor.state
         const target = continuationTarget(doc, Math.min(selection.$to.index(0), doc.childCount - 1))
         setContinuePrompt(undefined)
-        void ai.start({ operation: 'continue', title: entry.article.title, instruction: continuePrompt.trim() || '沿用上文的语气继续写',
+        void ai.start({ operation: 'continue', title: entry.article.title, instruction: continuePrompt.trim(),
           context_heading: target.heading, blocks: target.blocks }, target, undefined, true)
       }}>
       <Input.TextArea autoFocus aria-label="续写要求" rows={3} placeholder="写下续写要求，留空则沿用上文的语气"
@@ -808,7 +808,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
     </Modal>}
     {imagePurpose && <ImageGeneration path={path} draftID={platformDraft?.id}
       articleID={entry.article.id} purpose={imagePurpose}
-      hint={coverPlan?.prompt || (entry.article.title ? '公众号横版封面，主体居中，无文字无水印。主题：' + entry.article.title : entry.article.image_hint)}
+      hint={coverPlan?.prompt || entry.article.title || entry.article.image_hint}
       onAdopt={adoptGeneratedImage} onGenerate={generateCover}
       onClose={() => setImagePurpose(undefined)} />}
     {pending !== undefined && <Modal open centered title="还有内容未保存" onCancel={() => setPending(undefined)} footer={[

@@ -106,8 +106,6 @@ export function previewLayout(doc: Node, changes: AIChange[], allowedBlocks: Set
   return { doc: next, blockRanges }
 }
 
-const autoDirection = '请为手机阅读设计明确的视觉层次。通读后把引言标为 lead，给小标题统一主色。教程逐步用 highlights 标出最关键的动作或选项，突出读者必须做出的选择。用 callout 提示框突出重要限制或文末行动，时间节点可加下划线。保留普通叙述的留白。'
-
 function accentuate(change: AIChange, node: Node, step: boolean, accent: string): AIChange {
   const next = { ...change }
   if (change.style === 'lead' || change.style === 'blockquote' || change.style === 'callout') {
@@ -157,9 +155,6 @@ export function planArticleLayout(target: AiTarget, request: AIRequest) {
     }
   }
   const auto = !request.instruction?.trim() && !request.direction?.trim()
-  const direction = [auto ? autoDirection : request.direction, items.length &&
-    `块 ${items.join('、')} 是已有列表里的步骤或要点。保留结构，只设置文字样式和 highlights。`].filter(Boolean).join('\n')
-
   function preview(changes: AIChange[]) {
     const byID = new Map(changes.map(change => [change.block, change]))
     if (byID.size !== changes.length || changes.some(change => !sources[change.block])) return
@@ -189,5 +184,5 @@ export function planArticleLayout(target: AiTarget, request: AIRequest) {
     }
     return previewLayout(tr.doc, top, allowed)
   }
-  return { request: { ...request, blocks, direction }, preview }
+  return { request: { ...request, blocks, list_items: items.length ? items : undefined }, preview }
 }

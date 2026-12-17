@@ -55,7 +55,8 @@ it('光标选中已有图片时，新配图仍有正文占位位置', () => {
 it('plans the missing images and honors the requested paragraph', () => {
   const plans = composePlans(article, meta, true, false)
   expect(plans.map(plan => plan.purpose)).toEqual(['cover', 'body'])
-  expect(plans[1].prompt).toContain('老码头的清晨')
+  expect(plans[1].prompt).toBe('老码头的清晨\n河边')
+  expect(plans[0].prompt).toBe('河边\n周末')
   expect(plans[1].anchor?.text).toBe('在码头散步')
   expect(composePlans(article, meta, false, true)).toEqual([])
   expect(composePlans(article, { ...meta, image_request: undefined }, false, false)[0].prompt).toContain('桥下的小船')

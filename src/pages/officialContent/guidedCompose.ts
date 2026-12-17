@@ -28,7 +28,6 @@ export function buildBrief(turns: Turn[], answer: string, images: SourceImage[],
       对话: turns.map(turn => ({ 作者: turn.answer, 编辑追问: turn.question })),
       本次描述: answer.trim(),
       素材: images.map(({ caption, role }) => ({ 用途: { body: '正文', end: '文末', cover: '封面背景' }[role], 说明: caption.trim() })),
-      要求: '根据实际资料完成图文。无明确小程序码、链接或配图时，不引导读者扫码、点链接或看图。无正文素材时，请在首行 JSON 的 image_request 提供具体插画描述 prompt 和适合插图的段落序号 after_paragraph（从 1 开始），正文不写配图指令。',
     }),
   }
 }

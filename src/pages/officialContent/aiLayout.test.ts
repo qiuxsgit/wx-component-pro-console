@@ -80,7 +80,8 @@ const article = schema.node('doc', null, [
 it('gives a sparse automatic layout a visible lead, key decision and step hierarchy', () => {
   const plan = planArticleLayout(aiTarget(EditorState.create({ doc: article })), { operation: 'format' })
   expect(plan.request.blocks?.map(b => b.kind)).toEqual(Array(5).fill('paragraph'))
-  expect(plan.request.direction).toContain('2、3')
+  expect(plan.request.direction).toBeUndefined()
+  expect(plan.request.list_items).toEqual([2, 3])
   const result = plan.preview([
     { block: 0, style: 'lead' },
     { block: 1, highlights: [{ quote: '选“个人”', bold: true, color: '#24715F' }] },

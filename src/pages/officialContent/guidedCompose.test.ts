@@ -26,6 +26,7 @@ it('retains the conversation and labels but never gives asset IDs to the writer'
   expect(result.instruction).toContain('怎么用？')
   expect(result.instruction).toContain('输入午饭 26')
   expect(result.instruction).toContain('三笔账')
+  expect(JSON.parse(result.instruction!)).not.toHaveProperty('要求')
   expect(result.instruction).not.toContain('999')
   expect(result.guided).toBe('ask')
   expect(buildBrief([], '写一篇随笔', [], true).guided).toBe('write')

@@ -31,7 +31,7 @@ export function bodyPlan(doc: Node, index: number, title: string, hint = ''): Im
   const { textContent: text, attrs } = doc.child(index)
   const description = hint.trim() || text.trim() || title.trim()
   return { id: crypto.randomUUID(), purpose: 'body', anchor: { index, text, src: attrs.src },
-    prompt: description ? limited('公众号正文插画，突出段落内容，无水印。' + description + (title && title !== description ? '\n文章主题：' + title : '')) : '' }
+    prompt: description ? limited(description + (title && title !== description ? '\n' + title : '')) : '' }
 }
 
 // 生图按次提交，只直接匹配完整的单图指令，讨论和复合要求交给对话处理。
@@ -77,7 +77,7 @@ export function afterParagraph(doc: Node, paragraph: number | undefined, fractio
 export function composePlans(doc: Node, meta: AICompose, makeCover: boolean, hasBody: boolean) {
   const plans: ImagePlan[] = []
   if (makeCover) plans.push({ id: crypto.randomUUID(), purpose: 'cover',
-    prompt: limited('公众号横版封面，主体居中，适合 2.35:1 裁切，无文字无水印。主题：' + meta.title + '。' + meta.digest) })
+    prompt: limited(meta.title + '\n' + meta.digest) })
   if (!hasBody) {
     const after = afterParagraph(doc, meta.image_request?.after_paragraph, 0.5)
     if (after !== undefined) plans.push(bodyPlan(doc, after, meta.title, meta.image_request?.prompt || meta.image_hint))
