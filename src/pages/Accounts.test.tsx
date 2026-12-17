@@ -169,6 +169,21 @@ it('失效待发布版在版本记录显示已被替代，在审核记录仍显�
   expect(audits.split('</tr>').find(row => row.includes(failed.audit_id))).toContain('审核通过')
 })
 
+it('版本记录只给有微信反馈的驳回版本提供查看原因入口', () => {
+  const rejected = { ...version, stage: 'audit_fail', audit_reason: '服务类目不符\n请补充资质' }
+  const items = [rejected, { ...rejected, id: '2', user_version: '2.7.8', audit_reason: '  ' }, reviewing, failed]
+  const defaultRead = read.getMockImplementation()!
+  read.mockImplementation((request: string | null) => request?.includes('/versions?')
+    ? [{ status: 'success', data: { items, total: items.length } }, vi.fn()]
+    : defaultRead(request))
+
+  const page = renderDetail('wx-mini', 'versions')
+  const rows = page.split('</tr>')
+  expect(rows.find(row => row.includes(rejected.user_version))).toContain('查看原因')
+  expect(rows.find(row => row.includes('2.7.8'))).toContain('暂无驳回原因')
+  expect(page.match(/查看原因/g)).toHaveLength(1)
+})
+
 it.each(['versions', 'audits'])('%s 列表首列显示序号', detail => {
   const firstHeading = renderDetail('wx-mini', detail).split('</th>')[0]
   expect(firstHeading).toContain('序号')

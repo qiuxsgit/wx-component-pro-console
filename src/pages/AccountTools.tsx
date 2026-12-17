@@ -235,9 +235,22 @@ function VersionSlot({ title, version, empty, timestamp, details, children }: {
 }
 
 function VersionStatus({ version, audit }: { version: Version; audit: boolean }) {
+  const [showReason, setShowReason] = useState(false)
   const stage = audit && ['released', 'superseded', 'audit_expired'].includes(version.stage) ? 'audit_ok' : version.stage
   const label = stage === 'committed' && version.audit_id !== '0' ? '已撤回审核' : stages[stage] ?? stage
-  return <Tag color={stageColors[stage]}>{label}</Tag>
+  const tag = <Tag color={stageColors[stage]}>{label}</Tag>
+  if (audit || stage !== 'audit_fail') return tag
+  const reason = version.audit_reason.trim()
+  return <Space size={6} wrap>
+    {tag}
+    {reason ? <>
+      <Button size="small" type="link" className="plain-action" onClick={() => setShowReason(true)}>查看原因</Button>
+      <Modal centered open={showReason} title={`驳回原因 · ${version.user_version}`} onCancel={() => setShowReason(false)}
+        footer={<Button onClick={() => setShowReason(false)}>关闭</Button>}>
+        <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{reason}</p>
+      </Modal>
+    </> : <span className="subtle">暂无驳回原因</span>}
+  </Space>
 }
 
 function PublishTimeoutHint({ startedAt, canAudit }: { startedAt: string; canAudit: boolean }) {
