@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Form, Image, Input, Select, Space, Table, Tag, Upload } from 'antd'
+import { Alert, Button, Form, Image, Input, Select, Space, Table, Tag, TreeSelect, Upload } from 'antd'
 import { CloudUploadOutlined, DeleteOutlined, ExportOutlined, SwapOutlined } from '@ant-design/icons'
 import { api, type ApiPath } from '../lib/api'
 import { useRequest } from '../lib/useRequest'
@@ -14,6 +14,21 @@ interface AuditItem { first_class: string; second_class: string; third_class?: s
 type Edit = { action: 'add'; previous?: Category } | { action: 'modify' | 'delete'; row: Category }
 const key = (item: Pair) => `${item.first}-${item.second}`
 const name = (item: Pair) => `${item.first_name} / ${item.second_name}`
+
+function categoryTree(items: Pair[], rows: Pair[]) {
+  const existing = new Set(rows.map(key))
+  const groups = new Map<number, Pair[]>()
+  for (const item of items) {
+    if (existing.has(key(item))) continue
+    const group = groups.get(item.first)
+    if (group) group.push(item)
+    else groups.set(item.first, [item])
+  }
+  return Array.from(groups, ([first, children]) => ({
+    value: String(first), title: children[0].first_name, selectable: false,
+    children: children.map(item => ({ value: key(item), title: item.second_name, path: name(item) })),
+  }))
+}
 
 export function MPCategories({ path, canManage }: { path: ApiPath; canManage: boolean }) {
   const [list, reload] = useRequest<List>(`${path}/categories`)
@@ -99,9 +114,11 @@ function CategoryModal({ path, edit, rows, close, saved }: {
       <Form layout="vertical" disabled={busy}>
         {previous && <Alert className="account-detail-notice" type="info" showIcon title={`原类目：${name(previous)}`}
           description="提交新类目会占用一次添加额度。原类目会保留，待新类目审核通过后可手动删除。" />}
-        {action === 'add' ? <Form.Item label={previous ? '新类目' : '服务类目'} htmlFor="category"><Select id="category" placeholder="搜索一级或二级类目"
-          showSearch={{ optionFilterProp: 'label' }} options={items.filter(v => !rows.some(row => key(row) === key(v))).map(v => ({ value: key(v), label: name(v) }))}
-          onChange={v => { setSelected(v); setFiles({}); setCustom('') }} /></Form.Item> :
+        {action === 'add' ? <Form.Item label={previous ? '新类目' : '服务类目'} htmlFor="category">
+          <TreeSelect<string> id="category" placeholder="展开一级类目选择，或输入关键词搜索" treeExpandAction="click"
+            treeData={categoryTree(items, rows)} treeNodeLabelProp="path" showSearch={{ treeNodeFilterProp: 'title' }}
+            notFoundContent="没有可添加的匹配类目" onChange={v => { setSelected(v); setFiles({}); setCustom('') }} />
+        </Form.Item> :
           <Alert type="warning" showIcon title={name(edit.row)} description={item ? edit.row.audit_reason : '当前主体已无法选择此类目，请前往微信公众平台核对。'} />}
         {item && <div key={selected}>
           {item.remark && <p>{item.remark}</p>}

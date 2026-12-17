@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { WorkspaceDetail } from '../lib/model'
 import { AccountDetail, useWeChatAccount } from './Accounts'
+import { MPCategories } from './MPCategories'
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }))
 vi.mock('../lib/useRequest', () => ({ useRequest: read }))
@@ -274,6 +277,45 @@ it('服务类目展示驳回原因与主营指引，按权限和审核状态开�
   expect(page.match(/>删\s*除</g)).toHaveLength(2)
   expect(renderDetail('wx-mini', 'categories', ['mp.audit'])).not.toContain('补充资质')
   expect(renderDetail('wx-official', 'categories')).not.toContain('服务类目')
+})
+
+it.each(['添加类目', '更换类目'])('%s按一级类目展开，只能选择未设置的二级类目', async action => {
+  const defaultRead = read.getMockImplementation()!
+  const options = [
+    { first: 1, first_name: '教育', second: 3, second_name: '留学', groups: [] },
+    { first: 2, first_name: '物流服务', second: 5, second_name: '查件', groups: [] },
+    { first: 1, first_name: '教育', second: 5, second_name: '在线课程', groups: [] },
+  ]
+  read.mockImplementation(path => path.endsWith('/options')
+    ? [{ status: 'success', data: options }, vi.fn()] : defaultRead(path))
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const computedStyle = window.getComputedStyle
+  vi.stubGlobal('getComputedStyle', (element: Element) => computedStyle(element))
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<MPCategories path="/authorizers/wx-mini" canManage />))
+    await act(async () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === action)!.click())
+    const input = document.querySelector<HTMLInputElement>('#category')!
+    await act(async () => { input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
+    const tree = document.querySelector('[role="tree"]')!
+    expect(tree?.textContent).toContain('教育')
+    expect(tree.textContent).not.toContain('在线课程')
+    const clickTitle = (title: string) => act(async () => {
+      Array.from(tree.querySelectorAll('span')).find(el => el.textContent === title)!.click()
+    })
+    await clickTitle('教育')
+    expect(tree.textContent).not.toContain('留学')
+    expect(tree.textContent).not.toContain('查件')
+    await clickTitle('在线课程')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('教育 / 在线课程')
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
 })
 
 it('授权失效后先重新授权，不向微信读取类目', () => {
