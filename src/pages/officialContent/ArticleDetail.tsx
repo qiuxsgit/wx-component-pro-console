@@ -44,6 +44,18 @@ function EmptyPreview() {
   </div>
 }
 
+export function PreviewBody({ html }: { html: string }) {
+  const [modal, holder] = Modal.useModal()
+  return <>
+    <div className="oa-rich-body" dangerouslySetInnerHTML={{ __html: html }} onClick={event => {
+      if ((event.target as Element).closest('button.oa-embed')) {
+        modal.info({ centered: true, title: '仅能在微信中跳转', okText: '知道了' })
+      }
+    }} />
+    {holder}
+  </>
+}
+
 export function ArticlePreview({ article, path, account, cover, showEmpty }: {
   article: Article; path: ApiPath; account: WeChatAccount; cover?: string; showEmpty?: boolean
 }) {
@@ -63,7 +75,7 @@ export function ArticlePreview({ article, path, account, cover, showEmpty }: {
         {cover && <img className="oa-phone-cover" src={cover} alt="" referrerPolicy="no-referrer" />}
         {images.length > 0 && <div className="oa-phone-gallery">{images.map((item, index) => <img key={index} alt={`第 ${index + 1} 张图片`} loading="lazy"
           src={previewCover(path, { thumb_media_id: item.image_media_id })} />)}</div>}
-        {body ? <div className="oa-rich-body" dangerouslySetInnerHTML={{ __html: body }} /> : !images.length && <p className="subtle">暂无正文</p>}
+        {body ? <PreviewBody html={body} /> : !images.length && <p className="subtle">暂无正文</p>}
         <ExternalLink url={article.content_source_url}>阅读原文</ExternalLink>
       </>}
     </article>}

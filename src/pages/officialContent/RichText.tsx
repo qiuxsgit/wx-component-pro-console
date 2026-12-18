@@ -4,6 +4,7 @@ import { NodeSelection } from '@tiptap/pm/state'
 import { previewArticle, readCard, type ArticleCard } from '../../lib/articleCards'
 import { CardDialog } from './CardDialog'
 import { articleCardNodes, canInsertCard } from './ArticleCardNode'
+import { PreviewBody } from './ArticleDetail'
 import TextAlign from '@tiptap/extension-text-align'
 import { EditorContent, Extension, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import { closeHistory } from '@tiptap/pm/history'
@@ -134,7 +135,7 @@ export function RichText({ heading, path, workspaceID, platform = false, html, o
   if (unsupported || disabled) return <div className="oa-document oa-readonly">
     {heading}
     <Alert type="info" showIcon title={disabled ? '此类微信内容请在微信公众平台编辑' : '原文含特殊排版或嵌入内容，正文仅供预览'} />
-    <div className="oa-rich-body" dangerouslySetInnerHTML={{ __html: previewArticle(original, platform ? path : undefined) }} />
+    <PreviewBody html={previewArticle(original, platform ? path : undefined)} />
   </div>
 
   function runSlash(command: SlashCommand | 'literal') {

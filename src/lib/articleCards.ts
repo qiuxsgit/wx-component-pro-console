@@ -77,9 +77,13 @@ export function readCard(el: Element): ArticleCard | undefined {
   return { ...target, kind: mini ? 'mini' : 'image', title: get('miniprogram-title'), asset, image }
 }
 
-// Build the same inert view for the editor, insertion dialog and WeChat preview.
-export function cardView(card: ArticleCard, path?: ApiPath) {
-  const outer = document.createElement(card.kind === 'text' ? 'span' : 'div')
+// Only the reading preview has a button. Editor nodes keep their own selection behavior.
+export function cardView(card: ArticleCard, path?: ApiPath, interactive = false) {
+  const outer = document.createElement(interactive ? 'button' : card.kind === 'text' ? 'span' : 'div')
+  if (interactive) {
+    outer.setAttribute('type', 'button')
+    if (card.kind === 'image') outer.setAttribute('aria-label', card.name)
+  }
   outer.className = 'oa-embed oa-embed-' + card.kind
   const add = (tag: string, text: string) => {
     const child = document.createElement(tag)
@@ -112,12 +116,27 @@ export function cardView(card: ArticleCard, path?: ApiPath) {
   return outer
 }
 
+// 微信回读会把小卡片名称改成 <b><span>…</span></b>。只整理预览副本，保存仍按原结构校验。
+function normalizePreviewLink(el: Element) {
+  for (const node of Array.from(el.childNodes)) {
+    if (node.nodeType === Node.TEXT_NODE && !node.textContent?.trim()) node.remove()
+  }
+  el.querySelectorAll(':scope > :is(b, strong, span) span').forEach(span => span.replaceWith(...span.childNodes))
+  const label = el.querySelector(':scope > b')
+  if (label) {
+    const name = document.createElement('strong')
+    name.append(...label.childNodes)
+    label.replaceWith(name)
+  }
+}
+
 export function previewArticle(body = '', path?: ApiPath) {
   const wrap = document.createElement('div')
   wrap.innerHTML = sanitizedArticle(body, path)
   wrap.querySelectorAll(cardSelector).forEach(el => {
+    if (el.matches('a')) normalizePreviewLink(el)
     const card = readCard(el)
-    if (card) el.replaceWith(cardView(card, path))
+    if (card) el.replaceWith(cardView(card, path, true))
     else el.replaceWith(document.createTextNode('【微信嵌入内容，请在微信中查看】'))
   })
   return wrap.innerHTML
