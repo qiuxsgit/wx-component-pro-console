@@ -4,10 +4,11 @@ import { Link, useParams } from 'react-router-dom'
 import { focusFormError } from '../../lib/accountForms'
 import { errorText } from '../../lib/api'
 import { roleLabels, workspacePath, type Role, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
-import { assignMembers, projectsPath, saveProject, type Project, type ProjectFields } from '../../lib/projects'
+import { assignMembers, projectsPath, readProjectFile, saveProject, type Project, type ProjectFields } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, PageHeading, RequestError } from '../../ui'
 import { Files } from './Files'
+import { IconPicker, ProjectIcon } from './ProjectIcon'
 
 type Action = { kind: 'create' } | { kind: 'edit' | 'assign'; project: Project }
 type Props = { workspace: WorkspaceDetail; accounts: WeChatAccount[] }
@@ -22,6 +23,7 @@ function ProjectDialog({ workspace, accounts, action, close, saved }: Props & {
   const assign = action.kind === 'assign'
   const [members, retry] = useRequest<Member[]>(assign ? `${workspacePath(tid)}/members` : null)
   const [form] = Form.useForm<ProjectFields>()
+  const [icon, setIcon] = useState<File | null>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const accountOptions = accounts.filter(a => a.auth_status === 1 && [1, 2].includes(a.account_type))
@@ -36,7 +38,8 @@ function ProjectDialog({ workspace, accounts, action, close, saved }: Props & {
         await assignMembers(tid, action.project, fields.member_ids ?? [])
       } else {
         const appids = form.isFieldTouched('appids') ? fields.appids ?? [] : undefined
-        await saveProject(tid, workspace.role, { ...fields, appids }, project)
+        const icon_image = icon === null ? '' : icon ? await readProjectFile(icon, false) : undefined
+        await saveProject(tid, workspace.role, { ...fields, appids, icon_image }, project)
       }
       saved()
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
@@ -58,7 +61,9 @@ function ProjectDialog({ workspace, accounts, action, close, saved }: Props & {
           { required: true, whitespace: true, message: '请输入项目名称' },
           { pattern: /^(?!\.{1,2}$)(?!\s)(?!.*\s$)[^/\\]+$/, message: '请去掉路径分隔符、首尾空格，或更换名称' },
         ]}><Input maxLength={128} /></Form.Item>
-        <Form.Item name="icon" label="图标"><Input maxLength={32} placeholder="表情或简短文字" /></Form.Item>
+        <Form.Item label="图标">
+          <IconPicker tid={tid} project={project} value={icon} onChange={setIcon} disabled={busy} />
+        </Form.Item>
         <Form.Item name="description" label="简介"><Input.TextArea rows={3} maxLength={4000} /></Form.Item>
         {workspace.role !== 'user' && <Form.Item name="appids" label="关联微信账号" extra="可关联多个账号，关联不会改变项目或微信账号的访问权限。">
           <Select mode="multiple" options={accountOptions} allowClear showSearch={{ optionFilterProp: 'label' }} placeholder="按名称或 AppID 搜索" />
@@ -90,7 +95,7 @@ export function Projects({ workspace, accounts }: Props) {
 
   return <>
     {pid && <Link to={path}>返回项目列表</Link>}
-    <PageHeading title={selected ? [selected.icon, selected.name].filter(Boolean).join(' ') : '项目'}
+    <PageHeading title={selected ? <><ProjectIcon tid={tid} project={selected} />{selected.name}</> : '项目'}
       subtitle={selected?.description} action={selected ? actions(selected) : can('create') &&
         <Button type="primary" onClick={() => setAction({ kind: 'create' })}>新建项目</Button>} />
     {!can('read') ? <Alert type="info" showIcon title={notice + '你还没有查看项目的权限，请联系所有者。'} /> :
@@ -100,7 +105,7 @@ export function Projects({ workspace, accounts }: Props) {
       <div className="table-panel"><Table<Project> size="small" rowKey="id" pagination={false} dataSource={projects}
         locale={{ emptyText: '暂无可访问的项目' }} columns={[
           { title: '序号', width: 64, render: (_, _p, index) => index + 1 },
-          { title: '项目', ellipsis: true, render: (_, p) => <><Link to={`${path}/${p.id}`}>{p.icon} {p.name}</Link>
+          { title: '项目', ellipsis: true, render: (_, p) => <><Link to={`${path}/${p.id}`}><ProjectIcon tid={tid} project={p} />{p.name}</Link>
             {p.description && <div><Typography.Text type="secondary" ellipsis={{ tooltip: p.description }} style={{ maxWidth: 240 }}>{p.description}</Typography.Text></div>}</> },
           { title: '关联微信账号', ellipsis: { showTitle: true }, render: (_, p) => p.appids.map(id => names.get(id) ?? id).join('、') || '—' },
           { title: '创建人 ID', dataIndex: 'creator_id' },

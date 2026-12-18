@@ -5,7 +5,7 @@ import { marked } from 'marked'
 import { useCallback, useEffect, useRef, useState, type Key } from 'react'
 import { focusFormError } from '../../lib/accountForms'
 import { api, ApiError, errorText } from '../../lib/api'
-import { matchesTree, moveError, nodesPath, projectPath, saveNode, type NodeFields, type Project, type ProjectNode } from '../../lib/projects'
+import { readProjectFile, matchesTree, moveError, nodesPath, projectPath, saveNode, type NodeFields, type Project, type ProjectNode } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
 import './projects.css'
@@ -37,15 +37,9 @@ export async function uploadFields(file: File): Promise<Omit<NodeFields, 'parent
   const text = /\.(md|txt)$/i.test(file.name)
   if (!text && !/\.(jpe?g|png)$/i.test(file.name)) throw new Error('请选择 Markdown、TXT、JPG 或 PNG 文件。')
   if (file.size > (text ? 1 : 10) * 1024 * 1024) throw new Error(text ? '文本不能超过 1 MB。' : '图片不能超过 10 MB。')
-  const content = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error('无法读取文件，请重新选择。'))
-    if (text) reader.readAsText(file)
-    else reader.readAsDataURL(file)
-  })
+  const content = await readProjectFile(file, text)
   return text ? { name: file.name, kind: 'text', text: content } :
-    { name: file.name, kind: 'image', image: content.split(',')[1] }
+    { name: file.name, kind: 'image', image: content }
 }
 
 function downloadURL(file: NodeFields) {

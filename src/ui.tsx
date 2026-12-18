@@ -91,7 +91,7 @@ export function NotificationTrigger({ to }: { to: string }) {
     aria-current={active ? 'page' : undefined} onClick={() => void navigate(to)} />
 }
 
-export function PageHeading({ title, action, subtitle }: { title: string; action?: ReactNode; subtitle?: ReactNode }) {
+export function PageHeading({ title, action, subtitle }: { title: ReactNode; action?: ReactNode; subtitle?: ReactNode }) {
   return <header className="page-heading"><div><h2>{title}</h2>{subtitle && <div className="subtle">{subtitle}</div>}</div>{action}</header>
 }
 

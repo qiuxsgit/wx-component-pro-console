@@ -1,4 +1,4 @@
-import { api, type ApiPath } from './api'
+import { api, ApiError, type ApiPath } from './api'
 import { workspacePath, type Role } from './model'
 
 type Versioned = { id: string; version: number }
@@ -6,6 +6,7 @@ type Versioned = { id: string; version: number }
 export interface Project extends Versioned {
   name: string
   icon: string
+  has_icon?: boolean
   description: string
   appids: string[]
   member_ids?: string[]
@@ -67,11 +68,21 @@ export function moveError(nodes: ProjectNode[], node: ProjectNode, parent: strin
   return ''
 }
 
-export type ProjectFields = Pick<Project, 'name'> & Partial<Pick<Project, 'icon' | 'description' | 'appids' | 'member_ids'>>
+export function readProjectFile(file: File, text: boolean) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(text ? String(reader.result) : String(reader.result).split(',')[1])
+    reader.onerror = () => reject(new ApiError('无法读取文件，请重新选择。', 400))
+    if (text) reader.readAsText(file)
+    else reader.readAsDataURL(file)
+  })
+}
+
+export type ProjectFields = Pick<Project, 'name'> & Partial<Pick<Project, 'description' | 'appids' | 'member_ids'>> & { icon_image?: string }
 export function saveProject(tid: string, role: Role, fields: ProjectFields, project?: Versioned) {
   const path = projectsPath(tid)
-  const { name, icon, description, appids, member_ids } = fields
-  const body = { name, icon, description, appids: role === 'user' ? undefined : appids,
+  const { name, icon_image, description, appids, member_ids } = fields
+  const body = { name, icon_image, description, appids: role === 'user' ? undefined : appids,
     member_ids: project ? undefined : member_ids, version: project?.version }
   return api<{ id: string }>(project ? `${path}/${project.id}` : path, { method: project ? 'PUT' : 'POST', body })
 }
