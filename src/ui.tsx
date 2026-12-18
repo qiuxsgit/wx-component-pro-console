@@ -1,5 +1,5 @@
 import { BellOutlined, UserOutlined, WechatOutlined } from '@ant-design/icons'
-import { Alert, Avatar, Button, Modal, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, Avatar, Button, Modal, Space, Spin, Typography } from 'antd'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useMatch, useNavigate } from 'react-router-dom'
 import brand from './assets/brand.png'
@@ -92,7 +92,7 @@ export function NotificationTrigger({ to }: { to: string }) {
 }
 
 export function PageHeading({ title, action, subtitle }: { title: ReactNode; action?: ReactNode; subtitle?: ReactNode }) {
-  return <header className="page-heading"><div><h2>{title}</h2>{subtitle && <div className="subtle">{subtitle}</div>}</div>{action}</header>
+  return <header className="page-heading"><div><h1>{title}</h1>{subtitle && <div className="subtle">{subtitle}</div>}</div>{action}</header>
 }
 
 export function RequestError({ error, retry }: { error: unknown; retry?: () => void }) {
@@ -125,7 +125,7 @@ export function WeChatAccountHeading({ account }: { account: WeChatAccount }) {
 
 export function AccountStatus({ account }: { account: WeChatAccount }) {
   const authorized = account.auth_status === 1
-  return <Tag color={authorized ? 'success' : 'warning'}>{authorized ? '已授权' : '需重新授权'}</Tag>
+  return <span className={authorized ? 'status-dot' : 'status-dot warning'}>{authorized ? '已授权' : '需重新授权'}</span>
 }
 
 export function PanelHeading({ title, action }: { title: string; action?: ReactNode }) {

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Checkbox, Flex, Form, Input, Modal, Radio, Select, Space, Spin, Table, Tabs, Tag, Typography } from 'antd'
+import { Alert, Button, Checkbox, Flex, Form, Input, Modal, Radio, Select, Space, Spin, Table, Tabs, Tag, Typography } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api, errorText, type ApiPath } from '../lib/api'
 import { roleLabels, workspacePath, type Invitation, type Role, type WeChatAccount, type WorkspaceDetail } from '../lib/model'
+import { PageHeading } from '../ui'
 import { useRequest } from '../lib/useRequest'
 
 type Section = 'members' | 'invitations' | 'roles'
@@ -16,7 +17,7 @@ function RequestError({ error, retry }: { error: unknown; retry: () => void }) {
   return <Alert type="error" title={errorText(error)} action={<Button onClick={retry}>重试</Button>} />
 }
 
-function TeamDialog({ action, path, owner, close, done }: { action: Action; path: ApiPath; owner: boolean; close: () => void; done: () => void }) {
+export function TeamDialog({ action, path, owner, close, done }: { action: Action; path: ApiPath; owner: boolean; close: () => void; done: () => void }) {
   const assignmentPath: ApiPath | null = action.kind === 'assign' ? `${path}/members/${action.item.account_id}/authorizers` : null
   const [assigned, retryAssigned] = useRequest<{ appids: string[] }>(assignmentPath)
   const [accounts, retryAccounts] = useRequest<{ items: WeChatAccount[] }>(action.kind === 'assign' ? `${path}/authorizers` : null)
@@ -105,7 +106,7 @@ function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; 
       onChanged?.()
     } catch (cause) { setMessage(errorText(cause)) } finally { setBusy(false) }
   }
-  return <Card className="panel">
+  return <section className="panel">
     <Flex align="center" justify="space-between"><Radio.Group value={role} onChange={e => { setRole(e.target.value); setMessage('') }} optionType="button"
       options={(['owner', 'admin', 'user'] as const).map(value => ({ value, label: roleLabels[value] }))} />
       {owner && role !== 'owner' && <Button type="primary" disabled={!changed || keys.status !== 'success' || catalog.status !== 'success'} onClick={() => { setMessage(''); setConfirm(true) }}>保存角色权限</Button>}</Flex>
@@ -122,7 +123,7 @@ function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; 
       <p>本次保存会替换「{roleLabels[role]}」的整组权限，影响该角色的所有成员。</p>
       <div aria-live="polite" style={{ minHeight: 24 }}><Typography.Text type="danger">{message}</Typography.Text></div>
     </Modal>
-  </Card>
+  </section>
 }
 
 function inviteStatus(i: Sent) {
@@ -140,26 +141,28 @@ export function Team({ workspace, section, onChanged }: { workspace: WorkspaceDe
   const [invites, retryInvites] = useRequest<Sent[]>(section === 'invitations' && manager ? `${path}/invitations` : null)
   const [action, setAction] = useState<Action>()
   const [notice, setNotice] = useState('')
+  const pagination = { pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }
   function enter(key: string) { void navigate(`${path}/team${key === 'members' ? '' : '/' + key}`) }
   return <>
-    <Tabs activeKey={section} onChange={enter} tabBarExtraContent={manager && <Button type="primary" onClick={() => setAction({ kind: 'invite' })}>邀请成员</Button>}
+    <PageHeading title="团队" action={manager && <Button type="primary" onClick={() => setAction({ kind: 'invite' })}>邀请成员</Button>} />
+    <Tabs activeKey={section} onChange={enter}
       items={[{ key: 'members', label: '成员' }, ...(manager ? [{ key: 'invitations', label: '发出的邀请' }] : []), { key: 'roles', label: '角色权限' }]} />
-    <div aria-live="polite" style={{ minHeight: 24 }}>{notice}</div>
-    {section === 'members' && <Card className="panel">{members.status === 'error' ? <RequestError error={members.error} retry={retryMembers} /> :
-      <Table<Member> rowKey="account_id" size="small" loading={members.status === 'loading'} dataSource={members.status === 'success' ? members.data : []} pagination={{ hideOnSinglePage: true }} locale={{ emptyText: '暂无成员' }}
-        columns={[{ title: '成员手机号', dataIndex: 'phone' }, { title: '角色', render: (_, m) => <Tag>{roleLabels[m.role]}</Tag> },
+    <div className="team-notice" aria-live="polite">{notice}</div>
+    {section === 'members' && <section className="table-panel">{members.status === 'error' ? <RequestError error={members.error} retry={retryMembers} /> :
+      <Table<Member> rowKey="account_id" size="small" loading={members.status === 'loading'} dataSource={members.status === 'success' ? members.data.map((member, i) => ({ ...member, ordinal: i + 1 })) : []} pagination={pagination} locale={{ emptyText: '暂无成员' }}
+        columns={[{ title: '序号', width: 64, dataIndex: 'ordinal' }, { title: '成员手机号', dataIndex: 'phone' }, { title: '角色', render: (_, m) => <Tag>{roleLabels[m.role]}</Tag> },
           { title: '加入时间', render: (_, m) => new Date(m.created_at).toLocaleString('zh-CN') },
           { title: '操作', render: (_, m) => <Space>
             {assigner && m.role === 'user' && <Button type="link" onClick={() => setAction({ kind: 'assign', item: m })}>分配账号</Button>}
             {owner && m.role !== 'owner' && <Button type="link" onClick={() => setAction({ kind: 'role', item: m })}>修改角色</Button>}
             {manager && m.role !== 'owner' && (owner || m.role === 'user') && <Button type="link" danger onClick={() => setAction({ kind: 'remove', item: m })}>移除</Button>}
-          </Space> }]} />}</Card>}
-    {section === 'invitations' && <Card className="panel">{!manager ? <Alert type="warning" title="你没有权限查看发出的邀请。" /> :
+          </Space> }]} />}</section>}
+    {section === 'invitations' && <section className="table-panel">{!manager ? <Alert type="warning" title="你没有权限查看发出的邀请。" /> :
       invites.status === 'error' ? <RequestError error={invites.error} retry={retryInvites} /> :
-      <Table<Sent> rowKey="id" size="small" loading={invites.status === 'loading'} dataSource={invites.status === 'success' ? invites.data : []} pagination={{ hideOnSinglePage: true }} locale={{ emptyText: '暂无发出的邀请' }}
-        columns={[{ title: '邀请手机号', dataIndex: 'phone' }, { title: '拟加入角色', render: (_, i) => roleLabels[i.role] },
+      <Table<Sent> rowKey="id" size="small" loading={invites.status === 'loading'} dataSource={invites.status === 'success' ? invites.data.map((invite, i) => ({ ...invite, ordinal: i + 1 })) : []} pagination={pagination} locale={{ emptyText: '暂无发出的邀请' }}
+        columns={[{ title: '序号', width: 64, dataIndex: 'ordinal' }, { title: '邀请手机号', dataIndex: 'phone' }, { title: '拟加入角色', render: (_, i) => roleLabels[i.role] },
           { title: '状态', render: (_, i) => <Tag>{inviteStatus(i)}</Tag> }, { title: '有效期至', render: (_, i) => new Date(i.expires_at).toLocaleString('zh-CN') },
-          { title: '操作', render: (_, i) => inviteStatus(i) === '待处理' && (i.role === 'user' || owner) && <Button type="link" danger onClick={() => setAction({ kind: 'revoke', item: i })}>撤回</Button> }]} />}</Card>}
+          { title: '操作', render: (_, i) => inviteStatus(i) === '待处理' && (i.role === 'user' || owner) && <Button type="link" danger onClick={() => setAction({ kind: 'revoke', item: i })}>撤回</Button> }]} />}</section>}
     {section === 'roles' && <RolePanel key={path} path={path} owner={owner} onChanged={onChanged} />}
     {action && <TeamDialog key={path + action.kind} action={action} path={path} owner={owner} close={() => setAction(undefined)} done={() => {
       setAction(undefined)

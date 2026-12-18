@@ -1,21 +1,22 @@
 import { useState } from 'react'
-import { Alert, Button, Form, Input, Modal, Select, Space, Table, Typography } from 'antd'
-import { Link, useParams } from 'react-router-dom'
+import { Alert, Button, Flex, Form, Input, Modal, Select, Space, Table, Tabs, Typography } from 'antd'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { focusFormError } from '../../lib/accountForms'
 import { errorText } from '../../lib/api'
-import { roleLabels, workspacePath, type Role, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
-import { assignMembers, projectsPath, readProjectFile, saveProject, type Project, type ProjectFields } from '../../lib/projects'
+import { authorizerPath, roleLabels, workspacePath, type Role, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
+import { assignMembers, projectsPath, readProjectFile, saveProject, type Project, type ProjectFields, type ProjectsResult } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, PageHeading, RequestError } from '../../ui'
+import { ProjectProfileTab } from './ProjectProfile'
 import { Files } from './Files'
 import { IconPicker, ProjectIcon } from './ProjectIcon'
 
 type Action = { kind: 'create' } | { kind: 'edit' | 'assign'; project: Project }
 type Props = { workspace: WorkspaceDetail; accounts: WeChatAccount[] }
 type Member = { account_id: string; phone: string; role: Role }
-const titles = { create: '新建项目', edit: '编辑项目', assign: '分配成员' }
+const titles = { create: '新建项目', edit: '编辑基本信息', assign: '分配成员' }
 
-function ProjectDialog({ workspace, accounts, action, close, saved }: Props & {
+export function ProjectDialog({ workspace, accounts, action, close, saved }: Props & {
   action: Action; close: () => void; saved: () => void
 }) {
   const tid = workspace.tenant_id
@@ -74,36 +75,55 @@ function ProjectDialog({ workspace, accounts, action, close, saved }: Props & {
   </Modal>
 }
 
-export function Projects({ workspace, accounts }: Props) {
+export function Projects({ workspace, accounts, projects: result, reloadProjects: reload }: Props & {
+  projects: ProjectsResult; reloadProjects: () => void
+}) {
   const tid = workspace.tenant_id
   const path = projectsPath(tid)
   const { pid } = useParams()
+  const [query, setQuery] = useSearchParams()
+  const profile = query.get('tab') === 'profile'
   const can = (key: string) => workspace.role === 'owner' || workspace.permissions.includes('project.' + key)
-  const [result, reload] = useRequest<{ items: Project[] }>(can('read') ? path : null)
+  const [search, setSearch] = useState('')
   const [action, setAction] = useState<Action>()
   const [notice, setNotice] = useState('')
   const projects = result.status === 'success' ? result.data.items : []
-  const selected = projects.find(p => p.id === pid)
+  const selected = can('read') ? projects.find(p => p.id === pid) : undefined
+  const filtered = projects.filter(p => p.name.toLowerCase().includes(search.trim().toLowerCase()))
   const names = new Map(accounts.map(a => [a.appid, a.nick_name || a.appid]))
 
   function actions(project: Project) {
     return <Space size={0}>
-      {can('edit') && <Button type="link" size="small" onClick={() => setAction({ kind: 'edit', project })}>编辑项目</Button>}
+      {can('edit') && <Button type="link" size="small" onClick={() => setAction({ kind: 'edit', project })}>{pid ? '编辑基本信息' : '编辑项目'}</Button>}
       {can('assign') && <Button type="link" size="small" onClick={() => setAction({ kind: 'assign', project })}>分配成员</Button>}
     </Space>
   }
 
   return <>
-    {pid && <Link to={path}>返回项目列表</Link>}
     <PageHeading title={selected ? <><ProjectIcon tid={tid} project={selected} />{selected.name}</> : '项目'}
-      subtitle={selected?.description} action={selected ? actions(selected) : can('create') &&
+      subtitle={selected && <Flex gap={8} align="center" wrap>
+        关联微信账号 {selected.appids.length ? selected.appids.map(id => names.has(id) ?
+          <Link key={id} to={authorizerPath(tid, id)} title={id}>{names.get(id)}</Link> : <span key={id}>{id}</span>) : '—'}
+        <span>更新于 {new Date(selected.updated_at).toLocaleString()}</span>
+      </Flex>} action={selected ? actions(selected) : can('create') &&
         <Button type="primary" onClick={() => setAction({ kind: 'create' })}>新建项目</Button>} />
     {!can('read') ? <Alert type="info" showIcon title={notice + '你还没有查看项目的权限，请联系所有者。'} /> :
       result.status === 'error' ? <RequestError error={result.error} retry={reload} /> : result.status === 'loading' ? <Loading /> :
-      pid ? (selected ? <Files key={pid} tid={tid} project={selected} editable={can('edit')} /> :
-        <Alert type="warning" title="此项目不存在或已取消分配，请返回项目列表。" />) :
-      <div className="table-panel"><Table<Project> size="small" rowKey="id" pagination={false} dataSource={projects}
-        locale={{ emptyText: '暂无可访问的项目' }} columns={[
+      pid ? (selected ? <>
+        <Tabs activeKey={profile ? 'profile' : 'library'} onChange={tab => setQuery(tab === 'profile' ? { tab } : {})}
+          tabBarExtraContent={<Link to={path}>返回项目列表</Link>}
+          items={[{ key: 'library', label: '项目资料库' }, { key: 'profile', label: '项目档案' }]} />
+        {profile ? <ProjectProfileTab key={pid} tid={tid} pid={pid} editable={can('edit')} revision={selected.version} onSaved={reload} /> :
+          <Files key={pid} onSaved={reload} tid={tid} project={selected} editable={can('edit')} />}
+      </> :
+        <Alert type="warning" title="此项目不存在或已取消分配。" action={<Link to={path}>返回项目列表</Link>} />) :
+      <>
+      <Flex className="project-tools" align="center" justify="space-between">
+        <Input.Search allowClear aria-label="搜索项目名称" placeholder="搜索项目名称" value={search} onChange={e => setSearch(e.target.value)} />
+        <span className="subtle">共 {filtered.length} 个项目</span>
+      </Flex>
+      <div className="table-panel"><Table<Project> size="small" rowKey="id" pagination={false} dataSource={filtered}
+        locale={{ emptyText: search.trim() ? '没有找到匹配的项目，请更换关键词。' : '暂无可访问的项目' }} columns={[
           { title: '序号', width: 64, render: (_, _p, index) => index + 1 },
           { title: '项目', ellipsis: true, render: (_, p) => <><Link to={`${path}/${p.id}`}><ProjectIcon tid={tid} project={p} />{p.name}</Link>
             {p.description && <div><Typography.Text type="secondary" ellipsis={{ tooltip: p.description }} style={{ maxWidth: 240 }}>{p.description}</Typography.Text></div>}</> },
@@ -112,7 +132,7 @@ export function Projects({ workspace, accounts }: Props) {
           { title: '创建时间', render: (_, p) => new Date(p.created_at).toLocaleString() },
           { title: '更新时间', render: (_, p) => new Date(p.updated_at).toLocaleString() },
           ...(can('edit') || can('assign') ? [{ title: '操作', width: 170, render: (_: unknown, p: Project) => actions(p) }] : []),
-        ]} /></div>}
+        ]} /></div></>}
     {action && <ProjectDialog workspace={workspace} accounts={accounts} action={action} close={() => setAction(undefined)}
       saved={() => { setAction(undefined); setNotice('项目已保存。'); reload() }} />}
   </>

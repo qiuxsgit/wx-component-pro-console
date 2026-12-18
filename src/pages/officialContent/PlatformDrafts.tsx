@@ -21,10 +21,11 @@ export function PlatformDrafts({ path, canManage }: { path: ApiPath; canManage: 
     </Space></div>
     <ContentList result={result} reload={reload} empty="暂无平台草稿" page={page} setPage={setPage}>{items =>
       <table className="oa-drafts-table">
-        <thead><tr><th>图文</th><th>当前版本</th><th>最近推送</th><th>微信端</th><th>操作</th></tr></thead>
-        <tbody>{items.map(item => {
+        <thead><tr><th>序号</th><th>图文</th><th>当前版本</th><th>最近推送</th><th>微信端</th><th>操作</th></tr></thead>
+        <tbody>{items.map((item, index) => {
           const { pushed, locked } = platformDraftState(item)
           return <tr key={item.id}>
+            <td>{(page - 1) * 20 + index + 1}</td>
             <td><strong>{item.articles[0]?.title || '未命名草稿'}</strong><div className="subtle">{item.articles.length} 篇</div></td>
             <td><Tag color={pushed ? 'success' : undefined}>{pushed ? '已推送' : '未推送'}</Tag></td>
             <td>{dateText(item.last_pushed_at)}</td>

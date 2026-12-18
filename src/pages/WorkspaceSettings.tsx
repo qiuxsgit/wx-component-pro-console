@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Descriptions, Form, Input, Modal, Select, Space, Typography } from 'antd'
+import { Alert, Button, Form, Input, Modal, Select, Typography } from 'antd'
 import { ApiError, api, errorText } from '../lib/api'
 import { roleLabels, workspacePath, type WorkspaceDetail, type Role } from '../lib/model'
+import { PageHeading } from '../ui'
 import { useRequest } from '../lib/useRequest'
 
 type Action = 'rename' | 'transfer' | 'leave' | 'delete'
@@ -56,21 +57,23 @@ export function WorkspaceSettings({ workspace, onChanged, onExit }: Props) {
   const owner = workspace.role === 'owner'
   const manage: Action[] = owner ? ['transfer', 'delete'] : ['leave']
   return <>
-    <Card className="panel" title="基本资料" extra={(owner || workspace.permissions.includes('tenant.update')) && <Button onClick={() => setAction('rename')}>修改名称</Button>}>
-      <Descriptions column={1} size="small" items={[
-        { key: 'name', label: '工作空间名称', children: workspace.name },
-        ...(workspace.identifier ? [{ key: 'identifier', label: '工作空间标识', children: <Typography.Text copyable>{workspace.identifier}</Typography.Text> }] : []),
-        ...(workspace.remark ? [{ key: 'remark', label: '备注', children: <span className="workspace-remark">{workspace.remark}</span> }] : []),
-        { key: 'role', label: '我的角色', children: roleLabels[workspace.role] },
-        { key: 'status', label: '状态', children: workspace.status === 1 ? '已启用' : '已停用' },
-      ]} />
-    </Card>
-    <Card className="panel" title="工作空间管理" style={{ marginTop: 16 }}>
-      <Space orientation="vertical" size="middle">{manage.map(kind => <Space key={kind}>
-        <Button danger={kind !== 'transfer'} onClick={() => setAction(kind)}>{labels[kind]}</Button>
-        <Typography.Text type="secondary">{kind === 'transfer' ? '转让后，你将成为管理员。' : kind === 'delete' ? '请先移除这个工作空间里的微信账号。' : '退出后，你将无法访问这个工作空间。'}</Typography.Text>
-      </Space>)}</Space>
-    </Card>
+    <PageHeading title="工作空间设置" />
+    <h2 className="settings-heading">基本资料</h2>
+    <section className="settings-panel panel">
+      <div className="settings-row"><span>工作空间名称</span><strong>{workspace.name}</strong>
+        {(owner || workspace.permissions.includes('tenant.update')) && <Button onClick={() => setAction('rename')}>修改名称</Button>}
+      </div>
+      {workspace.identifier && <div className="settings-row"><span>工作空间标识</span><Typography.Text copyable>{workspace.identifier}</Typography.Text></div>}
+      {workspace.remark && <div className="settings-row"><span>备注</span><span className="workspace-remark">{workspace.remark}</span></div>}
+      <div className="settings-row"><span>我的角色</span><span>{roleLabels[workspace.role]}</span></div>
+      <div className="settings-row"><span>状态</span><span>{workspace.status === 1 ? '已启用' : '已停用'}</span></div>
+    </section>
+    <h2 className="settings-heading">工作空间管理</h2>
+    <section className="settings-panel panel">{manage.map(kind => <div key={kind} className="settings-row">
+      <span>{labels[kind]}</span>
+      <Typography.Text type="secondary">{kind === 'transfer' ? '转让后，你将成为管理员。' : kind === 'delete' ? '请先移除这个工作空间里的微信账号。' : '退出后，你将无法访问这个工作空间。'}</Typography.Text>
+      <Button danger={kind !== 'transfer'} onClick={() => setAction(kind)}>{labels[kind]}</Button>
+    </div>)}</section>
     <div aria-live="polite">{notice}</div>
     {action && <SettingsDialog key={workspace.tenant_id + action} workspace={workspace} action={action} close={() => setAction(undefined)} done={() => {
       setAction(undefined)

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { authorizerPath, wechatType, type WeChatAccount } from './lib/model'
 
-const accountTypes = ['小程序', '公众号', '服务号', '公众号类']
+const accountTypes = ['公众号', '服务号', '小程序', '公众号类']
 const visibleLimit = 3
 
 export function AccountNavigation({ tid, accounts, appid }: { tid: string; accounts: WeChatAccount[]; appid?: string }) {
@@ -26,6 +26,7 @@ function AccountAvatar({ src, name, authorized }: { src: string; name: string; a
 
 function AccountTypeGroup({ tid, type, accounts, appid }: { tid: string; type: string; accounts: WeChatAccount[]; appid?: string }) {
   const id = useId()
+  const [folded, setFolded] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const list = useRef<HTMLUListElement>(null)
   const focusAppId = useRef<string>(undefined)
@@ -44,21 +45,22 @@ function AccountTypeGroup({ tid, type, accounts, appid }: { tid: string; type: s
   }, [expanded])
 
   return <section className="account-nav-type" aria-labelledby={`${id}-type`}>
-    <h3 className="account-nav-type-name" id={`${id}-type`}>{type}</h3>
-    <ul className="account-nav-list" id={id} ref={list}>
+    <h3 className="account-nav-type-name" id={`${id}-type`}><button type="button" aria-controls={id}
+      aria-expanded={!folded} onClick={() => setFolded(!folded)}><DownOutlined aria-hidden />{type}</button></h3>
+    <ul hidden={folded} className="account-nav-list" id={id} ref={list}>
       {visible.map(row => {
         const name = row.nick_name || '微信账号'
         const authorized = row.auth_status === 1
         return <li key={row.appid}><Link className="account-nav-link" to={authorizerPath(tid, row.appid)}
-          data-appid={row.appid} aria-current={row.appid === appid ? 'location' : undefined}
+          title={`${name} · ${row.appid}`} data-appid={row.appid} aria-current={row.appid === appid ? 'location' : undefined}
           aria-label={`${name} ${row.appid}，${authorized ? '已授权' : '需重新授权'}`}>
           <AccountAvatar key={row.head_img} src={row.head_img} name={name} authorized={authorized} />
-          <span><span className="account-nav-name" title={name}>{name}</span>
-            <span className="account-nav-appid">{row.appid}</span></span>
+          <span><span className="account-nav-name">{name}</span>
+            {accounts.some(a => a !== row && a.nick_name === row.nick_name) && <span className="account-nav-appid">{row.appid}</span>}</span>
         </Link></li>
       })}
     </ul>
-    {hidden > 0 && <button type="button" className="account-nav-more" aria-controls={id} aria-expanded={expanded}
+    {!folded && hidden > 0 && <button type="button" className="account-nav-more" aria-controls={id} aria-expanded={expanded}
       aria-label={expanded ? `收起${type}` : `查看更多${type}，还有 ${hidden} 个`}
       onClick={event => {
         if (!expanded && event.detail === 0) focusAppId.current = accounts.find(account => !collapsed.includes(account))?.appid

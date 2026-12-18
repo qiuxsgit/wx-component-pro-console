@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppstoreAddOutlined, CustomerServiceOutlined, DesktopOutlined, ExportOutlined, FileTextOutlined, ScanOutlined } from '@ant-design/icons'
-import { Alert, Button, Empty, List, Modal, Space, Tabs, Typography } from 'antd'
+import { Alert, Button, Empty, Modal, Space, Tabs, Typography } from 'antd'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { authorizationType, claimAuthorization, notifyAuthorized, syncWeChatProfile, watchAuthorization, type AuthorizationReturn } from '../lib/authorization'
 import { registrationPagePath } from '../lib/miniProgramRegistration'
-import { authorizerPath, roleLabels, wechatType, workspaceHome, workspacePath, type Invitation, type WeChatAccount, type WeChatAccountKind, type WorkspaceDetail } from '../lib/model'
+import { authorizerPath, wechatType, workspaceHome, workspacePath, type WeChatAccount, type WeChatAccountKind, type WorkspaceDetail } from '../lib/model'
 import { permissionName } from '../lib/permissionNames'
 import { useRequest } from '../lib/useRequest'
-import { AccountLabel, AccountStatus, Loading, PageHeading, PanelHeading, RequestError } from '../ui'
+import { Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools, useAutoRelease } from './AccountTools'
 import { MPCategories } from './MPCategories'
 import { LegacyMPSettingsNotice, PrivacySettings } from './MPSettings'
@@ -173,46 +173,6 @@ export function useWeChatAccounts(id: string | null) {
     return watchAuthorization(id, refresh)
   }, [id, refresh])
   return [data, refresh] as const
-}
-
-export function Workbench({ workspace, accounts, retry, onAuthorize }: Props & {
-  accounts: ReturnType<typeof useWeChatAccounts>[0]; retry: () => void; onAuthorize: (account: WeChatAccount | null) => void
-}) {
-  const base = workspacePath(workspace.tenant_id)
-  const owner = workspace.role === 'owner'
-  const member = workspace.role === 'user'
-  const [outgoing] = useRequest<Invitation[]>(owner && workspace.permissions.includes('member.manage') ? `${base}/invitations` : null)
-  const canAuthorize = workspace.permissions.includes('authorizer.authorize')
-  const rows = accounts.status === 'success' ? accounts.data.items : []
-  const failed = rows.filter(row => row.auth_status !== 1)
-  const activeMini = rows.find(row => row.account_type === 2 && row.auth_status === 1)
-  const pending = outgoing.status === 'success' ? outgoing.data.filter(item => item.status === 0 && Date.parse(item.expires_at) > Date.now()).length : 0
-  const visible = owner ? failed : [...failed, ...rows.filter(row => row.auth_status === 1)]
-
-  return <><div className="page-heading">
-    <div className="subtle">{roleLabels[workspace.role]}{workspace.identifier && <> · {workspace.identifier}</>}</div>
-    {canAuthorize && <Button type="primary" onClick={() => onAuthorize(null)}>添加账号</Button>}
-  </div>
-    <div className="workbench-grid"><section className="panel">
-      <PanelHeading title={owner ? '需要处理' : member ? '我的微信账号' : '微信账号'} />
-      {accounts.status === 'loading' && <Loading />}
-      {accounts.status === 'error' && <RequestError error={accounts.error} retry={retry} />}
-      {accounts.status === 'success' && <List dataSource={visible.slice(0, 4)} locale={{ emptyText: owner ? rows.length ? '暂时没有需要重新授权的账号。' : '这里还没有微信账号。'
-        : member ? '你还没有可管理的微信账号。可以请管理员分配。' : '这里还没有微信账号。' }} renderItem={row => <List.Item actions={[
-          <AccountStatus key="status" account={row} />,
-          canAuthorize && row.auth_status !== 1 ? <Button key="action" type="link" className="plain-action" onClick={() => onAuthorize(row)}>重新授权</Button>
-            : <Link key="action" to={authorizerPath(workspace.tenant_id, row.appid)}>查看账号</Link>,
-        ]}><AccountLabel account={row} /></List.Item>} />}
-      {pending > 0 && <div className="action-row"><div><strong>待对方接受的邀请</strong><div className="subtle">有 {pending} 个发出的邀请等待接受。</div></div><Link to={`${base}/team/invitations`}>查看邀请</Link></div>}
-    </section><section className="panel">
-      <PanelHeading title={owner ? '团队与设置' : member ? '常用操作' : '小程序发布'} />
-      {owner ? <><div className="action-row"><div><strong>团队成员</strong><div className="subtle">查看成员和他们的权限。</div></div><Link to={`${base}/team`}>查看团队</Link></div>
-        <div className="action-row"><div><strong>工作空间设置</strong><div className="subtle">管理名称、角色和所有权。</div></div><Link to={`${base}/settings`}>打开设置</Link></div></> : <>
-        {activeMini ? <div className="action-row"><div><strong>{activeMini.nick_name || '小程序'}</strong><div className="subtle">查看版本和审核进度。</div></div><Link to={`${authorizerPath(workspace.tenant_id, activeMini.appid)}/versions`}>{member ? '查看版本' : '版本与发布'}</Link></div> : <p className="subtle">有可用的小程序后，就能在这里打开版本记录。</p>}
-        {member && <div className="action-row"><strong>代码模板</strong><Link to={`${base}/templates`}>查看模板</Link></div>}
-      </>}
-    </section></div>
-  </>
 }
 
 interface AccountProfile extends WeChatAccount { principal_name?: string; alias?: string }

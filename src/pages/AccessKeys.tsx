@@ -6,7 +6,7 @@ import { focusFormError } from '../lib/accountForms'
 import { api, errorText, type ApiPath } from '../lib/api'
 import { workspacePath, type WeChatAccount } from '../lib/model'
 import { useRequest } from '../lib/useRequest'
-import { RequestError, useBrand } from '../ui'
+import { PageHeading, RequestError, useBrand } from '../ui'
 
 type KeyRow = {
   id: string
@@ -91,16 +91,13 @@ export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAcc
   const [pair, setPair] = useState<Credentials>()
   const names = new Map(accounts.map(a => [a.appid, a.nick_name]))
   return <>
-    <section className="table-panel">
-      <div className="table-tools">
-        <Typography.Text strong>访问密钥</Typography.Text>
-        <Space>
+    <PageHeading title="访问密钥" action={<Space>
           {publicURL && <Button type="link" icon={<BookOutlined />} href={publicURL + '/docs/api/authorizer-access-token/'}
             target="_blank" rel="noopener noreferrer">接口文档</Button>}
           <Button onClick={reload}>刷新</Button>
           <Button type="primary" onClick={() => setAction({ kind: 'create' })}>创建密钥</Button>
-        </Space>
-      </div>
+      </Space>} />
+    <section className="table-panel">
       {result.status === 'error' ? <RequestError error={result.error} retry={reload} /> :
         <Table<KeyRow> size="small" rowKey="id" loading={result.status === 'loading'} pagination={false}
           locale={{ emptyText: '还没有访问密钥。创建后，业务服务就能获取指定微信账号的令牌。' }}

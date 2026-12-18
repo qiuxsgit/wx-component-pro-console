@@ -3,6 +3,7 @@ import { Avatar, Button, Space } from 'antd'
 import { useRef, useState } from 'react'
 import { projectsPath, type Project } from '../../lib/projects'
 import { useObjectURL } from '../officialContent/CoverCrop'
+import './projects.css'
 
 type IconProject = Pick<Project, 'id' | 'name' | 'icon' | 'has_icon' | 'version'>
 
@@ -10,8 +11,8 @@ function iconURL(tid: string, project: IconProject) {
   return `/api/v1${projectsPath(tid)}/${project.id}/icon?v=${project.version}`
 }
 
-export function ProjectIcon({ tid, project }: { tid: string; project: IconProject }) {
-  return <Avatar shape="square" size={32} className="project-avatar"
+export function ProjectIcon({ tid, project, size = 32 }: { tid: string; project: IconProject; size?: number }) {
+  return <Avatar shape="square" size={size} className="project-avatar"
     src={project.has_icon ? iconURL(tid, project) : undefined}>
     {project.icon || Array.from(project.name)[0]}
   </Avatar>

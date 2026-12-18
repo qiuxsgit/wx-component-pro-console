@@ -350,6 +350,7 @@ export function MiniProgramRegistrationPage({ workspace, accounts, callback }: {
         rowClassName={row => row.id === attemptId ? 'registration-record-current' : ''}
         pagination={{ current: page, pageSize, total, onChange: next => setPagination({ page: next, previousTotal: total }),
           showSizeChanger: false, showTotal: count => `共 ${count} 条` }} columns={[
+            { title: '序号', width: 60, render: (_, __, i) => (page - 1) * pageSize + i + 1 },
             { title: '发起时间', dataIndex: 'created_at', render: (value: string) => <RegistrationTime value={value} /> },
             { title: '来源账号', key: 'source', render: (_, row) => <span className="account-label">
               <strong>{row.source_name || '公众号或服务号'}</strong><span className="account-appid registration-id">{row.source_appid}</span></span> },

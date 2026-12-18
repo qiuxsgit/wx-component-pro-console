@@ -1,8 +1,8 @@
 import { FileImageOutlined, FileTextOutlined, FolderOutlined } from '@ant-design/icons'
-import { Alert, Button, Empty, Flex, Form, Input, Modal, Segmented, Space, Tree, Typography, type TreeDataNode } from 'antd'
+import { Alert, Button, Empty, Flex, Form, Input, Modal, Segmented, Space, Tooltip, Tree, Typography, type TreeDataNode } from 'antd'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
-import { useCallback, useEffect, useRef, useState, type Key } from 'react'
+import { useCallback, useEffect, useRef, useState, type Key, type ReactNode } from 'react'
 import { focusFormError } from '../../lib/accountForms'
 import { api, ApiError, errorText } from '../../lib/api'
 import { readProjectFile, matchesTree, moveError, nodesPath, projectPath, saveNode, type NodeFields, type Project, type ProjectNode } from '../../lib/projects'
@@ -138,7 +138,42 @@ function treeData(project: Project, nodes: ProjectNode[]) {
   return [root]
 }
 
-export function Files({ project, tid, editable }: { project: Project; tid: string; editable: boolean }) {
+function LibraryPanes({ children: [directory, reader] }: { children: [ReactNode, ReactNode] }) {
+  const container = useRef<HTMLElement>(null)
+  const [available, setAvailable] = useState(0)
+  const [custom, setCustom] = useState<number>()
+  const maximum = available ? Math.min(620, available - 392 - 12) : 620
+  const width = Math.max(320, Math.min(maximum, custom ?? Math.round(available * 0.32)))
+
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setAvailable(entry.contentRect.width))
+    observer.observe(container.current!)
+    return () => observer.disconnect()
+  }, [])
+
+  function resize(value: number) {
+    setCustom(Math.max(320, Math.min(maximum, value)))
+  }
+
+  return <section className="project-files" ref={container} style={{ gridTemplateColumns: `${width}px 12px minmax(0, 1fr)` }}>
+    {directory}
+    <div role="separator" className="project-divider" tabIndex={0} aria-label="调整目录宽度" aria-orientation="vertical"
+      aria-valuemin={320} aria-valuemax={maximum} aria-valuenow={width} title="拖动或按左右方向键调整目录宽度，双击恢复"
+      onPointerDown={e => { if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId) }}
+      onPointerMove={e => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) resize(e.clientX - container.current!.getBoundingClientRect().left - 6)
+      }}
+      onKeyDown={e => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        e.preventDefault()
+        resize(width + (e.key === 'ArrowRight' ? 16 : -16))
+      }}
+      onDoubleClick={() => setCustom(undefined)} />
+    {reader}
+  </section>
+}
+
+export function Files({ project, tid, editable, onSaved }: { project: Project; tid: string; editable: boolean; onSaved?: () => void }) {
   const path = nodesPath(tid, project.id)
   const [result, reload] = useRequest<{ items: ProjectNode[] }>(path)
   const nodes = result.status === 'success' ? result.data.items : []
@@ -146,6 +181,7 @@ export function Files({ project, tid, editable }: { project: Project; tid: strin
   const [keyword, setKeyword] = useState('')
   const [matches, retrySearch] = useRequest<{ items: ProjectNode[] }>(keyword ? nodesPath(tid, project.id, keyword) : null)
   const [selected, setSelected] = useState('0')
+  const [activeKey, setActiveKey] = useState<Key>()
   const [expanded, setExpanded] = useState<Key[]>(['0'])
   const [action, setAction] = useState<Action>()
   const [error, setError] = useState('')
@@ -176,6 +212,7 @@ export function Files({ project, tid, editable }: { project: Project; tid: strin
     setKeyword('')
     setExpanded(keys => [...new Set([...keys, folder])])
     reload()
+    onSaved?.()
   }
   async function move(id: string, target: string) {
     const source = nodes.find(n => n.id === id)
@@ -219,11 +256,12 @@ export function Files({ project, tid, editable }: { project: Project; tid: strin
   if (stale) return <Alert type="warning" showIcon title="项目资料已更新，请刷新目录后再操作。"
     action={<Button onClick={refresh}>刷新目录</Button>} />
 
-  return <section className="project-files">
+  return <>
+    <LibraryPanes>
     <aside className="panel">
       <Input.Search placeholder="搜索文件名和正文" allowClear value={search} onChange={event => setSearch(event.target.value)}
         onSearch={value => { setKeyword(value.trim()); refresh() }} />
-      {editable && <Flex gap={8}>
+      {editable && <Flex className="project-commands" gap={8}>
         <Button disabled={!ready} onClick={() => setAction({ kind: 'create', node: { name: '', parent_id: parent, kind: 'dir' } })}>新建目录</Button>
         <Button disabled={!ready} onClick={() => setAction({ kind: 'create', node: { name: '', parent_id: parent, kind: 'text' } })}>新建文本</Button>
         <Button type="primary" disabled={!ready} onClick={() => input.current?.click()}>上传</Button>
@@ -233,30 +271,43 @@ export function Files({ project, tid, editable }: { project: Project; tid: strin
           event.target.value = ''
         }} />
       </Flex>}
-      {result.status === 'error' ? <RequestError error={result.error} retry={reload} /> : result.status === 'loading' ? <Loading /> :
-        keyword ? <>
-          <Button size="small" type="link" onClick={() => { setSearch(''); setKeyword('') }}>返回目录</Button>
-          {matches.status === 'error' ? <RequestError error={matches.error} retry={retrySearch} /> : matches.status === 'loading' ? <Loading /> :
-            matches.data.items.length ? matches.data.items.map(n =>
-              <Button key={n.id} className="project-match" type={n.id === selected ? 'primary' : 'text'} onClick={() => select(n.id)}>
-                {projectPath(project, nodes, n.id)}
-              </Button>) : <Empty description="没有匹配的资料" />}
-        </> :
-        <Tree blockNode showIcon treeData={treeData(project, nodes)} expandedKeys={expanded} onExpand={setExpanded}
-          selectedKeys={[selected]} onSelect={(_, info) => select(String(info.node.key))}
-          draggable={editable && { nodeDraggable: n => n.key !== '0' }}
-          allowDrop={({ dropPosition }) => dropPosition === 0}
-          onDragStart={({ node }) => { dragging.current = nodes.find(n => n.id === node.key) }}
-          onDragEnter={({ node: target }) => {
-            if (dragging.current) setError(moveError(nodes, dragging.current, String(target.key)))
-          }}
-          onDrop={({ dragNode, node: target }) => void move(String(dragNode.key), String(target.key))} />}
+      {keyword && <Button size="small" type="link" onClick={() => { setSearch(''); setKeyword('') }}>返回目录</Button>}
+      <div key={keyword} className="project-tree-scroll" role="region" aria-label="项目资料目录" tabIndex={0}>
+        {result.status === 'error' ? <RequestError error={result.error} retry={reload} /> : result.status === 'loading' ? <Loading /> :
+          keyword && matches.status === 'error' ? <RequestError error={matches.error} retry={retrySearch} /> :
+          keyword && matches.status === 'loading' ? <Loading /> :
+          keyword && matches.status === 'success' && !matches.data.items.length ? <Empty description="没有匹配的资料" /> :
+          <div className="project-tree-content">
+            {keyword && matches.status === 'success' ? matches.data.items.map(n =>
+              <Tooltip key={n.id} title={n.name} trigger={['hover', 'focus']} placement="topLeft">
+                <Button className="project-match" type="text" aria-current={n.id === selected} onClick={() => select(n.id)}>
+                  <span>{n.name}</span><small>{projectPath(project, nodes, n.parent_id)}</small>
+                </Button>
+              </Tooltip>) :
+              <Tree blockNode showIcon treeData={treeData(project, nodes)} expandedKeys={expanded} onExpand={setExpanded}
+                onActiveChange={setActiveKey} onBlur={() => setActiveKey(undefined)}
+                titleRender={item => item.key === activeKey ?
+                  <Tooltip open title={String(item.title)} placement="topLeft"><span>{String(item.title)}</span></Tooltip> : String(item.title)}
+                selectedKeys={[selected]} onSelect={(_, info) => select(String(info.node.key))}
+                draggable={editable && { nodeDraggable: n => n.key !== '0' }}
+                allowDrop={({ dropPosition }) => dropPosition === 0}
+                onDragStart={({ node }) => { dragging.current = nodes.find(n => n.id === node.key) }}
+                onDragEnter={({ node: target }) => {
+                  if (dragging.current) setError(moveError(nodes, dragging.current, String(target.key)))
+                }}
+                onDrop={({ dragNode, node: target }) => void move(String(dragNode.key), String(target.key))} />}
+          </div>}
+      </div>
       {editable && <span className="subtle">拖到目录上可移动资料，不能移入自身或子目录。支持粘贴 JPG、PNG 图片。</span>}
     </aside>
     <div className="panel project-reader">
       <Flex gap={8} vertical>
-        <Typography.Text copyable={{ text: location, tooltips: ['复制路径', '已复制'] }}>路径 · {location}</Typography.Text>
-        <Typography.Text copyable={{ text: '@' + location, tooltips: ['复制引用', '已复制'] }}>引用 · @{location}</Typography.Text>
+        <Flex className="project-reader-path" gap={12} align="center" wrap>
+          <span className="subtle">{location}</span>
+          <Typography.Text copyable={{ text: location }}>复制路径</Typography.Text>
+          <Typography.Text copyable={{ text: '@' + location }}>复制引用</Typography.Text>
+        </Flex>
+        {node && <h2>{node.name}</h2>}
         <Space wrap>
           {file && <Button href={downloadURL(file)} download={file.name}>下载</Button>}
           {editable && file?.kind === 'text' && <Button type="primary" onClick={() => setAction({ kind: 'edit', node: file })}>编辑文本</Button>}
@@ -280,6 +331,7 @@ export function Files({ project, tid, editable }: { project: Project; tid: strin
         detail.status === 'error' ? <RequestError error={detail.error} retry={retry} /> :
           file ? <Preview file={file} /> : <Loading />}
     </div>
+    </LibraryPanes>
     {action && <FileDialog tid={tid} project={project} action={action} nodes={nodes} close={() => setAction(undefined)} saved={saved} />}
-  </section>
+  </>
 }

@@ -45,8 +45,15 @@ it('缺少 service_type 的账号仍可访问，并保留完整名称和授权�
   const name = '名称很长的公众号类示例账号'
   const page = render([account('wx-legacy', { account_type: 1, nick_name: name, auth_status: 0 })])
   expect(page).toContain('公众号类')
-  expect(page).toContain(`title="${name}"`)
+  expect(page).toContain(`title="${name} · wx-legacy"`)
   expect(page).toContain('需重新授权')
   expect(page).toContain('href="/tenants/100/authorizers/wx-legacy"')
   expect(page).not.toContain('查看更多')
+})
+
+it('可按类型折叠，只有同名的账号常驻 AppID', () => {
+  const page = render([account('wx1', { nick_name: '一' }), account('wx2', { nick_name: '一' }), account('wx3')])
+  expect(page).toContain('aria-expanded="true"')
+  expect(page.match(/class="account-nav-appid"/g)).toHaveLength(2)
+  expect(page).toContain('title="wx3 · wx3"')
 })

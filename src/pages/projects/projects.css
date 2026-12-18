@@ -1,9 +1,29 @@
-.project-files { display: grid; grid-template-columns: 308px minmax(0, 1fr); gap: 12px; }
-.project-files > .panel { height: max(460px, calc(100vh - 184px)); overflow: auto; overflow-wrap: anywhere; }
-.project-files > aside { display: flex; flex-direction: column; gap: 12px; }
-.project-files > aside .subtle { margin-top: auto; }
-.project-files .project-match { display: block; white-space: normal; text-align: left; height: auto; }
-.project-reader .ant-typography { overflow-wrap: anywhere; }
+.project-files { display: grid; height: max(480px, calc(100vh - 262px)); }
+.project-files > .panel { min-width: 0; min-height: 0; margin: 0; }
+.project-files > aside { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.project-commands { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.project-commands .ant-btn { padding-inline: 12px; }
+.project-tree-scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior-x: contain; outline-offset: -2px; }
+.project-tree-content { min-width: 100%; width: max-content; white-space: nowrap; }
+.project-tree-content .ant-tree .ant-tree-treenode { height: 32px; margin: 0; align-items: center; line-height: 32px; }
+.project-tree-content .ant-tree .ant-tree-indent-unit { width: 16px; }
+.project-tree-content .ant-tree .ant-tree-switcher { width: 16px; line-height: 32px; margin: 0; }
+.project-tree-content .ant-tree-switcher-noop { display: none; }
+.project-tree-content .ant-tree .ant-tree-node-content-wrapper { display: flex; align-items: center; gap: 6px; padding-inline: 4px 8px; white-space: nowrap; }
+.project-tree-content .ant-tree .ant-tree-node-content-wrapper .ant-tree-iconEle { width: 16px; height: 32px; }
+.project-tree-content .ant-tree .ant-tree-treenode .ant-tree-draggable-icon { position: absolute; inset-inline-start: 0; opacity: 0; width: 16px; }
+.project-tree-content .ant-tree-treenode:is(:hover, .ant-tree-treenode-active) .ant-tree-draggable-icon { opacity: 1; }
+.project-tree-content .ant-btn.project-match { display: flex; flex-direction: column; align-items: start; width: 100%; padding: 0 8px 4px; gap: 0; height: auto; white-space: nowrap; }
+.project-match[aria-current="true"] { background: var(--ant-color-primary-bg); color: var(--ant-color-primary-text); }
+.project-match span { line-height: 32px; }
+.project-match small { color: var(--muted); font-size: 13px; }
+.project-divider { display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none; outline-offset: -2px; }
+.project-divider::after { content: ''; height: 40px; width: 4px; border-radius: 4px; background: var(--ant-color-border); }
+.project-divider:is(:hover, :active, :focus-visible)::after { background: var(--ant-color-primary); }
+.project-reader { overflow: auto; overflow-wrap: anywhere; }
+.project-reader-path { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.project-reader-path > .subtle { flex: 1; }
+.project-reader h2 { font-size: 18px; }
 .project-image { display: block; max-width: 100%; max-height: 50vh; margin: 8px auto; object-fit: contain; }
 .project-text, .project-markdown pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .project-draft { height: 45vh; overflow: auto; margin-block: 8px 24px; }
@@ -19,3 +39,24 @@
 .project-icon-picker.ant-btn { width: 64px; height: 64px; padding: 0; overflow: hidden; font-size: 20px; color: var(--ant-color-text-secondary); background: var(--ant-color-fill-quaternary); }
 .project-icon-picker img { width: 100%; height: 100%; object-fit: contain; }
 .project-icon-error { color: var(--ant-color-error); font-size: 13px; }
+
+.project-nav { margin-block: 12px 8px; }
+.project-nav-heading { display: flex; gap: 8px; align-items: center; font-size: 13px; padding-inline-end: 6px; color: var(--muted); }
+.project-nav-heading > :first-child { flex: 1; padding-inline-start: 8px; justify-content: flex-start; color: inherit; font-size: inherit; }
+.project-nav-heading .anticon { font-size: 12px; }
+.project-nav-heading a[aria-current] { font-weight: 600; }
+.project-nav-link { display: flex; align-items: center; height: 34px; padding-inline: 24px 8px; border-radius: var(--ant-border-radius); color: var(--ant-color-text); font-size: 13px; }
+.project-nav-link:hover { background: var(--ant-color-fill-tertiary); }
+.project-nav-link[aria-current] { background: var(--ant-color-primary-bg); color: var(--ant-color-primary-text); font-weight: 600; }
+.project-nav-link > :last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-tools { margin-bottom: 16px; }
+.project-tools .ant-input-search { width: 280px; }
+
+.project-profile-header .ant-btn { margin-inline-start: auto; }
+.project-profile-grid, .project-profile-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; }
+.project-profile-grid > section { padding-block: 20px; border-bottom: 1px solid var(--line); }
+.project-profile-grid h3 { margin: 0; font-size: 15px; }
+.project-profile-grid p, .project-profile-latest { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
+.project-profile-grid .ant-btn { color: var(--muted); }
+.project-profile-form { column-gap: 20px; }
+.project-profile-latest { color: var(--ant-color-warning-text); }

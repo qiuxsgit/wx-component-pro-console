@@ -48,3 +48,11 @@ it('officialMenu 所有者可分别配置菜单草稿和发布权限', () => {
   expect(page).toContain('发布和下线菜单')
   expect(page).toContain('管理自动回复')
 })
+
+it('团队表格从序号开始，工作空间设置使用分组行', () => {
+  const team = renderToStaticMarkup(<MemoryRouter><Team workspace={workspace} section="members" /></MemoryRouter>)
+  expect(team).toContain('序号')
+  expect(team).toContain('page-heading')
+  const settings = renderToStaticMarkup(<WorkspaceSettings workspace={workspace} onChanged={() => {}} onExit={() => {}} />)
+  expect(settings).toContain('settings-row')
+})

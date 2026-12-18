@@ -1,5 +1,8 @@
 import { api, ApiError, type ApiPath } from './api'
 import { workspacePath, type Role } from './model'
+import type { useRequest } from './useRequest'
+
+export type ProjectsResult = ReturnType<typeof useRequest<{ items: Project[] }>>[0]
 
 type Versioned = { id: string; version: number }
 
@@ -14,6 +17,18 @@ export interface Project extends Versioned {
   created_at: string
   updated_at: string
 }
+
+export const profileFields = [
+  ['positioning', '产品定位', '为谁解决什么问题，适合哪些场景'],
+  ['target_users', '目标用户', '典型用户、需求与痛点'],
+  ['core_features', '核心功能', '用户可以完成的任务'],
+  ['selling_points', '产品卖点', '有事实依据的差异和优势'],
+  ['brand_tone', '品牌调性', '表达风格、称呼和惯用词'],
+  ['precautions', '注意事项', '宣传边界、适用条件和易误解的表述'],
+] as const
+
+export type ProfileKey = typeof profileFields[number][0]
+export type ProjectProfile = Record<ProfileKey, string> & { project_id: string; version: number }
 
 export interface ProjectNode extends Versioned {
   parent_id: string
@@ -32,6 +47,7 @@ export interface ProjectToken extends TokenFields, Versioned {
 }
 
 export const projectsPath = (tid: string): ApiPath => `${workspacePath(tid)}/projects`
+export const profilePath = (tid: string, pid: string): ApiPath => `${projectsPath(tid)}/${pid}/profile`
 export const nodesPath = (tid: string, pid: string, q?: string): ApiPath =>
   `${projectsPath(tid)}/${pid}/nodes${q ? '?q=' + encodeURIComponent(q) : ''}`
 export const tokensPath = (tid: string): ApiPath => `${workspacePath(tid)}/mcp-tokens`

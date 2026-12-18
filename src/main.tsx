@@ -14,7 +14,8 @@ const callback = captureAuthorization(new URL(window.location.href), cleanURL)
 const registrationReturn = captureRegistrationReturn(new URL(window.location.href), cleanURL)
 const router = createBrowserRouter([{ path: '*', element: <WorkspaceApplication initialCallback={callback} initialRegistrationReturn={registrationReturn} /> }])
 createRoot(document.getElementById('root')!).render(
-  <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={{ cssVar: { key: 'workspace' }, token: { colorPrimary: '#1677ff', borderRadius: 8, borderRadiusLG: 12, controlHeight: 32,
+  <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={{ cssVar: { key: 'workspace' }, token: { colorPrimary: '#365edf', colorText: '#202533', colorTextSecondary: '#60697a',
+    colorBorderSecondary: '#e8eaf0', colorBgLayout: '#f7f8fa', borderRadius: 8, borderRadiusLG: 12, controlHeight: 34,
     fontFamily: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif' } }}>
     <App><BrandProvider><RouterProvider router={router} /></BrandProvider></App>
   </ConfigProvider>,

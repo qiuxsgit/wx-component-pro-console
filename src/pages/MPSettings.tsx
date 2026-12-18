@@ -90,6 +90,7 @@ function PrivacyDetails({ data, development, path }: { data: PrivacySetting; dev
         title={`微信检测到以下类型尚未填写用途：${missing.join('、')}。`} />}
       <Table size="small" rowKey="privacy_key" dataSource={data.setting_list} pagination={false}
         locale={{ emptyText: '无隐私条目' }} columns={[
+          { title: '序号', width: 60, render: (_, __, i) => i + 1 },
           { title: '信息类型', dataIndex: 'privacy_key', width: '30%',
             render: (key: string, row) => labels.get(key) || row.privacy_label || key },
           { title: '用途说明', dataIndex: 'privacy_text', render: (value: string) => value || '待填写' },

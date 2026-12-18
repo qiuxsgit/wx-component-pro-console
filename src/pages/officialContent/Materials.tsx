@@ -28,6 +28,7 @@ export function Materials({ path, canManage, accountName }: { path: ApiPath; can
     <ContentList result={result} reload={reload} empty={`暂无${kinds[kind]}素材`} page={page} setPage={setPage}>{items =>
       kind === 'news' ? <ArticleGroups path={path} items={items} actions={item => <Button size="small" onClick={() => setSelected(item)}>查看</Button>} /> :
         kind === 'voice' ? <Table className="oa-voice-table" rowKey="media_id" size="small" pagination={false} dataSource={items} columns={[
+          { title: '序号', width: 60, render: (_, __, i) => (page - 1) * 20 + i + 1 },
           { title: '语音', dataIndex: 'name', render: (name?: string) => name || '未命名语音' },
           { title: '素材 ID', dataIndex: 'media_id', render: value => <CopyID value={value} /> },
           { title: '更新时间', dataIndex: 'update_time', render: value => dateText(value) },

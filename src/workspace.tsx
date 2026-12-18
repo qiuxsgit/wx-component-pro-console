@@ -1,15 +1,18 @@
-import { Alert, Button, Dropdown, Menu, Modal } from 'antd'
-import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, FolderOpenOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined, WechatOutlined } from '@ant-design/icons'
+import { Alert, App, Button, Dropdown, Menu, Modal } from 'antd'
+import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, MenuFoldOutlined, MenuUnfoldOutlined, RightOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { AccountNavigation } from './AccountNavigation'
+import { projectsPath, type Project } from './lib/projects'
+import { ProjectNavigation } from './pages/projects/ProjectNavigation'
+import { Workbench } from './pages/Workbench'
 import { WorkspaceCredits } from './WorkspaceCredits'
 import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
 import type { RegistrationReturn } from './lib/miniProgramRegistration'
 import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
 import { useRequest } from './lib/useRequest'
-import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWeChatAccounts, Workbench } from './pages/Accounts'
+import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWeChatAccounts } from './pages/Accounts'
 import { AccessKeys } from './pages/AccessKeys'
 import { Auth } from './pages/Auth'
 import { MiniProgramRegistrationPage } from './pages/MiniProgramRegistration'
@@ -21,6 +24,7 @@ import { WorkspaceSettings } from './pages/WorkspaceSettings'
 import { AccountIdentity, Brand, FollowWeChat, Loading, NotificationTrigger, RequestError, useBrand, WeChatAccountHeading } from './ui'
 
 const Projects = lazy(() => import('./pages/projects/Projects').then(module => ({ default: module.Projects })))
+const ProjectDialog = lazy(() => import('./pages/projects/Projects').then(module => ({ default: module.ProjectDialog })))
 const OfficialDraftEditor = lazy(() => import('./pages/officialContent/DraftEditor').then(module => ({ default: module.OfficialDraftEditor })))
 const profileRoute = 'settings/profile'
 const profilePath = `/${profileRoute}`
@@ -185,6 +189,7 @@ function WorkspaceRoute(props: WorkspaceProps) {
 
 function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, onSelect, onCreate, onInvitationAccepted, onLogout, onNicknameChange, onReauthenticate, reload }: WorkspaceProps & { tid: string }) {
   const { wechat } = useBrand()
+  const { message } = App.useApp()
   const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid))
   const [accounts, refreshAccounts] = useWeChatAccounts(detail.status === 'success' ? tid : null)
   const [authorization, setAuthorization] = useState<WeChatAccount | null | undefined>()
@@ -195,7 +200,8 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const appid = accountMatch?.params.appid === 'return' ? undefined : accountMatch?.params.appid
   const profileRequest = useWeChatAccount(tid, detail.status === 'success' ? appid : undefined)
   const [profile] = profileRequest
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
+  const [creatingProject, setCreatingProject] = useState(false)
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const workspaceTrigger = useRef<HTMLButtonElement>(null)
@@ -203,19 +209,28 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const base = workspacePath(tid)
   const can = (key: string) => detail.status === 'success' && detail.data.permissions.includes(key)
   const canAuthorize = can('authorizer.authorize')
-  const canOpenProjects = can('project.read') || can('project.create') || (detail.status === 'success' && detail.data.role === 'owner')
+  const owner = detail.status === 'success' && detail.data.role === 'owner'
+  const readProjects = owner || can('project.read')
+  const canOpenProjects = readProjects || can('project.create')
+  const [projects, reloadProjects] = useRequest<{ items: Project[] }>(readProjects && !editorMatch ? projectsPath(tid) : null, { keepData: true })
+  const projectMatch = useMatch('/tenants/:tid/projects/:pid')
+  const selectedProject = projects.status === 'success' && projects.data.items.find(p => p.id === projectMatch?.params.pid)
+  const accountRows = accounts.status === 'success' ? accounts.data.items : []
+  const newProject = () => setCreatingProject(true)
   const detailName = detail.status === 'success' ? detail.data.name.trim() : ''
   const workspaceName = detailName || spaces.find(space => space.tenant_id === tid)?.name.trim() || '工作空间'
   const names: [string, string, ReactNode][] = [
     ...(canAuthorize ? [['mini-program-registration', '注册小程序', <AppstoreAddOutlined />] as [string, string, ReactNode]] : []),
     ['templates', '代码模板', <BookOutlined />],
-    ['team', '团队', <TeamOutlined />], ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
+    ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
     ...(can('access_key.manage') ? [['access-keys', '访问密钥', <KeyOutlined />] as [string, string, ReactNode]] : []),
     ['settings', '工作空间设置', <SettingOutlined />],
   ]
   const route = location.pathname.slice(base.length + 1).replace(/\/$/, '')
   const profileActive = route === profileRoute
   const active = profileActive ? profileRoute : route.split('/')[0] || 'workbench'
+  const label = ({workbench: '工作台', team: '团队', projects: '项目', notifications: '通知中心',
+    [profileRoute]: '个人设置', authorizers: '微信账号'} as Record<string,string>)[active] ?? names.find(([key]) => key === active)?.[1]
   const changed = () => { refresh(); reload() }
   const accountRemoved = () => { refreshAccounts(); void navigate(workspaceHome(tid), { replace: true }) }
 
@@ -225,10 +240,11 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
     return <Suspense fallback={<Loading />}><OfficialDraftEditor workspace={detail.data} appid={editorMatch.params.appid} /></Suspense>
   }
 
-  return <div className="workspace-layout">
-    <header className="top-bar"><Brand />{profile.status === 'success' && <WeChatAccountHeading account={profile.data} />}<div className="top-bar-actions">
-      {detail.status === 'success' && <WorkspaceCredits workspaceId={tid} name={workspaceName} />}
-      <NotificationTrigger to={`${base}/notifications`} />
+  return <div className={collapsed ? 'workspace-layout collapsed' : 'workspace-layout'}>
+    <header className="top-bar">
+      <Button type="text" aria-label={collapsed ? '展开侧栏' : '收起侧栏'} aria-expanded={!collapsed}
+        icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(!collapsed)} />
+      <span className="top-bar-divider" aria-hidden />
       <Dropdown trigger={['click']} placement="bottomRight" autoFocus open={workspaceMenuOpen} onOpenChange={setWorkspaceMenuOpen}
         popupRender={menu => <div className="top-bar-popup top-bar-workspace-popup"><div className="top-bar-popup-title">切换工作空间</div>{menu}</div>}
         menu={{ selectable: true, selectedKeys: [tid], items: [...spaces.map(space => ({
@@ -253,6 +269,12 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
           <span className="top-bar-space-name">{workspaceName}</span><DownOutlined className="top-bar-caret" aria-hidden />
         </Button>
       </Dropdown>
+      <RightOutlined className="top-bar-caret" aria-hidden />
+      {profile.status === 'success' ? <WeChatAccountHeading account={profile.data} /> :
+        <span className="workspace-route">{label}{selectedProject && <> / {selectedProject.name}</>}</span>}
+      <div className="top-bar-actions">
+      {detail.status === 'success' && <WorkspaceCredits workspaceId={tid} name={workspaceName} />}
+      <NotificationTrigger to={`${base}/notifications`} />
       <span className="top-bar-divider" aria-hidden />
       <Dropdown trigger={['click']} placement="bottomRight" autoFocus open={accountMenuOpen} onOpenChange={setAccountMenuOpen}
         popupRender={menu => <div className="top-bar-popup"><div className="top-bar-popup-identity"><AccountIdentity account={account} /></div>{menu}</div>}
@@ -271,12 +293,16 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         </Button>
       </Dropdown>
     </div></header>
-    <aside className="workspace-nav"><nav aria-label="工作空间导航">
+    <aside className="workspace-nav" hidden={collapsed}><Brand /><nav aria-label="工作空间导航">
       <Link className="workspace-home-link" to={workspaceHome(tid)} aria-current={active === 'workbench' ? 'page' : undefined}>
         <AppstoreOutlined aria-hidden />工作台
       </Link>
+      <Link className="workspace-home-link" to={`${base}/team`} aria-current={active === 'team' ? 'page' : undefined}>
+        <TeamOutlined aria-hidden />团队
+      </Link>
+      {detail.status === 'success' && canOpenProjects && <ProjectNavigation workspace={detail.data} projects={projects} reloadProjects={reloadProjects} onCreate={newProject} />}
       {detail.status === 'success' && <section className="account-nav" aria-labelledby="workspace-account-nav-title">
-        <div className="account-nav-heading"><h2 id="workspace-account-nav-title"><WechatOutlined aria-hidden />微信账号</h2>
+        <div className="account-nav-heading"><h2 id="workspace-account-nav-title">微信账号</h2>
           {canAuthorize && <Button type="text" size="small" className="account-nav-add" icon={<PlusOutlined aria-hidden />}
             aria-label="添加账号" title="添加账号" onClick={() => setAuthorization(null)} />}
         </div>
@@ -287,14 +313,9 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
           ? <AccountNavigation tid={tid} accounts={accounts.data.items} appid={appid} />
           : <p className="account-nav-state">{detail.data.role === 'user' ? '你还没有可管理的微信账号' : '这里还没有微信账号'}</p>)}
       </section>}
-      {canOpenProjects && <Link className="workspace-home-link" to={`${base}/projects`} aria-current={active === 'projects' ? 'page' : undefined}>
-        <FolderOpenOutlined aria-hidden />项目
-      </Link>}
-      <Menu mode="inline" selectedKeys={[active]} openKeys={profileActive || settingsOpen ? ['account-settings'] : []}
-      onOpenChange={keys => setSettingsOpen(keys.includes('account-settings'))}
-      items={[...names.map(([key, label, icon]) => ({ key, label, icon })),
-        { key: 'account-settings', label: '设置', icon: <SettingOutlined />, children: [{ key: profileRoute, label: '个人设置' }] }]}
-      onClick={({ key }) => { void navigate(`${base}/${key}`) }} /></nav>
+      <div className="nav-group-label">管理</div>
+      <Menu mode="inline" selectedKeys={[active]} items={names.map(([key, label, icon]) => ({ key, label, icon }))}
+        onClick={({ key }) => { void navigate(`${base}/${key}`) }} /></nav>
       <FollowWeChat wechat={wechat} />
     </aside>
     <main className="work-main">
@@ -302,7 +323,8 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
       {detail.status === 'error' && <><RequestError error={detail.error} retry={refresh} /><Button type="link" onClick={() => void navigate('/tenants')}>切换工作空间</Button></>}
       {detail.status === 'success' && <Routes>
         <Route index element={<Navigate to={`${base}/workbench`} replace />} />
-        <Route path="workbench" element={<Workbench workspace={detail.data} accounts={accounts} retry={refreshAccounts} onAuthorize={setAuthorization} />} />
+        <Route path="workbench" element={<Workbench workspace={detail.data} account={account}
+          projects={projects} reloadProjects={reloadProjects} onCreate={newProject} accounts={accounts} retry={refreshAccounts} onAuthorize={setAuthorization} />} />
         <Route path="authorizers" element={<Navigate to={workspaceHome(tid)} replace />} />
         <Route path="mini-program-registration/:attemptId?" element={canAuthorize ?
           <MiniProgramRegistrationPage workspace={detail.data} accounts={accounts.status === 'success' ? accounts.data.items : []} callback={registrationReturn} />
@@ -311,7 +333,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route path="authorizers/:appid/:detail?" element={<AccountDetail key={appid} workspace={detail.data} profileRequest={profileRequest}
           onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />
         <Route path="projects/:pid?" element={canOpenProjects ? <Suspense fallback={<Loading />}>
-          <Projects workspace={detail.data} accounts={accounts.status === 'success' ? accounts.data.items : []} />
+          <Projects workspace={detail.data} accounts={accountRows} projects={projects} reloadProjects={reloadProjects} />
         </Suspense> : <Alert type="warning" showIcon title="你没有查看项目的权限" />} />
         <Route path="team" element={<Team workspace={detail.data} section="members" onChanged={changed} />} />
         <Route path="team/invitations" element={<Team workspace={detail.data} section="invitations" onChanged={changed} />} />
@@ -327,6 +349,10 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route path="*" element={<Navigate to={`${base}/workbench`} replace />} />
       </Routes>}
     </main>
+    {detail.status === 'success' && creatingProject && (owner || can('project.create')) && <Suspense fallback={<Loading />}>
+      <ProjectDialog workspace={detail.data} accounts={accountRows} action={{ kind: 'create' }} close={() => setCreatingProject(false)}
+        saved={() => { setCreatingProject(false); reloadProjects(); void message.success('项目已创建。') }} />
+    </Suspense>}
     {detail.status === 'success' && canAuthorize && authorization !== undefined && <AuthorizationDialog workspace={detail.data}
       account={authorization} onClose={() => setAuthorization(undefined)} />}
   </div>

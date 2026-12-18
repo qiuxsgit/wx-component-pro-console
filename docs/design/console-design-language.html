@@ -17,14 +17,14 @@ button,input { font:inherit }
 button { cursor:pointer }
 h1,h2,h3,p,figure { margin:0 }
 :focus-visible { outline:2px solid var(--blue); outline-offset:3px }
-.review { max-width:1376px; margin-inline:auto; padding:20px 32px 32px; color:var(--ink) }
+.review { padding:20px 24px 32px; color:var(--ink) }
 .review-top { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin-bottom:16px }
 .review-top h1 { font-size:26px; line-height:1.25; letter-spacing:-.035em; font-weight:700 }
 .review-top p { font-size:13px; color:var(--muted); margin-top:4px }
 .review-actions { display:flex; flex-wrap:wrap; gap:8px }
 .stage { position:relative; isolation:isolate; min-height:590px; border:1px solid var(--line); border-radius:16px; overflow:hidden; background:var(--wash); box-shadow:0 16px 42px -29px #0004; margin-inline:auto }
 .console { display:flex; flex-direction:column; min-height:inherit }
-.console-top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; padding:0 20px; background:var(--white); border-bottom:1px solid var(--line) }
+.console-top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:54px; padding:0 20px; background:var(--white); border-bottom:1px solid var(--line) }
 .wordmark { display:flex; align-items:center; gap:10px; flex-shrink:0; font-size:15px; font-weight:650; letter-spacing:-.02em; white-space:nowrap }
 .brand-glyph { width:29px; height:29px; background:var(--blue); border-radius:8px; display:grid; place-items:center; color:white; font-size:15px }
 .workspace-brand { display:block; width:29px; height:29px; object-fit:contain }
@@ -33,14 +33,14 @@ h1,h2,h3,p,figure { margin:0 }
 .tenant-button .tenant-name { overflow:hidden; text-overflow:ellipsis }
 .building { color:var(--blue) }
 .profile-button.ant-btn { padding-inline:3px; color:var(--muted) }
-.console-body { display:grid; flex:1; grid-template-columns:168px minmax(0,1fr) }
+.console-body { display:grid; flex:1; grid-template-columns:224px minmax(0,1fr) }
 .side { padding:12px 10px; background:var(--sidebar,#f7f7f8); border-right:1px solid var(--line) }
 .side .ant-menu { background:transparent; border-inline-end:0!important; font-weight:500 }
 .side .ant-menu-item { margin:0; width:100%; padding-inline:12px!important }
 .side .ant-menu-item-selected { font-weight:650 }
 .work-main { min-width:0; padding:16px 20px }
 .page-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px }
-.page-head h2 { font-size:28px; font-weight:650; line-height:1.25; letter-spacing:-.035em }
+.page-head h2 { font-size:24px; font-weight:650; line-height:1.25; letter-spacing:-.035em }
 .notice-slot { min-height:44px }
 .notice.ant-alert { padding:4px 10px }
 .notice .ant-alert-title { font-size:13px }
@@ -124,12 +124,12 @@ h1,h2,h3,p,figure { margin:0 }
 .login-form h2 { font-size:28px; line-height:1.25; font-weight:650; margin-bottom:8px }
 .login-form .ant-form-item { min-height:90px; margin-bottom:0 }
 .login-notice { min-height:60px; padding-top:14px }
-.language-guide { width:calc(100% - 64px); max-width:1312px; margin:0 auto 32px; padding:20px 24px; background:#fff; border:1px solid #d9d9d9; border-radius:12px; color:#262626 }
+.language-guide { width:calc(100% - 64px);  margin:0 auto 32px; padding:20px 24px; background:#fff; border:1px solid #d9d9d9; border-radius:12px; color:#262626 }
 .language-guide h2 { margin-bottom:12px; font-size:23px; font-weight:650 }
 .language-guide dl { display:grid; grid-template-columns:120px minmax(0,1fr); gap:0 16px; margin:0; font-size:14px; line-height:1.65 }
 .language-guide dt,.language-guide dd { margin:0; padding:9px 0; border-top:1px solid #ececf0 }
 .language-guide dt { font-weight:600 }
-.language-guide a { color:#1677ff }
+.language-guide a { color:#365edf }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important }
 }
@@ -144,7 +144,7 @@ h1,h2,h3,p,figure { margin:0 }
       <dt>先说要做什么</dt><dd>按钮使用简短动作，例如「添加账号」「重新授权」「移除账号」。确认按钮沿用同一个动作，正文说明会影响谁。</dd>
       <dt>告诉用户下一步</dt><dd>「这里还没有微信账号」搭配「添加账号」。「授权链接已过期」搭配「重新发起授权」。</dd>
       <dt>让任务更清楚</dt><dd>采用系统字体，沿左侧对齐，用留白和浅分隔线组织相关内容。浅灰背景承托导航和登录说明，蓝色突出主操作与选中状态。</dd>
-      <dt>内容区布局</dt><dd>内容较少的页面在右侧工作区内限制内容宽度并水平居中。页面内有左侧分区菜单时，内容在该菜单右侧的剩余区域内水平居中。标题、面板和表单沿内容区左侧对齐。表格和列表等需要更多空间的页面使用全宽工作区。</dd>
+      <dt>内容区布局</dt><dd>桌面工作台采用 224px 可折叠侧栏、54px 顶栏和全宽内容区，左右各留 24px。标题 24px，主色 #365EDF。首版演示中的旧参数以新版 CLAUDE.md 为准。</dd>
       <dt>设置页</dt><dd>用字段、当前值、操作组成设置行，操作右对齐。短设置页在同一白色面板内分组，各组有较多内容时可用顶部线形页签切换。<a href="https://help.figma.com/hc/en-us/articles/360039820114-Manage-email-address-or-password">Figma 账号设置</a> · <a href="https://ant.design/components/tabs/">Ant Design Tabs</a></dd>
       <dt>表单校验</dt><dd>提交失败时自动聚焦第一个错误字段，输入控件水平抖动一次，参考时长 240ms，最大位移 4px。字段旁保留错误文字。系统开启「减少动态效果」时，保留聚焦和错误提示。</dd>
       <dt>排查问题</dt><dd>工作台提供「事件转发」设置和「操作日志」。平台运营通过「平台回调」协助排查。</dd>
