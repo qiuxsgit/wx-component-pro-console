@@ -2,6 +2,7 @@ import { CloudUploadOutlined, FileImageOutlined, PlayCircleOutlined } from '@ant
 import { Alert, Button, Input, Modal, Segmented, Space, Table } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { api, errorText, type ApiPath } from '../../lib/api'
+import type { WeChatAccount } from '../../lib/model'
 import { contentQuery, dateText, notifyContent, uploadContentFile, type ContentItem, type MaterialType } from '../../lib/officialContent'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
@@ -13,7 +14,7 @@ const kinds = { image: '图片', video: '视频', voice: '语音', news: '历史
 const accepts = { image: '.jpg,.jpeg,.png,.bmp,.gif', video: '.mp4', voice: '.mp3,.amr,.wav,.wma' }
 type UploadKind = keyof typeof accepts
 
-export function Materials({ path, canManage, accountName }: { path: ApiPath; canManage: boolean; accountName: string }) {
+export function Materials({ path, canManage, account }: { path: ApiPath; canManage: boolean; account: WeChatAccount }) {
   const [kind, setKind] = useState<MaterialType>('image')
   const [page, setPage] = useState(1)
   const [upload, setUpload] = useState(false)
@@ -50,7 +51,7 @@ export function Materials({ path, canManage, accountName }: { path: ApiPath; can
     {upload && kind !== 'news' && <MaterialUpload path={path} kind={kind} onClose={() => setUpload(false)} onDone={() => {
       setUpload(false); setPage(1); reload(); notifyContent(path, 'materials')
     }} />}
-    {selected && <MaterialPreview path={path} kind={kind} item={selected} onClose={() => setSelected(undefined)} accountName={accountName} />}
+    {selected && <MaterialPreview path={path} kind={kind} item={selected} onClose={() => setSelected(undefined)} account={account} />}
     {remove && <ConfirmAction title={`删除${kinds[kind]}素材`} okText="删除素材" danger onClose={() => setRemove(undefined)}
       run={async () => {
         await api(contentQuery(`${path}/materials`, { type: kind, media_id: remove.media_id ?? '' }), { method: 'DELETE' })
@@ -117,12 +118,12 @@ function VideoThumb({ url }: { url?: string }) {
   return <><video ref={node} muted preload="auto" playsInline aria-hidden /><span className="oa-play"><PlayCircleOutlined aria-hidden /></span></>
 }
 
-function MaterialPreview({ path, kind, item, onClose, accountName }: {
-  path: ApiPath; kind: MaterialType; item: ContentItem; onClose: () => void; accountName: string
+function MaterialPreview({ path, kind, item, onClose, account }: {
+  path: ApiPath; kind: MaterialType; item: ContentItem; onClose: () => void; account: WeChatAccount
 }) {
   const [result, retry] = useRequest<ContentItem>(kind === 'news' || kind === 'video' ? contentDetail(path, 'materials', item.media_id ?? '', { type: kind }) : null)
   if (kind === 'news' && result.status === 'success') {
-    return <ArticleDetail kind="历史图文" path={path} item={{ ...item, ...result.data }} onClose={onClose} accountName={accountName} />
+    return <ArticleDetail kind="历史图文" path={path} item={{ ...item, ...result.data }} onClose={onClose} account={account} />
   }
   return <Modal open centered title={item.name || `${kinds[kind]}预览`} width={kind === 'voice' ? 480 : 760} onCancel={onClose}
     footer={<Button onClick={onClose}>关闭</Button>}>

@@ -494,7 +494,7 @@ function DraftWorkspace({ path, workspace, initialDraft, initialIndex, initialIm
 
   function phonePreview(html?: string) {
     const article = html === undefined ? entry.article : { ...entry.article, content: html }
-    return <ArticlePreview key={index} showEmpty={!base} article={article} path={path} accountName={account.nick_name} accountImage={account.head_img} wechat />
+    return <ArticlePreview key={index} showEmpty={!base} article={article} path={path} account={account} />
   }
 
   function suggestImages(next: ImagePlan[]) {

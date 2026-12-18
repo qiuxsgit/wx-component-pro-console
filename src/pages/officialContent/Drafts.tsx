@@ -2,6 +2,7 @@ import { ExportOutlined } from '@ant-design/icons'
 import { Button, Modal, Space } from 'antd'
 import { useState } from 'react'
 import { api, type ApiPath } from '../../lib/api'
+import type { WeChatAccount } from '../../lib/model'
 import { contentQuery, draftEditorPath, notifyContent, platformDraftEditorPath, type Draft, type PublishJob } from '../../lib/officialContent'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
@@ -12,8 +13,8 @@ import { CopyDraftDialog } from './PlatformDrafts'
 
 type DraftAction = 'view' | 'delete' | 'publish' | 'resolve' | 'copy'
 
-export function Drafts({ path, canManage, canPublish, accountName, showRecords }: {
-  path: ApiPath; canManage: boolean; canPublish: boolean; accountName: string; showRecords: (id: string) => void
+export function Drafts({ path, canManage, canPublish, account, showRecords }: {
+  path: ApiPath; canManage: boolean; canPublish: boolean; account: WeChatAccount; showRecords: (id: string) => void
 }) {
   const [page, setPage] = useState(1)
   const [selection, setSelection] = useState<{ draft: Draft; action: DraftAction }>()
@@ -32,13 +33,13 @@ export function Drafts({ path, canManage, canPublish, accountName, showRecords }
       </Space>} />}
     </ContentList>
     {selection?.action === 'copy' && <CopyDraftDialog path={path} id={selection.draft.media_id} legacy onClose={() => setSelection(undefined)} />}
-    {selection && selection.action !== 'copy' && <DraftDialog path={path} {...selection} accountName={accountName} onClose={() => setSelection(undefined)} onDeleted={reload}
+    {selection && selection.action !== 'copy' && <DraftDialog path={path} {...selection} account={account} onClose={() => setSelection(undefined)} onDeleted={reload}
       showRecords={showRecords} onResolve={canPublish ? () => setSelection({ ...selection, action: 'resolve' }) : undefined} />}
   </>
 }
 
-function DraftDialog({ path, draft, action, accountName, onClose, onDeleted, showRecords, onResolve }: {
-  path: ApiPath; draft: Draft; action: DraftAction; accountName: string; onClose: () => void; onDeleted: () => void
+function DraftDialog({ path, draft, action, account, onClose, onDeleted, showRecords, onResolve }: {
+  path: ApiPath; draft: Draft; action: DraftAction; account: WeChatAccount; onClose: () => void; onDeleted: () => void
   showRecords: (id: string) => void; onResolve?: () => void
 }) {
   const [result, retry] = useRequest<Draft>(action === 'resolve' ? null : contentDetail(path, 'drafts', draft.media_id))
@@ -50,7 +51,7 @@ function DraftDialog({ path, draft, action, accountName, onClose, onDeleted, sho
     {result.status === 'loading' ? <Loading /> : <RequestError error={result.error} retry={retry} />}
   </Modal>
   const current = { ...draft, ...result.data }
-  if (action === 'view') return <ArticleDetail path={path} kind="草稿" item={current} accountName={accountName} onClose={onClose} />
+  if (action === 'view') return <ArticleDetail path={path} kind="草稿" item={current} account={account} onClose={onClose} />
   if (action === 'delete') return <ConfirmAction title="删除整组草稿" okText="删除草稿" danger onClose={onClose}
     run={async () => {
       await api(contentQuery(`${path}/drafts`, { media_id: draft.media_id, revision: current.revision ?? '' }), { method: 'DELETE' })

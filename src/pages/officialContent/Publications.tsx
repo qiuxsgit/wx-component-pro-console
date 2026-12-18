@@ -2,6 +2,7 @@ import { ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Input, Modal, Segmented, Space } from 'antd'
 import { useEffect, useState } from 'react'
 import { api, errorText, type ApiPath } from '../../lib/api'
+import type { WeChatAccount } from '../../lib/model'
 import { dateText, notifyContent, platformDraftEditorPath, type Capability, type ContentItem, type PublishJob } from '../../lib/officialContent'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
@@ -11,8 +12,8 @@ import { ContentList, contentDetail, useContentList } from './ContentList'
 
 type PublicationTab = 'jobs' | 'published'
 
-export function Publications({ path, canPublish, accountName, publishedCapability, openJob, onCloseJob }: {
-  path: ApiPath; canPublish: boolean; accountName: string; publishedCapability: Capability; openJob?: string; onCloseJob: () => void
+export function Publications({ path, canPublish, account, publishedCapability, openJob, onCloseJob }: {
+  path: ApiPath; canPublish: boolean; account: WeChatAccount; publishedCapability: Capability; openJob?: string; onCloseJob: () => void
 }) {
   const [tab, setTab] = useState<PublicationTab>('jobs')
   const [page, setPage] = useState(1)
@@ -39,22 +40,22 @@ export function Publications({ path, canPublish, accountName, publishedCapabilit
         <ArticleGroups path={path} items={items} actions={item => <Button size="small" onClick={() => setSelection(item)}>查看详情</Button>} />}
       </ContentList> : <Alert className="oa-list-alert" type="warning" showIcon title="此公众号暂时无法读取微信的已发布记录"
         description={publishedCapability.reason === 'reauthorize' ? '请重新授权公众号。' : '请检查公众号的发布权限集。'} />}
-    {selection && <PublishedDialog path={path} item={selection} onClose={() => setSelection(undefined)} accountName={accountName} />}
-    {(openJob || jobID) && <JobDialog key={openJob || jobID} path={path} id={(openJob || jobID)!} accountName={accountName}
+    {selection && <PublishedDialog path={path} item={selection} onClose={() => setSelection(undefined)} account={account} />}
+    {(openJob || jobID) && <JobDialog key={openJob || jobID} path={path} id={(openJob || jobID)!} account={account}
       canPublish={canPublish} reload={reloadJobs} onClose={() => { setJobID(undefined); if (openJob) onCloseJob() }} />}
   </>
 }
 
-function PublishedDialog({ path, item, onClose, accountName }: { path: ApiPath; item: ContentItem; onClose: () => void; accountName: string }) {
+function PublishedDialog({ path, item, onClose, account }: { path: ApiPath; item: ContentItem; onClose: () => void; account: WeChatAccount }) {
   const [result, retry] = useRequest<ContentItem>(contentDetail(path, 'published', item.article_id ?? ''))
-  if (result.status === 'success') return <ArticleDetail path={path} kind="微信已发布" item={{ ...item, ...result.data }} onClose={onClose} accountName={accountName} />
+  if (result.status === 'success') return <ArticleDetail path={path} kind="微信已发布" item={{ ...item, ...result.data }} onClose={onClose} account={account} />
   return <Modal open centered title="微信已发布详情" footer={null} onCancel={onClose}>
     {result.status === 'loading' ? <Loading /> : <RequestError error={result.error} retry={retry} />}
   </Modal>
 }
 
-function JobDialog({ path, id, accountName, canPublish, reload, onClose }: {
-  path: ApiPath; id: string; accountName: string; canPublish: boolean; reload: () => void; onClose: () => void
+function JobDialog({ path, id, account, canPublish, reload, onClose }: {
+  path: ApiPath; id: string; account: WeChatAccount; canPublish: boolean; reload: () => void; onClose: () => void
 }) {
   const jobPath: ApiPath = `${path}/publish-jobs/${encodeURIComponent(id)}`
   const [result, retry] = useRequest<PublishJob>(jobPath, { keepData: true })
@@ -85,7 +86,7 @@ function JobDialog({ path, id, accountName, canPublish, reload, onClose }: {
   </Modal>
   const job = result.data
   return <>
-    <ArticleDetail path={path} kind="发布详情" item={job} job={job} onClose={onClose} accountName={accountName} actions={<>
+    <ArticleDetail path={path} kind="发布详情" item={job} job={job} onClose={onClose} account={account} actions={<>
       {failure && <Alert className="oa-job-error" type="error" showIcon title={failure} />}
       <Space>
         {job.platform_draft_id && <Button href={platformDraftEditorPath(path, job.platform_draft_id)} target="_blank" rel="noopener">打开平台稿</Button>}

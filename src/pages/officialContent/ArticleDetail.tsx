@@ -2,6 +2,7 @@ import { CloseOutlined, EllipsisOutlined, ExportOutlined, FileTextOutlined, Hear
 import { Button, Empty, Modal, Tag, Typography } from 'antd'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ApiPath } from '../../lib/api'
+import type { WeChatAccount } from '../../lib/model'
 import { articleSummary, commentLabels, commentSetting, dateText, previewCover, safeExternalURL, statusLabels, type Article, type ContentItem, type PublishJob } from '../../lib/officialContent'
 import { previewArticle } from '../../lib/articleCards'
 
@@ -43,18 +44,18 @@ function EmptyPreview() {
   </div>
 }
 
-export function ArticlePreview({ article, path, accountName, accountImage, wechat, showEmpty }: {
-  article: Article; path: ApiPath; accountName?: string; accountImage?: string; wechat?: boolean; showEmpty?: boolean
+export function ArticlePreview({ article, path, account, cover, showEmpty }: {
+  article: Article; path: ApiPath; account: WeChatAccount; cover?: string; showEmpty?: boolean
 }) {
   const images = article.image_info?.image_list ?? []
   const body = useMemo(() => previewArticle(article.content, path), [article.content, path])
-  const cover = !wechat && article.show_cover_pic === 1 ? previewCover(path, article) : undefined
+  const { nick_name: accountName, head_img: accountImage } = account
   const empty = showEmpty && !article.title && !article.author && !body && !images.length && !cover && !article.content_source_url
-  return <div className={wechat ? 'oa-phone oa-wechat' : 'oa-phone'}>
-    {wechat ? <header aria-hidden="true">
+  return <div className="oa-phone oa-wechat">
+    <header aria-hidden="true">
       <div className="oa-ios-status"><span>9:41</span><i /><WifiOutlined /><b /></div>
       <div className="oa-wechat-nav"><CloseOutlined /><EllipsisOutlined /></div>
-    </header> : <div className="oa-phone-head"><span /></div>}
+    </header>
     {empty ? <EmptyPreview /> : <article className="oa-phone-article">
       <h2>{article.title || '未命名文章'}</h2>
       {(article.author || accountName) && <p className="oa-phone-byline">{article.author && <span>{article.author}</span>}{accountName && <strong>{accountName}</strong>}</p>}
@@ -66,12 +67,12 @@ export function ArticlePreview({ article, path, accountName, accountImage, wecha
         <ExternalLink url={article.content_source_url}>阅读原文</ExternalLink>
       </>}
     </article>}
-    {wechat && <footer aria-hidden="true">
-      {accountImage ? <img src={accountImage} referrerPolicy="no-referrer" alt="" /> : <b>{accountName?.slice(0, 1)}</b>}
+    <footer aria-hidden="true">
+      {accountImage ? <img src={accountImage} referrerPolicy="no-referrer" alt="" /> : <b>{accountName.slice(0, 1)}</b>}
       <strong>{accountName}</strong>
       <span><LikeOutlined />赞</span><span><ShareAltOutlined />分享</span><span><HeartOutlined />推荐</span>
       {!!article.need_open_comment && <span><MessageOutlined />留言</span>}
-    </footer>}
+    </footer>
   </div>
 }
 
@@ -87,15 +88,17 @@ function Fields({ entries }: { entries: [string, ReactNode][] }) {
     <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
 }
 
-export function ArticleDetail({ path, kind, item, job, onClose, actions, accountName }: {
+export function ArticleDetail({ path, kind, item, job, onClose, actions, account }: {
   path: ApiPath; kind: '历史图文' | '草稿' | '微信已发布' | '发布详情'
-  item: ContentItem; job?: PublishJob; onClose: () => void; actions?: ReactNode; accountName?: string
+  item: ContentItem; job?: PublishJob; onClose: () => void; actions?: ReactNode; account: WeChatAccount
 }) {
   const [index, setIndex] = useState(0)
   const articles = item.articles ?? []
   const article = articles[index]
+  const showCover = kind === '草稿' ? undefined : article?.show_cover_pic
   const articleURL = article?.article_url || (kind === '历史图文' || kind === '微信已发布' ? article?.url : undefined)
   return <Modal title={kind === '发布详情' ? kind : `${kind}详情`} centered open width={900} onCancel={onClose}
+    classNames={{ body: article ? 'oa-detail-columns' : undefined }}
     footer={<>{actions}<Button onClick={onClose}>关闭</Button></>} className="oa-detail-modal">
     <section className="oa-detail-meta" aria-label="图文组信息">
       <Fields entries={[
@@ -116,7 +119,7 @@ export function ArticleDetail({ path, kind, item, job, onClose, actions, account
         ['解除时间', job?.resolved_at && dateText(job.resolved_at)],
       ]} />
     </section>
-    {article ? <div className="oa-detail-columns">
+    {article ? <>
       <section className="oa-detail-side" aria-label="本组文章">
         <div className="oa-detail-articles">{articles.map((entry, i) => <button type="button" key={i} className="oa-article-select"
           aria-pressed={index === i} onClick={() => setIndex(i)}>
@@ -129,7 +132,7 @@ export function ArticleDetail({ path, kind, item, job, onClose, actions, account
           ['作者', article.author],
           ['摘要', article.digest],
           ['文章类型', article.article_type === 'newspic' ? '图片消息' : article.article_type === 'news' ? '图文' : article.article_type],
-          ['正文显示封面', article.show_cover_pic === undefined ? undefined : article.show_cover_pic ? '显示' : '隐藏'],
+          ['正文显示封面', showCover === undefined ? undefined : showCover ? '显示' : '隐藏'],
           ['图片数量', article.image_info?.image_list?.length],
           ['横版裁剪坐标', article.pic_crop_235_1],
           ['方形裁剪坐标', article.pic_crop_1_1],
@@ -141,7 +144,9 @@ export function ArticleDetail({ path, kind, item, job, onClose, actions, account
           ['阅读原文', safeExternalURL(article.content_source_url) && <ExternalLink url={article.content_source_url}>打开原文</ExternalLink>],
         ]} />
       </section>
-      <section key={index} className="oa-detail-preview" aria-label="手机预览"><ArticlePreview article={article} path={path} accountName={accountName} /></section>
-    </div> : <Empty description="微信未返回文章" />}
+      <section key={index} className="oa-detail-preview" aria-label="手机预览">
+        <ArticlePreview article={article} path={path} account={account} cover={showCover === 1 ? previewCover(path, article) : undefined} />
+      </section>
+    </> : <Empty description="微信未返回文章" />}
   </Modal>
 }

@@ -37,14 +37,14 @@ export function OfficialContentPage({ workspace, account, onReauthorize }: {
       {view !== 'drafts' && capabilities.status === 'error' && <RequestError error={capabilities.error} retry={retry} />}
       {capabilities.status === 'success' && <>
         {view === 'materials' && <CapabilityGate capability={capabilities.data.material} onReauthorize={onReauthorize} workspace={workspace}>
-          <Materials path={path} canManage={canManage} accountName={account.nick_name} />
+          <Materials path={path} canManage={canManage} account={account} />
         </CapabilityGate>}
         {view === 'wechat-drafts' && <CapabilityGate capability={capabilities.data.draft} onReauthorize={onReauthorize} workspace={workspace}>
           <Drafts path={path} canManage={canManage} canPublish={canPublish && capabilities.data.publish.available}
-            accountName={account.nick_name} showRecords={id => setSearch({ view: 'records', job: id })} />
+            account={account} showRecords={id => setSearch({ view: 'records', job: id })} />
         </CapabilityGate>}
         {view === 'records' && <Publications path={path} canPublish={canPublish} publishedCapability={capabilities.data.publish}
-          accountName={account.nick_name} openJob={search.get('job') ?? undefined} onCloseJob={() => setSearch({ view: 'records' })} />}
+          account={account} openJob={search.get('job') ?? undefined} onCloseJob={() => setSearch({ view: 'records' })} />}
       </>}
     </div>
   </section>
