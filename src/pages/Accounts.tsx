@@ -7,6 +7,7 @@ import { authorizationType, claimAuthorization, notifyAuthorized, syncWeChatProf
 import { registrationPagePath } from '../lib/miniProgramRegistration'
 import { authorizerPath, wechatType, workspaceHome, workspacePath, type WeChatAccount, type WeChatAccountKind, type WorkspaceDetail } from '../lib/model'
 import { permissionName } from '../lib/permissionNames'
+import { oaEntryPath } from '../lib/oaEntry'
 import { useRequest } from '../lib/useRequest'
 import { Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools, useAutoRelease } from './AccountTools'
@@ -196,6 +197,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   const [profile, retry] = profileRequest
   const showPermissions = detail === 'permissions'
   const [permissions, refreshPermissions] = useRequest<{ func_ids: number[] }>(showPermissions ? `${path}/funcinfo` : null, { keepData: true })
+  const [oaEntry] = useRequest<{ enabled: boolean }>(profile.status === 'success' && profile.data.account_type === 1 && profile.data.auth_status === 1 ? `${path}/oa-entry` : null)
   const [expiry, setExpiry] = useState<string>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -233,8 +235,10 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
         title={canAuthorize ? '此账号的微信授权已失效。' : '此账号的微信授权已失效，请联系管理员重新授权。'}
         action={canAuthorize && <Button size="small" onClick={() => onReauthorize(row)}>重新授权</Button>} />}
       <section className="panel">
-        <PanelHeading title="账号信息" action={canAuthorize && row.auth_status === 1 &&
-          <SyncProfile tid={workspace.tenant_id} appid={appid} />} />
+        <PanelHeading title="账号信息" action={<Space>
+          {oaEntry.status === 'success' && oaEntry.data.enabled && <Link to={oaEntryPath({ tid: workspace.tenant_id, appid, page: 'overview' })}>进入公众号工作台</Link>}
+          {canAuthorize && row.auth_status === 1 && <SyncProfile tid={workspace.tenant_id} appid={appid} />}
+        </Space>} />
         <dl className="account-detail-fields">
           <div><dt>主体名称</dt><dd>{row.principal_name || '—'}</dd></div>
           <div><dt>AppID</dt><dd><Typography.Text className="account-detail-mono" copyable={{ text: row.appid }}>{row.appid}</Typography.Text></dd></div>

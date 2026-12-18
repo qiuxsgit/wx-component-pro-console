@@ -11,6 +11,8 @@ import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
 import type { RegistrationReturn } from './lib/miniProgramRegistration'
 import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
+import { readOAEntry } from './lib/oaEntry'
+import { OAEntry } from './pages/OAEntry'
 import { useRequest } from './lib/useRequest'
 import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWeChatAccounts } from './pages/Accounts'
 import { AccessKeys } from './pages/AccessKeys'
@@ -28,6 +30,10 @@ const ProjectDialog = lazy(() => import('./pages/projects/Projects').then(module
 const OfficialDraftEditor = lazy(() => import('./pages/officialContent/DraftEditor').then(module => ({ default: module.OfficialDraftEditor })))
 const profileRoute = 'settings/profile'
 const profilePath = `/${profileRoute}`
+
+function isOAEntry(path: string) {
+  return path.startsWith('/oa-entry?') && readOAEntry(path.slice('/oa-entry'.length)) !== null
+}
 
 export function logoutPrompt(pathname: string) {
   const menu = matchPath('/tenants/:tid/authorizers/:appid/menu', pathname)
@@ -73,12 +79,13 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
       setCallback(undefined)
       setRegistrationReturn(undefined)
       setBanner('登录已过期，请重新登录。')
-      const path = location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname
+      const path = isOAEntry(location.pathname + location.search) ? location.pathname + location.search
+        : location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname
       void navigate('/login', { replace: true, state: { returnTo: path } })
     }
     window.addEventListener('workspace-session-expired', expired)
     return () => window.removeEventListener('workspace-session-expired', expired)
-  }, [account, location.pathname, navigate])
+  }, [account, location.pathname, location.search, navigate])
 
   if (failure) return <div className="entry-main"><RequestError error={failure} retry={() => { setFailure(undefined); setLoad(value => value + 1) }} /></div>
   if (account === undefined) return <Loading />
@@ -86,7 +93,7 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
   const prompt = logoutPrompt(location.pathname)
   const requestedPath: unknown = location.state?.returnTo
   const returnTo = typeof requestedPath === 'string' && !requestedPath.includes('\\') &&
-    (requestedPath === profilePath || requestedPath === '/notifications' || requestedPath === '/invitations' ||
+    (requestedPath === profilePath || requestedPath === '/notifications' || requestedPath === '/invitations' || isOAEntry(requestedPath) ||
       /^\/tenants\/\d+(?:\/|$)/.test(requestedPath))
     ? requestedPath : '/'
 
@@ -121,6 +128,8 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
     <Route path="/login" element={account ? <Navigate to={returnTo} replace /> : <Auth key="login" page="login" account={null} onLogin={logIn} onReset={reset} banner={banner} />} />
     <Route path="/register" element={account ? <Navigate to={returnTo} replace /> : <Auth key="register" page="register" account={null} onLogin={logIn} onReset={reset} />} />
     <Route path="/password" element={<Auth key="password" page="password" account={account} onLogin={logIn} onReset={reset} />} />
+    <Route path="/oa-entry" element={account ? <OAEntry key={location.search} search={location.search} onExpired={() => reset('登录已过期，请重新登录。', location.pathname + location.search)} />
+      : <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />} />
     <Route path="/*" element={account ? <SignedIn key={account.account_id} account={account} callback={callback} registrationReturn={registrationReturn} onLogout={() => setLogout(true)}
       onNicknameChange={nickname => setAccount(current => current && { ...current, nickname })}
       onReauthenticate={message => reset(message, location.pathname)} /> :
