@@ -1,4 +1,8 @@
-.project-files { display: grid; height: max(480px, calc(100vh - 262px)); }
+.project-heading .project-avatar.ant-avatar { flex: none; margin: 0; }
+.project-heading .project-account { min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.project-heading button { cursor: pointer; font: inherit; border: 0; border-radius: 4px; color: var(--focus); background: var(--ant-color-primary-bg); }
+.project-account-list { display: grid; gap: 8px; max-height: 280px; overflow: auto; }
+.project-files { display: grid; height: max(480px, calc(100vh - 176px)); }
 .project-files > .panel { min-width: 0; min-height: 0; margin: 0; }
 .project-files > aside { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
 .project-commands { border-bottom: 1px solid var(--line); padding-bottom: 12px; }

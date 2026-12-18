@@ -1,10 +1,30 @@
 import { DownOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons'
-import { Button } from 'antd'
+import { Button, Popover } from 'antd'
 import { useState } from 'react'
-import { NavLink, useMatch } from 'react-router-dom'
-import type { WorkspaceDetail } from '../../lib/model'
-import { projectsPath, type ProjectsResult } from '../../lib/projects'
+import { Link, NavLink, useMatch } from 'react-router-dom'
+import { authorizerPath, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
+import { projectsPath, type Project, type ProjectsResult } from '../../lib/projects'
 import { ProjectIcon } from './ProjectIcon'
+
+export function ProjectHeading({ tid, project, accounts }: { tid: string; project: Project; accounts: WeChatAccount[] }) {
+  const links = project.appids.map(id => {
+    const account = accounts.find(a => a.appid === id)
+    return account ? <Link key={id} to={authorizerPath(tid, id)} title={id}>{account.nick_name || id}</Link> : <span key={id}>{id}</span>
+  })
+  return <div className="wechat-account-heading project-heading">
+    <ProjectIcon tid={tid} project={project} />
+    <div className="wechat-account-heading-text">
+      <div className="wechat-account-heading-title"><h1 title={project.name}>{project.name}</h1></div>
+      <div className="wechat-account-heading-id">
+        关联微信账号 <span className="project-account">{links[0] ?? '—'}</span>
+        {links.length > 1 && <Popover trigger="click" content={<div className="project-account-list">{links}</div>}>
+          <button type="button" aria-label="查看全部关联账号">+{links.length - 1}</button>
+        </Popover>}
+        <span aria-hidden>·</span><time dateTime={project.updated_at}>更新于 {new Date(project.updated_at).toLocaleString()}</time>
+      </div>
+    </div>
+  </div>
+}
 
 export function ProjectNavigation({ workspace, projects, reloadProjects, onCreate }: {
   workspace: WorkspaceDetail; projects: ProjectsResult; reloadProjects: () => void; onCreate: () => void

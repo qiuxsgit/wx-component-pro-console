@@ -22,7 +22,7 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
 .wechat-account-heading-avatar { display: grid; place-items: center; color: var(--ant-color-primary-text); background: var(--ant-color-primary-bg); font-weight: 650; }
 .wechat-account-heading-text { min-width: 0; }
 .wechat-account-heading-title, .wechat-account-heading-id { display: flex; gap: 6px; align-items: center; }
-.wechat-account-heading-title h1 { overflow: hidden; max-width: 300px; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+.wechat-account-heading-title h1 { overflow: hidden; max-width: 300px; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; line-height: 20px; }
 .wechat-account-heading-title .ant-tag { flex: none; margin: 0; font-size: 11px; line-height: 16px; padding-inline: 5px; }
 .wechat-account-heading-id, .wechat-account-heading-id .ant-typography { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .wechat-account-heading-id .ant-typography { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }

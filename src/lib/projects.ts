@@ -109,11 +109,19 @@ export function assignMembers(tid: string, project: Versioned, member_ids: strin
   })
 }
 
-export type NodeFields = Omit<ProjectNode, 'id' | 'updated_at' | 'version'> & Partial<Versioned>
-export function saveNode(tid: string, pid: string, { id, parent_id, name, kind, version, text, image }: NodeFields) {
+type DropLocation = { parent_id: string; position?: Versioned & { side: 'before' | 'after' } }
+
+export function dropLocation(target: ProjectNode | undefined, offset: number): DropLocation | null {
+  if (!target) return offset === 0 ? { parent_id: '0' } : null
+  if (!offset) return target.kind === 'dir' ? { parent_id: target.id } : null
+  return { parent_id: target.parent_id, position: { id: target.id, version: target.version, side: offset < 0 ? 'before' : 'after' } }
+}
+
+export type NodeFields = Omit<ProjectNode, 'id' | 'updated_at' | 'version' | 'parent_id'> & Partial<Versioned> & DropLocation
+export function saveNode(tid: string, pid: string, { id, parent_id, name, kind, version, text, image, position }: NodeFields) {
   const path = nodesPath(tid, pid)
   return api<Versioned>(id ? `${path}/${id}` : path, {
-    method: id ? 'PUT' : 'POST', body: { parent_id, name, kind, version, text, image },
+    method: id ? 'PUT' : 'POST', body: { parent_id, name, kind, version, text, image, position },
   })
 }
 

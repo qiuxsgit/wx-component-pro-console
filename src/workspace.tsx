@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { AccountNavigation } from './AccountNavigation'
 import { projectsPath, type Project } from './lib/projects'
-import { ProjectNavigation } from './pages/projects/ProjectNavigation'
+import { ProjectHeading, ProjectNavigation } from './pages/projects/ProjectNavigation'
 import { Workbench } from './pages/Workbench'
 import { WorkspaceCredits } from './WorkspaceCredits'
 import { api, ApiError, errorText } from './lib/api'
@@ -271,7 +271,8 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
       </Dropdown>
       <RightOutlined className="top-bar-caret" aria-hidden />
       {profile.status === 'success' ? <WeChatAccountHeading account={profile.data} /> :
-        <span className="workspace-route">{label}{selectedProject && <> / {selectedProject.name}</>}</span>}
+        selectedProject ? <ProjectHeading tid={tid} project={selectedProject} accounts={accountRows} /> :
+        <span className="workspace-route">{label}</span>}
       <div className="top-bar-actions">
       {detail.status === 'success' && <WorkspaceCredits workspaceId={tid} name={workspaceName} />}
       <NotificationTrigger to={`${base}/notifications`} />

@@ -2,10 +2,10 @@
 import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
-import { assignMembers, listProjects, listNodes, readNode, projectPath, moveError, saveNode, saveToken, saveProject, type ProjectNode } from '../../lib/projects'
+import { assignMembers, listProjects, listNodes, readNode, projectPath, dropLocation, moveError, saveNode, saveToken, saveProject, type ProjectNode } from '../../lib/projects'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
-import { ProjectNavigation } from './ProjectNavigation'
+import { ProjectHeading, ProjectNavigation } from './ProjectNavigation'
 import { Projects } from './Projects'
 import { PersonalSettings } from '../Profile'
 import { Files, Markdown, deleteImpact, uploadFields } from './Files'
@@ -51,6 +51,15 @@ it('移动用原版本和稳定 ID，只提交元数据', async () => {
   await saveNode('12', pid, { ...file, parent_id: '0' })
   expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/projects/' + pid + '/nodes/' + file.id, expect.objectContaining({
     method: 'PUT', body: JSON.stringify({ parent_id: '0', name: file.name, kind: 'text', version: 5 }),
+  }))
+})
+
+it('拖到文件之间按目标 ID 和版本定位，不提交正文', async () => {
+  const fetcher = mockApi({ id: file.id, version: 6 })
+  const position = { id: '9007199254740997', version: 3, side: 'before' as const }
+  await saveNode('12', pid, { ...file, position })
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/projects/' + pid + '/nodes/' + file.id, expect.objectContaining({
+    method: 'PUT', body: JSON.stringify({ parent_id: dir.id, name: file.name, kind: 'text', version: 5, position }),
   }))
 })
 
@@ -231,7 +240,7 @@ it('资料树单独滚动，目录保留完整名称，搜索文件单列父路�
   } finally { await cleanup() }
 })
 
-it.each([[1120, 320, 444], [1440, 374, 620], [1920, 527, 620]])('%i px 只读资料库支持按键调宽，双击恢复初始宽度', async (viewport, initial, maximum) => {
+it.each([[1120, 320, 444], [1440, 340, 620], [1920, 340, 620]])('%i px 资料库默认宽度不超过 340px，支持按键调宽和双击复位', async (viewport, initial, maximum) => {
   mockApi({ items: [] })
   const { host, cleanup } = await mount(<Files project={sample} tid="12" editable={false} />, viewport)
   try {
@@ -276,6 +285,7 @@ it('直达项目档案仅按字符串项目 ID 读取档案，六项只读', asy
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/projects/' + pid + '/profile', expect.anything())
     expect(host.querySelectorAll('.project-profile-grid > section')).toHaveLength(6)
+    expect(host.querySelector('.page-heading')).toBeNull()
     expect(host.textContent).toContain('已填写 1 / 6')
     expect(host.textContent).toContain('随手记账')
     expect(host.textContent).not.toContain('编辑档案')
@@ -372,4 +382,24 @@ it('新建资料后刷新共享项目列表和最近更新时间', async () => {
     await act(async () => dialogButton('保存').click())
     expect(onSaved).toHaveBeenCalledTimes(1)
   } finally { await cleanup() }
+})
+
+it('文件前后插入沿用目标的父目录，拖到目录本身则移入该目录', () => {
+  expect(dropLocation(file, -1)).toEqual({ parent_id: dir.id, position: { id: file.id, version: file.version, side: 'before' } })
+  expect(dropLocation(file, 1)?.position?.side).toBe('after')
+  expect(dropLocation(dir, 0)).toEqual({ parent_id: dir.id })
+  expect(dropLocation(undefined, 0)).toEqual({ parent_id: '0' })
+  expect(dropLocation(undefined, 1)).toBeNull()
+  expect(dropLocation(file, 0)).toBeNull()
+})
+
+it('顶栏显示项目身份、更新时间和可访问的关联账号链接', () => {
+  const page = renderToStaticMarkup(<MemoryRouter><ProjectHeading tid="12"
+    project={{ ...sample, updated_at: '2026-12-18T11:40:35Z' }}
+    accounts={[{ appid: 'wx123', nick_name: '关联账号', head_img: '', account_type: 2, auth_status: 1 }]} />
+  </MemoryRouter>)
+  expect(page).toContain('下单前')
+  expect(page).toContain('更新于')
+  expect(page).toContain('href="/tenants/12/authorizers/wx123"')
+  expect(page).toContain('关联账号')
 })

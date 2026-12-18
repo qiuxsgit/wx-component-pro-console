@@ -3,7 +3,7 @@ import { Alert, Button, Flex, Form, Input, Modal, Select, Space, Table, Tabs, Ty
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { focusFormError } from '../../lib/accountForms'
 import { errorText } from '../../lib/api'
-import { authorizerPath, roleLabels, workspacePath, type Role, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
+import { roleLabels, workspacePath, type Role, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
 import { assignMembers, projectsPath, readProjectFile, saveProject, type Project, type ProjectFields, type ProjectsResult } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, PageHeading, RequestError } from '../../ui'
@@ -100,18 +100,13 @@ export function Projects({ workspace, accounts, projects: result, reloadProjects
   }
 
   return <>
-    <PageHeading title={selected ? <><ProjectIcon tid={tid} project={selected} />{selected.name}</> : '项目'}
-      subtitle={selected && <Flex gap={8} align="center" wrap>
-        关联微信账号 {selected.appids.length ? selected.appids.map(id => names.has(id) ?
-          <Link key={id} to={authorizerPath(tid, id)} title={id}>{names.get(id)}</Link> : <span key={id}>{id}</span>) : '—'}
-        <span>更新于 {new Date(selected.updated_at).toLocaleString()}</span>
-      </Flex>} action={selected ? actions(selected) : can('create') &&
-        <Button type="primary" onClick={() => setAction({ kind: 'create' })}>新建项目</Button>} />
+    {!pid && <PageHeading title="项目" action={can('create') &&
+      <Button type="primary" onClick={() => setAction({ kind: 'create' })}>新建项目</Button>} />}
     {!can('read') ? <Alert type="info" showIcon title={notice + '你还没有查看项目的权限，请联系所有者。'} /> :
       result.status === 'error' ? <RequestError error={result.error} retry={reload} /> : result.status === 'loading' ? <Loading /> :
       pid ? (selected ? <>
         <Tabs activeKey={profile ? 'profile' : 'library'} onChange={tab => setQuery(tab === 'profile' ? { tab } : {})}
-          tabBarExtraContent={<Link to={path}>返回项目列表</Link>}
+          tabBarExtraContent={<Space size={16}>{actions(selected)}<Link to={path}>返回项目列表</Link></Space>}
           items={[{ key: 'library', label: '项目资料库' }, { key: 'profile', label: '项目档案' }]} />
         {profile ? <ProjectProfileTab key={pid} tid={tid} pid={pid} editable={can('edit')} revision={selected.version} onSaved={reload} /> :
           <Files key={pid} onSaved={reload} tid={tid} project={selected} editable={can('edit')} />}

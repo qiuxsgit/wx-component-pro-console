@@ -5,7 +5,7 @@ import { marked } from 'marked'
 import { useCallback, useEffect, useRef, useState, type Key, type ReactNode } from 'react'
 import { focusFormError } from '../../lib/accountForms'
 import { api, ApiError, errorText } from '../../lib/api'
-import { readProjectFile, matchesTree, moveError, nodesPath, projectPath, saveNode, type NodeFields, type Project, type ProjectNode } from '../../lib/projects'
+import { readProjectFile, matchesTree, dropLocation, moveError, nodesPath, projectPath, saveNode, type NodeFields, type Project, type ProjectNode } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
 import './projects.css'
@@ -143,7 +143,8 @@ function LibraryPanes({ children: [directory, reader] }: { children: [ReactNode,
   const [available, setAvailable] = useState(0)
   const [custom, setCustom] = useState<number>()
   const maximum = available ? Math.min(620, available - 392 - 12) : 620
-  const width = Math.max(320, Math.min(maximum, custom ?? Math.round(available * 0.32)))
+  const defaultWidth = Math.min(340, Math.round(available * 0.32))
+  const width = Math.max(320, Math.min(maximum, custom ?? defaultWidth))
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setAvailable(entry.contentRect.width))
@@ -186,7 +187,6 @@ export function Files({ project, tid, editable, onSaved }: { project: Project; t
   const [action, setAction] = useState<Action>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const dragging = useRef<ProjectNode | undefined>(undefined)
   const input = useRef<HTMLInputElement>(null)
   const replacement = useRef<HTMLInputElement>(null)
   const node = nodes.find(n => n.id === selected)
@@ -214,16 +214,28 @@ export function Files({ project, tid, editable, onSaved }: { project: Project; t
     reload()
     onSaved?.()
   }
-  async function move(id: string, target: string) {
+  async function move(id: string, target: string, offset: number) {
     const source = nodes.find(n => n.id === id)
-    if (!source || source.parent_id === target || busy) return
-    const warning = moveError(nodes, source, target)
+    const destination = dropLocation(nodes.find(n => n.id === target), offset)
+    if (!source || !destination || id === target || busy) return
+    const { parent_id, position } = destination
+    if (source.parent_id === parent_id) {
+      if (!position) return
+      const siblings = nodes.filter(n => n.parent_id === parent_id)
+      if (siblings.indexOf(source) === siblings.findIndex(n => n.id === target) + offset) return
+    }
+    const warning = moveError(nodes, source, parent_id)
     if (warning) return setError(warning)
     setBusy(true)
     try {
-      await saveNode(tid, project.id, { ...source, parent_id: target })
-      saved(id, target)
-    } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+      await saveNode(tid, project.id, { ...source, ...destination })
+      saved(id, parent_id)
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 409) {
+        refresh()
+        setError('目录已变更或存在同名资料，请核对后重新拖动。')
+      } else setError(errorText(e))
+    } finally { setBusy(false) }
   }
   const upload = useCallback(async (item: File, replace?: ProjectNode) => {
     setBusy(true)
@@ -289,16 +301,16 @@ export function Files({ project, tid, editable, onSaved }: { project: Project; t
                 titleRender={item => item.key === activeKey ?
                   <Tooltip open title={String(item.title)} placement="topLeft"><span>{String(item.title)}</span></Tooltip> : String(item.title)}
                 selectedKeys={[selected]} onSelect={(_, info) => select(String(info.node.key))}
-                draggable={editable && { nodeDraggable: n => n.key !== '0' }}
-                allowDrop={({ dropPosition }) => dropPosition === 0}
-                onDragStart={({ node }) => { dragging.current = nodes.find(n => n.id === node.key) }}
-                onDragEnter={({ node: target }) => {
-                  if (dragging.current) setError(moveError(nodes, dragging.current, String(target.key)))
-                }}
-                onDrop={({ dragNode, node: target }) => void move(String(dragNode.key), String(target.key))} />}
+                draggable={editable && !busy && { nodeDraggable: n => n.key !== '0' }}
+                allowDrop={({ dropNode, dropPosition }) => dropPosition === 0 ? !dropNode.isLeaf : dropNode.key !== '0'}
+                onDrop={({ dragNode, node: target, dropPosition }) => {
+                  // Ant Design reports the sibling index plus -1 (before), 0 (inside) or 1 (after).
+                  const offset = dropPosition - Number(target.pos.split('-').at(-1))
+                  void move(String(dragNode.key), String(target.key), offset)
+                }} />}
           </div>}
       </div>
-      {editable && <span className="subtle">拖到目录上可移动资料，不能移入自身或子目录。支持粘贴 JPG、PNG 图片。</span>}
+      {editable && <span className="subtle">拖到行间调整顺序，拖到目录上移入。支持粘贴 JPG、PNG 图片。</span>}
     </aside>
     <div className="panel project-reader">
       <Flex gap={8} vertical>
