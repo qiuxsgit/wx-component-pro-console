@@ -1,9 +1,9 @@
 import { Alert, Button } from 'antd'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { authorizerPath } from '../lib/model'
-import { isOAOperation, oaPagePath, oaQuery, readOAEntry } from '../lib/oaEntry'
+import { oaPagePath, oaQuery, readOAEntry } from '../lib/oaEntry'
 import { Loading } from '../ui'
 
 function completeHandoff(origin: string, state: string, code: string, query: string) {
@@ -25,7 +25,6 @@ function completeHandoff(origin: string, state: string, code: string, query: str
 
 export function OAEntry({ search, onExpired }: { search: string; onExpired: () => void }) {
   const [failure, setFailure] = useState('')
-  const navigate = useNavigate()
   const target = readOAEntry(search)
   useEffect(() => {
     const target = readOAEntry(search)
@@ -37,10 +36,6 @@ export function OAEntry({ search, onExpired }: { search: string; onExpired: () =
       if (signal.aborted) return
       const { tid, appid, page, state, challenge } = target
       if (!result.enabled) {
-        if (!state && isOAOperation(page)) {
-          const route = page === 'editor' ? 'content/editor' : page
-          return navigate(`${authorizerPath(tid, appid)}/${route}${target.query ?? ''}`, { replace: true })
-        }
         return setFailure('当前环境尚未接入公众号工作台。')
       }
       const origin = result.oa_origin
@@ -70,7 +65,7 @@ export function OAEntry({ search, onExpired }: { search: string; onExpired: () =
       else setFailure(errorText(error))
     })
     return () => controller.abort()
-  }, [search, onExpired, navigate])
+  }, [search, onExpired])
 
   const message = target ? failure : '公众号工作台链接无效。请从微信账号详情重新进入。'
   if (!message) return <Loading />

@@ -35,10 +35,10 @@ async function renderEntry(search: string) {
   return text
 }
 
-it('未接入 OA 时工作台快捷入口仍可访问原图文页和编辑器', async () => {
+it('未接入 OA 时不再回退到已下线的图文入口', async () => {
   vi.mocked(api).mockResolvedValue({ enabled: false })
-  expect(await renderEntry('?tid=8&appid=wx&page=editor')).toBe('/tenants/8/authorizers/wx/content/editor')
-  expect(await renderEntry('?tid=8&appid=wx&page=content&view=materials')).toBe('/tenants/8/authorizers/wx/content?view=materials')
+  expect(await renderEntry('?tid=8&appid=wx&page=editor')).toContain('尚未接入公众号工作台')
+  expect(await renderEntry('?tid=8&appid=wx&page=content&view=materials')).toContain('尚未接入公众号工作台')
 })
 
 it('跨域仅在完成表单追加当前工作空间、账号和页面的查询，签发后清理', async () => {

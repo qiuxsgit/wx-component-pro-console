@@ -253,18 +253,14 @@ it.each([['wx-official', 'privacy'], ['wx-mini', 'dispatch'], ['wx-mini', 'unkno
   },
 )
 
-it('officialMenu 仅在公众号内容管理后展示', () => {
-  const page = renderDetail('wx-official')
-  expect(page.indexOf('自定义菜单')).toBeGreaterThan(page.indexOf('内容管理'))
+it('未启用公众号工作台时不挂载旧的运营页面', () => {
+  expect(renderDetail('wx-official')).not.toContain('自定义菜单')
   expect(renderDetail('wx-mini', 'menu')).not.toContain('自定义菜单')
-})
-
-it('仅公众号展示自动回复，分配成员可测试，管理权限可写', () => {
   expect(renderDetail('wx-mini', 'auto-reply')).not.toContain('自动回复')
-  const page = renderDetail('wx-official', 'auto-reply')
-  for (const text of ['自动回复', '营业时间', '开门', '上午九点', '测试匹配', '事件转发']) expect(page).toContain(text)
+  const page = renderDetail('wx-official', 'auto-reply', ['oa.reply.manage'])
+  expect(page).toContain('尚未接入公众号工作台')
   expect(page).not.toContain('新建规则')
-  expect(renderDetail('wx-official', 'auto-reply', ['oa.reply.manage'])).toContain('新建规则')
+  expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-official/auto-reply')
 })
 
 it('服务类目展示驳回原因与主营指引，按权限和审核状态开放操作', () => {

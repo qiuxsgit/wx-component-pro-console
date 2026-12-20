@@ -10,7 +10,7 @@ import { WorkspaceCredits } from './WorkspaceCredits'
 import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
 import type { RegistrationReturn } from './lib/miniProgramRegistration'
-import { authorizerPath, workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
+import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
 import { oaEntryPath, readOAEntry } from './lib/oaEntry'
 import { OAEntry } from './pages/OAEntry'
 import { useRequest } from './lib/useRequest'
@@ -27,7 +27,6 @@ import { AccountIdentity, Brand, FollowWeChat, Loading, NotificationTrigger, Req
 
 const Projects = lazy(() => import('./pages/projects/Projects').then(module => ({ default: module.Projects })))
 const ProjectDialog = lazy(() => import('./pages/projects/Projects').then(module => ({ default: module.ProjectDialog })))
-const OfficialDraftEditor = lazy(() => import('./pages/officialContent/DraftEditor').then(module => ({ default: module.OfficialDraftEditor })))
 const profileRoute = 'settings/profile'
 const profilePath = `/${profileRoute}`
 
@@ -217,8 +216,6 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const accountMatch = useMatch('/tenants/:tid/authorizers/:appid/:detail?')
   const editorMatch = useMatch('/tenants/:tid/authorizers/:appid/content/editor')
   const editorAppID = editorMatch?.params.appid
-  const [editorEntry, retryEditorEntry] = useRequest<{ enabled: boolean }>(editorAppID && detail.status === 'success'
-    ? `${authorizerPath(tid, editorAppID)}/oa-entry` : null)
   const appid = accountMatch?.params.appid === 'return' ? undefined : accountMatch?.params.appid
   const profileRequest = useWeChatAccount(tid, detail.status === 'success' ? appid : undefined)
   const [profile] = profileRequest
@@ -258,10 +255,8 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
 
   if (editorAppID) {
     if (detail.status === 'error') return <main className="work-main"><RequestError error={detail.error} retry={refresh} /></main>
-    if (detail.status === 'loading' || editorEntry.status === 'loading') return <Loading />
-    if (editorEntry.status === 'error') return <RequestError error={editorEntry.error} retry={retryEditorEntry} />
-    if (editorEntry.data.enabled) return <Navigate replace to={oaEntryPath({ tid, appid: editorAppID, page: 'editor', query: location.search })} />
-    return <Suspense fallback={<Loading />}><OfficialDraftEditor workspace={detail.data} appid={editorAppID} /></Suspense>
+    if (detail.status === 'loading') return <Loading />
+    return <Navigate replace to={oaEntryPath({ tid, appid: editorAppID, page: 'editor', query: location.search })} />
   }
 
   return <div className={collapsed ? 'workspace-layout collapsed' : 'workspace-layout'}>

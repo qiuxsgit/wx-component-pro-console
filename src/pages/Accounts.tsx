@@ -14,9 +14,6 @@ import { AccountTools, useAutoRelease } from './AccountTools'
 import { MPCategories } from './MPCategories'
 import { LegacyMPSettingsNotice, PrivacySettings } from './MPSettings'
 import { ScanCode } from './ScanCode'
-import { AutoReply } from './AutoReply'
-import { MenuPage } from './officialMenu/MenuPage'
-import { OfficialContentPage } from './officialContent/ContentPage'
 
 const authorizationCards = [
   { kind: '小程序', Icon: AppstoreAddOutlined },
@@ -222,7 +219,6 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
     { key: 'content', label: '内容管理' }, { key: 'menu', label: '自定义菜单' }, { key: 'auto-reply', label: '自动回复' },
   ] as const
   const items = [{ key: 'overview', label: '账号概览' },
-    ...(row.account_type === 1 && !oaEnabled && oaEntry.status === 'success' ? operations : []),
     ...(row.account_type === 2 ? [
       { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
     ] : []),
@@ -235,7 +231,8 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
       <RequestError error={oaEntry.error} retry={retryEntry} />
       <Link to={path}>返回账号概览</Link>
     </>
-    if (oaEnabled) return <Navigate replace to={oaEntryPath({ tid: workspace.tenant_id, appid, page: detail, query: search })} />
+    if (!oaEnabled) return <Alert type="info" showIcon title="当前环境尚未接入公众号工作台。" action={<Link to={path}>返回账号概览</Link>} />
+    return <Navigate replace to={oaEntryPath({ tid: workspace.tenant_id, appid, page: detail, query: search })} />
   }
   async function refreshToken() {
     setBusy(true)
@@ -272,9 +269,6 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
         {canRefresh && <div className="account-action-feedback" role="status">{error && <span className="account-action-error">{error}</span>}</div>}
       </section>}
     </>}
-    {selection === 'auto-reply' && <AutoReply key={path} workspace={workspace} account={row} />}
-    {selection === 'menu' && <MenuPage key={path} workspace={workspace} account={row} onReauthorize={() => onReauthorize(row)} />}
-    {selection === 'content' && <OfficialContentPage workspace={workspace} account={row} onReauthorize={() => onReauthorize(row)} />}
     {selection === 'categories' && (row.auth_status !== 1
       ? <Alert type="warning" showIcon title="此小程序的授权已失效，请重新授权后管理服务类目。"
           action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
