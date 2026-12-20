@@ -7,7 +7,7 @@ import { ApiError, errorText, getSiteBrand } from './lib/api'
 import { wechatType, type Account, type WeChatAccount } from './lib/model'
 
 type WeChatInfo = { url: string; name: string; guide: string }
-const defaultBrand: { name: string; icon: string; publicURL?: string; wechat?: WeChatInfo } = { name: '微信工作台', icon: brand }
+const defaultBrand: { name: string; icon: string; publicURL?: string; mcpOrigin?: string; wechat?: WeChatInfo } = { name: '微信工作台', icon: brand }
 const BrandContext = createContext(defaultBrand)
 
 export function BrandProvider({ children }: { children: ReactNode }) {
@@ -19,7 +19,7 @@ export function BrandProvider({ children }: { children: ReactNode }) {
     void getSiteBrand(signal).then(settings => {
       if (signal.aborted) return
       const name = settings.platform_name || defaultBrand.name
-      setSiteBrand({ name, icon: defaultBrand.icon, publicURL: settings.public_url })
+      setSiteBrand({ name, icon: defaultBrand.icon, publicURL: settings.public_url, mcpOrigin: settings.project_mcp_origin || settings.console_url })
       function loadImage(url: string | null, apply: (src: string) => void) {
         if (!url) return
         const image = new Image()

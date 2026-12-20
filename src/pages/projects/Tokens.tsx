@@ -4,7 +4,7 @@ import { focusFormError } from '../../lib/accountForms'
 import { api, errorText } from '../../lib/api'
 import { projectsPath, saveToken, tokensPath, type Project, type ProjectToken, type TokenFields } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
-import { RequestError } from '../../ui'
+import { RequestError, useBrand } from '../../ui'
 
 type Action = { kind: 'issue' } | { kind: 'edit' | 'revoke'; token: ProjectToken }
 const titles = { issue: '签发令牌', edit: '编辑授权', revoke: '吊销令牌' }
@@ -59,6 +59,7 @@ function TokenDialog({ tid, action, projects, close, saved }: {
 }
 
 export function Tokens({ tid, canRead }: { tid: string; canRead: boolean }) {
+  const { mcpOrigin } = useBrand()
   const [tokens, reload] = useRequest<{ items: ProjectToken[] }>(tokensPath(tid))
   const [result, retry] = useRequest<{ items: Project[] }>(canRead ? projectsPath(tid) : null)
   const [action, setAction] = useState<Action>()
@@ -66,7 +67,7 @@ export function Tokens({ tid, canRead }: { tid: string; canRead: boolean }) {
   const projects = result.status === 'success' ? result.data.items : []
   const projectNames = new Map(projects.map(p => [p.id, p.name]))
   return <section className="table-panel">
-    <div className="table-tools"><Space>MCP 地址<Typography.Text copyable>{window.location.origin}/api/v1/mcp</Typography.Text></Space>
+    <div className="table-tools"><Space>MCP 地址<Typography.Text copyable>{mcpOrigin || window.location.origin}/api/v1/mcp</Typography.Text></Space>
       <Button type="primary" onClick={() => setAction({ kind: 'issue' })}>签发令牌</Button></div>
     <div className="table-tools subtle">仅列出你在当前工作空间的个人令牌。客户端使用 Bearer 令牌连接，不能使用微信访问密钥。</div>
     {result.status === 'error' && <RequestError error={result.error} retry={retry} />}

@@ -77,6 +77,14 @@ server {
         try_files /index.html =404;
     }
 
+    location = /oa-entry {
+        access_log off;
+        error_log /dev/null crit;
+        add_header Cache-Control no-store always;
+        add_header Referrer-Policy strict-origin always;
+        try_files /index.html =404;
+    }
+
     location /assets/ {
         try_files $uri =404;
     }

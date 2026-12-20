@@ -6,6 +6,23 @@ import { authorizerPath } from '../lib/model'
 import { oaPagePath, readOAEntry } from '../lib/oaEntry'
 import { Loading } from '../ui'
 
+function completeHandoff(origin: string, state: string, code: string) {
+  if (!/^[a-f0-9]{64}$/.test(code)) throw new Error('登录凭证无效，请从微信账号详情重新进入。')
+  const form = document.createElement('form')
+  form.method = 'post'
+  form.action = `${origin}/api/oa/v1/handoff/complete`
+  for (const [name, value] of Object.entries({ state, code })) {
+    const field = document.createElement('input')
+    field.type = 'hidden'
+    field.name = name
+    field.value = value
+    form.append(field)
+  }
+  document.body.append(form)
+  form.submit()
+  form.remove()
+}
+
 export function OAEntry({ search, onExpired }: { search: string; onExpired: () => void }) {
   const [failure, setFailure] = useState('')
   const target = readOAEntry(search)
@@ -13,10 +30,25 @@ export function OAEntry({ search, onExpired }: { search: string; onExpired: () =
     const target = readOAEntry(search)
     if (!target) return
     const controller = new AbortController()
-    void api<{ enabled: boolean }>(`${authorizerPath(target.tid, target.appid)}/oa-entry`, { signal: controller.signal }).then(result => {
-      if (controller.signal.aborted) return
-      if (result.enabled) window.location.replace(oaPagePath(target))
-      else setFailure('当前环境尚未接入公众号工作台。')
+    const path = `${authorizerPath(target.tid, target.appid)}/oa-entry` as const
+    const { signal } = controller
+    void api<{ enabled: boolean; oa_origin?: string }>(path, { signal }).then(async result => {
+      if (signal.aborted) return
+      if (!result.enabled) return setFailure('当前环境尚未接入公众号工作台。')
+      const origin = result.oa_origin
+      if (!origin) return window.location.replace(oaPagePath(target))
+      if (!origin.startsWith('https://') || new URL(origin).origin !== origin || origin === window.location.origin) {
+        return setFailure('公众号工作台地址配置错误，请联系管理员。')
+      }
+      const { tid, appid, page, state, challenge } = target
+      if (!state || !challenge) {
+        window.location.replace(`${origin}/api/oa/v1/handoff/start?${new URLSearchParams({ tid, appid, page })}`)
+        return
+      }
+      const { code } = await api<{ code: string }>(path, {
+        signal, method: 'POST', headers: { 'X-Workspace-Request': '1' }, body: { state, challenge, page },
+      })
+      if (!signal.aborted) completeHandoff(origin, state, code)
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return
       if (error instanceof ApiError && error.code === 401) onExpired()

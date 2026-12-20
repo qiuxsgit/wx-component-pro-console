@@ -14,3 +14,14 @@ describe('公众号工作台中转', () => {
     '?tid=42&appid=wx&page=overview&returnUrl=https://other.example',
   ])('拒绝无效中转 %s', search => expect(readOAEntry(search)).toBeNull())
 })
+
+it('跨域回跳只接受完整且唯一的浏览器挑战', () => {
+  const state = 'a'.repeat(64), challenge = 'b'.repeat(64)
+  const base = '?tid=42&appid=wx_test&page=docs'
+  const search = `${base}&state=${state}&challenge=${challenge}`
+  expect(readOAEntry(search)).toEqual({ tid: '42', appid: 'wx_test', page: 'docs', state, challenge })
+  expect(readOAEntry(`${base}&state=${state}`)).toBeNull()
+  expect(readOAEntry(`${search}&state=${state}`)).toBeNull()
+  expect(readOAEntry(`${search}&url=https://other.example`)).toBeNull()
+  expect(readOAEntry(`${base}&state=x&challenge=${challenge}`)).toBeNull()
+})
