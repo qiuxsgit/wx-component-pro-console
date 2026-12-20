@@ -25,3 +25,24 @@ it('跨域回跳只接受完整且唯一的浏览器挑战', () => {
   expect(readOAEntry(`${search}&url=https://other.example`)).toBeNull()
   expect(readOAEntry(`${base}&state=x&challenge=${challenge}`)).toBeNull()
 })
+
+it.each([
+  ['content', 'view=records&job=9007199254740993'], ['content', 'view=wechat-drafts'],
+  ['content', 'view=materials'], ['content', 'view=drafts'], ['editor', 'draft_id=9007199254740995'],
+  ['editor', 'media_id=MM_a-B1'], ['editor', ''], ['menu', ''], ['auto-reply', ''],
+] as const)('同源登录恢复 %s %s 的业务参数', (page, params) => {
+  const query = params ? '?' + params : ''
+  const path = oaEntryPath({ tid: '42', appid: 'wx', page, query })
+  const target = readOAEntry(path.slice('/oa-entry'.length))
+  expect(target).toBeTruthy()
+  expect(oaPagePath(target!)).toBe('/oa/tenants/42/authorizers/wx/' + page + query)
+})
+
+it.each([
+  'content&view=records&job=0', 'content&view=materials&job=3', 'content&view=records&view=drafts',
+  'content&view=unknown', 'content&draft_id=3', 'editor&media_id=..%2f', 'editor&draft_id=9223372036854775808',
+  'editor&draft_id=1&media_id=x', 'editor&draft_id=1&code=abc', 'menu&url=abc',
+  'editor&draft_id=3&state=' + 'a'.repeat(64) + '&challenge=' + 'b'.repeat(64),
+])('拒绝不属于目标页面的参数 %s', page => {
+  expect(readOAEntry('?tid=42&appid=wx&page=' + page)).toBeNull()
+})

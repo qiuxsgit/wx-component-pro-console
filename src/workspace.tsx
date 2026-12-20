@@ -10,8 +10,8 @@ import { WorkspaceCredits } from './WorkspaceCredits'
 import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
 import type { RegistrationReturn } from './lib/miniProgramRegistration'
-import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
-import { readOAEntry } from './lib/oaEntry'
+import { authorizerPath, workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
+import { oaEntryPath, readOAEntry } from './lib/oaEntry'
 import { OAEntry } from './pages/OAEntry'
 import { useRequest } from './lib/useRequest'
 import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWeChatAccounts } from './pages/Accounts'
@@ -33,6 +33,17 @@ const profilePath = `/${profileRoute}`
 
 function isOAEntry(path: string) {
   return path.startsWith('/oa-entry?') && readOAEntry(path.slice('/oa-entry'.length)) !== null
+}
+
+function loginReturnPath(pathname: string, search: string) {
+  if (isOAEntry(pathname + search)) return pathname + search
+  if (pathname.endsWith('/authorizers/return')) return '/'
+  const match = matchPath('/tenants/:tid/authorizers/:appid/content/:action?', pathname)
+  const { tid, appid, action } = match?.params ?? {}
+  if (tid && appid && (!action || action === 'editor')) {
+    return oaEntryPath({ tid, appid, page: action ? 'editor' : 'content', query: search })
+  }
+  return pathname
 }
 
 export function logoutPrompt(pathname: string) {
@@ -79,8 +90,7 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
       setCallback(undefined)
       setRegistrationReturn(undefined)
       setBanner('登录已过期，请重新登录。')
-      const path = isOAEntry(location.pathname + location.search) ? location.pathname + location.search
-        : location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname
+      const path = loginReturnPath(location.pathname, location.search)
       void navigate('/login', { replace: true, state: { returnTo: path } })
     }
     window.addEventListener('workspace-session-expired', expired)
@@ -133,7 +143,7 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
     <Route path="/*" element={account ? <SignedIn key={account.account_id} account={account} callback={callback} registrationReturn={registrationReturn} onLogout={() => setLogout(true)}
       onNicknameChange={nickname => setAccount(current => current && { ...current, nickname })}
       onReauthenticate={message => reset(message, location.pathname)} /> :
-      <Navigate to="/login" replace state={{ returnTo: location.pathname.endsWith('/authorizers/return') ? '/' : location.pathname }} />} />
+      <Navigate to="/login" replace state={{ returnTo: loginReturnPath(location.pathname, location.search) }} />} />
   </Routes>
     <Modal centered title="退出登录" open={logout} onCancel={() => { if (loggingOut) return; setLogout(false); setLogoutError('') }} onOk={() => void signOut()}
       confirmLoading={loggingOut} okText="退出登录" cancelText={prompt.cancelText} cancelButtonProps={{ disabled: loggingOut }}>
@@ -206,6 +216,9 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const navigate = useNavigate()
   const accountMatch = useMatch('/tenants/:tid/authorizers/:appid/:detail?')
   const editorMatch = useMatch('/tenants/:tid/authorizers/:appid/content/editor')
+  const editorAppID = editorMatch?.params.appid
+  const [editorEntry, retryEditorEntry] = useRequest<{ enabled: boolean }>(editorAppID && detail.status === 'success'
+    ? `${authorizerPath(tid, editorAppID)}/oa-entry` : null)
   const appid = accountMatch?.params.appid === 'return' ? undefined : accountMatch?.params.appid
   const profileRequest = useWeChatAccount(tid, detail.status === 'success' ? appid : undefined)
   const [profile] = profileRequest
@@ -243,10 +256,12 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const changed = () => { refresh(); reload() }
   const accountRemoved = () => { refreshAccounts(); void navigate(workspaceHome(tid), { replace: true }) }
 
-  if (editorMatch?.params.appid) {
+  if (editorAppID) {
     if (detail.status === 'error') return <main className="work-main"><RequestError error={detail.error} retry={refresh} /></main>
-    if (detail.status === 'loading') return <Loading />
-    return <Suspense fallback={<Loading />}><OfficialDraftEditor workspace={detail.data} appid={editorMatch.params.appid} /></Suspense>
+    if (detail.status === 'loading' || editorEntry.status === 'loading') return <Loading />
+    if (editorEntry.status === 'error') return <RequestError error={editorEntry.error} retry={retryEditorEntry} />
+    if (editorEntry.data.enabled) return <Navigate replace to={oaEntryPath({ tid, appid: editorAppID, page: 'editor', query: location.search })} />
+    return <Suspense fallback={<Loading />}><OfficialDraftEditor workspace={detail.data} appid={editorAppID} /></Suspense>
   }
 
   return <div className={collapsed ? 'workspace-layout collapsed' : 'workspace-layout'}>

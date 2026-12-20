@@ -325,3 +325,37 @@ it('授权失效后先重新授权，不向微信读取类目', () => {
   expect(page).not.toContain('更换类目')
   expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/categories')
 })
+
+it('公众号运营启用后，旧自动回复深链直接交接，不读取旧规则', () => {
+  const normal = read.getMockImplementation()!
+  read.mockImplementation(path => path?.endsWith('/oa-entry')
+    ? [{ status: 'success', data: { enabled: true } }, vi.fn()] : normal(path))
+  expect(renderDetail('wx-official', 'auto-reply')).not.toContain('营业时间')
+  expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-official/auto-reply')
+})
+
+it('公众号授权失效时仍校验 OA 运营入口，禁止绕过拒绝结果访问旧规则', () => {
+  const normal = read.getMockImplementation()!
+  read.mockImplementation(path => path?.endsWith('/oa-entry')
+    ? [{ status: 'error', error: new Error('此公众号的微信授权已失效') }, vi.fn()] : normal(path))
+  read.mockReturnValueOnce([{ status: 'success', data: { appid: 'wx-official', account_type: 1, auth_status: 0 } }, vi.fn()])
+  const page = renderDetail('wx-official', 'auto-reply')
+  expect(page).not.toContain('营业时间')
+  expect(page).toContain('账号概览')
+})
+
+it('账号页右侧的公众号主按钮和运营快捷入口都在新标签页打开', () => {
+  const normal = read.getMockImplementation()!
+  read.mockImplementation(path => path?.endsWith('/oa-entry')
+    ? [{ status: 'success', data: { enabled: true } }, vi.fn()] : normal(path))
+  const doc = new DOMParser().parseFromString(renderDetail('wx-official', 'overview'), 'text/html')
+  for (const page of ['overview', 'content', 'menu', 'auto-reply']) {
+    const entry = Array.from(doc.links).find(link => link.getAttribute('href') === `/oa-entry?tid=100&appid=wx-official&page=${page}`)
+    expect(entry?.getAttribute('target')).toBe('_blank')
+    expect(entry?.getAttribute('rel')).toContain('noopener')
+    if (page === 'overview') expect(entry?.classList.contains('ant-btn-primary')).toBe(true)
+  }
+  expect(doc.querySelector('[role="tablist"]')?.textContent).toContain('进入公众号工作台')
+  expect(doc.body.textContent).not.toContain('重新授权')
+  expect(renderDetail('wx-official', 'overview', ['authorizer.authorize'])).toContain('重新授权')
+})

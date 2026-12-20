@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppstoreAddOutlined, CustomerServiceOutlined, DesktopOutlined, ExportOutlined, FileTextOutlined, ScanOutlined } from '@ant-design/icons'
 import { Alert, Button, Empty, Modal, Space, Tabs, Typography } from 'antd'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { authorizationType, claimAuthorization, notifyAuthorized, syncWeChatProfile, watchAuthorization, type AuthorizationReturn } from '../lib/authorization'
 import { registrationPagePath } from '../lib/miniProgramRegistration'
 import { authorizerPath, wechatType, workspaceHome, workspacePath, type WeChatAccount, type WeChatAccountKind, type WorkspaceDetail } from '../lib/model'
 import { permissionName } from '../lib/permissionNames'
-import { oaEntryPath } from '../lib/oaEntry'
+import { isOAOperation, oaEntryPath } from '../lib/oaEntry'
 import { useRequest } from '../lib/useRequest'
 import { Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools, useAutoRelease } from './AccountTools'
@@ -192,12 +192,16 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   onReauthorize: (account: WeChatAccount) => void; onRemoved: () => void
 }) {
   const { appid = '', detail = 'overview' } = useParams()
+  const { search } = useLocation()
   const path = authorizerPath(workspace.tenant_id, appid)
   const autoRelease = useAutoRelease(path)
   const [profile, retry] = profileRequest
   const showPermissions = detail === 'permissions'
   const [permissions, refreshPermissions] = useRequest<{ func_ids: number[] }>(showPermissions ? `${path}/funcinfo` : null, { keepData: true })
-  const [oaEntry] = useRequest<{ enabled: boolean }>(profile.status === 'success' && profile.data.account_type === 1 && profile.data.auth_status === 1 ? `${path}/oa-entry` : null)
+  const checkEntry = profile.status === 'success' && profile.data.account_type === 1 &&
+    (profile.data.auth_status === 1 || isOAOperation(detail))
+  const [oaEntry, retryEntry] = useRequest<{ enabled: boolean }>(checkEntry ? `${path}/oa-entry` : null)
+  const oaEnabled = oaEntry.status === 'success' && oaEntry.data.enabled
   const [expiry, setExpiry] = useState<string>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -211,16 +215,28 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   const row = profile.data
   const name = row.nick_name || row.appid
   const canAuthorize = workspace.permissions.includes('authorizer.authorize')
+  const canReauthorize = canAuthorize && row.account_type === 1 && row.auth_status === 1
   const canRefresh = workspace.permissions.includes('token.refresh')
   const canRemove = workspace.permissions.includes('authorizer.unbind')
+  const operations = [
+    { key: 'content', label: '内容管理' }, { key: 'menu', label: '自定义菜单' }, { key: 'auto-reply', label: '自动回复' },
+  ] as const
   const items = [{ key: 'overview', label: '账号概览' },
-    ...(row.account_type === 1 ? [{ key: 'content', label: '内容管理' }, { key: 'menu', label: '自定义菜单' }, { key: 'auto-reply', label: '自动回复' }] : []),
+    ...(row.account_type === 1 && !oaEnabled && oaEntry.status === 'success' ? operations : []),
     ...(row.account_type === 2 ? [
       { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
     ] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
   const selection = items.some(item => item.key === detail) ? detail : 'overview'
+  if (row.account_type === 1 && isOAOperation(detail)) {
+    if (oaEntry.status === 'loading') return <Loading />
+    if (oaEntry.status === 'error') return <>
+      <RequestError error={oaEntry.error} retry={retryEntry} />
+      <Link to={path}>返回账号概览</Link>
+    </>
+    if (oaEnabled) return <Navigate replace to={oaEntryPath({ tid: workspace.tenant_id, appid, page: detail, query: search })} />
+  }
   async function refreshToken() {
     setBusy(true)
     setError('')
@@ -235,18 +251,18 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
         title={canAuthorize ? '此账号的微信授权已失效。' : '此账号的微信授权已失效，请联系管理员重新授权。'}
         action={canAuthorize && <Button size="small" onClick={() => onReauthorize(row)}>重新授权</Button>} />}
       <section className="panel">
-        <PanelHeading title="账号信息" action={<Space>
-          {oaEntry.status === 'success' && oaEntry.data.enabled && <Link to={oaEntryPath({ tid: workspace.tenant_id, appid, page: 'overview' })}>进入公众号工作台</Link>}
-          {canAuthorize && row.auth_status === 1 && <SyncProfile tid={workspace.tenant_id} appid={appid} />}
-        </Space>} />
+        <PanelHeading title="账号信息" action={canAuthorize && row.auth_status === 1 && <SyncProfile tid={workspace.tenant_id} appid={appid} />} />
         <dl className="account-detail-fields">
           <div><dt>主体名称</dt><dd>{row.principal_name || '—'}</dd></div>
           <div><dt>AppID</dt><dd><Typography.Text className="account-detail-mono" copyable={{ text: row.appid }}>{row.appid}</Typography.Text></dd></div>
           <div><dt>账号类型</dt><dd>{wechatType(row)}</dd></div>
         </dl>
       </section>
-      {(canRefresh || canRemove) && <section className="panel">
+      {(canReauthorize || canRefresh || canRemove) && <section className="panel">
         <PanelHeading title="授权管理" />
+        {canReauthorize && <div className="action-row"><div><h3>重新授权</h3>
+          <p className="subtle">需要补充公众号权限时，重新选择要授权的权限集。</p>
+        </div><Button onClick={() => onReauthorize(row)}>重新授权</Button></div>}
         {canRefresh && <div className="action-row"><div><h3>刷新令牌</h3><p className="subtle" role="status">
           {expiry ? <>本次刷新后到期时间 <span className="account-detail-mono">{new Date(expiry).toLocaleString('zh-CN')}</span></>
             : '从微信获取新令牌，完成后显示到期时间。'}
@@ -278,8 +294,16 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
       <AccountTools key={`${appid}:${selection}`} workspace={workspace} appid={appid} section={selection} autoRelease={autoRelease} />}
   </>
 
+  const oaActions = oaEnabled && <Space size={16}>
+    {operations.map(({ key, label }) => <a key={key} className="oa-shortcut" target="_blank" rel="noopener"
+      href={oaEntryPath({ tid: workspace.tenant_id, appid, page: key })}>{label} <ExportOutlined aria-hidden /></a>)}
+    <Button type="primary" href={oaEntryPath({ tid: workspace.tenant_id, appid, page: 'overview' })}
+      target="_blank" rel="noopener" icon={<ExportOutlined />} iconPlacement="end">进入公众号工作台</Button>
+  </Space>
   return <div className="account-detail">
-    <Tabs activeKey={selection} items={items.map(item => ({ ...item, children: item.key === selection ? content : undefined }))}
+    {checkEntry && oaEntry.status === 'error' && <RequestError error={oaEntry.error} retry={retryEntry} />}
+    <Tabs activeKey={selection} tabBarExtraContent={oaActions || undefined}
+      items={items.map(item => ({ ...item, children: item.key === selection ? content : undefined }))}
       onChange={key => void navigate(key === 'overview' ? path : `${path}/${key}`)} />
   </div>
 }

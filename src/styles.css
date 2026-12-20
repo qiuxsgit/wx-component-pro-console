@@ -146,6 +146,9 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
 .account-permissions > li { display: flex; align-items: center; gap: 12px; min-height: 42px; padding-block: 8px; border-block-start: 1px solid var(--ant-color-border-secondary); font-size: 14px; }
 .account-permission-id { flex: 0 0 48px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .account-detail-mono { font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, monospace; font-variant-numeric: tabular-nums; }
+.account-detail .oa-shortcut { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.account-detail .oa-shortcut:is(:hover, :focus-visible) { color: var(--focus); }
+.oa-shortcut .anticon { font-size: 11px; }
 .account-detail h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .account-detail .panel-heading { margin-bottom: 8px; }
 .account-detail-notice { margin-bottom: 12px; }

@@ -1,9 +1,9 @@
-import { CalendarOutlined, EditOutlined, FolderAddOutlined, MailOutlined, PlusCircleOutlined, RightOutlined, SafetyOutlined, UserAddOutlined } from '@ant-design/icons'
+import { CalendarOutlined, EditOutlined, ExportOutlined, FolderAddOutlined, MailOutlined, PlusCircleOutlined, RightOutlined, SafetyOutlined, UserAddOutlined } from '@ant-design/icons'
 import { Avatar, Button, Empty, Modal, Segmented } from 'antd'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { authorizerPath, wechatType, workspacePath, type Account, type Invitation, type WeChatAccount, type WorkspaceDetail } from '../lib/model'
-import { contentPath, platformDraftEditorPath } from '../lib/officialContent'
+import { oaEntryPath } from '../lib/oaEntry'
 import type { ProjectsResult } from '../lib/projects'
 import { useRequest } from '../lib/useRequest'
 import { AccountLabel, AccountStatus, Loading, RequestError } from '../ui'
@@ -81,7 +81,7 @@ export function Workbench({ workspace, account, accounts, retry, onAuthorize, pr
               <span className="subtle">{wechatType(row)}</span><AccountStatus account={row} />
               <div className="work-actions">
                 {row.auth_status === 1 ? row.account_type === 2 ? <Link to={`${url}/versions`}>版本与发布</Link> :
-                  row.account_type === 1 && <Link to={contentPath(tid, row.appid)}>内容管理</Link> :
+                  row.account_type === 1 && <a href={oaEntryPath({ tid, appid: row.appid, page: 'content' })} target="_blank" rel="noopener">内容管理 <ExportOutlined aria-hidden /></a> :
                   canAuthorize && <Button size="small" type="link" onClick={() => onAuthorize(row)}>重新授权</Button>}
                 <Link to={url}>概览</Link>
               </div>
@@ -124,7 +124,7 @@ export function Workbench({ workspace, account, accounts, retry, onAuthorize, pr
     {dialog === 'invite' && invite && <TeamDialog action={{ kind: 'invite' }} owner={owner} path={base} close={() => setDialog(undefined)}
       done={() => { setDialog(undefined); reloadInvites(); setNotice('邀请已发送，等待对方接受。') }} />}
     {dialog === 'draft' && <Modal centered open title="选择发文账号" footer={null} onCancel={() => setDialog(undefined)}>
-      {writers.map(row => <a className="draft-account" key={row.appid} href={platformDraftEditorPath(contentPath(tid, row.appid))}
+      {writers.map(row => <a className="draft-account" key={row.appid} href={oaEntryPath({ tid, appid: row.appid, page: 'editor' })}
         target="_blank" rel="noopener" onClick={() => setDialog(undefined)}><AccountLabel account={row} /><RightOutlined /></a>)}
     </Modal>}
   </div>
