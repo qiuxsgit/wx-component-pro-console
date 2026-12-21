@@ -99,6 +99,14 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
   if (failure) return <div className="entry-main"><RequestError error={failure} retry={() => { setFailure(undefined); setLoad(value => value + 1) }} /></div>
   if (account === undefined) return <Loading />
 
+  const requestedLogout = !!account && matchPath('/tenants/:tid/workbench', location.pathname) !== null && location.search === '?logout=1'
+  function cancelLogout() {
+    if (loggingOut) return
+    setLogout(false)
+    setLogoutError('')
+    if (requestedLogout) void navigate(location.pathname, { replace: true })
+  }
+
   const prompt = logoutPrompt(location.pathname)
   const requestedPath: unknown = location.state?.returnTo
   const returnTo = typeof requestedPath === 'string' && !requestedPath.includes('\\') &&
@@ -144,7 +152,7 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
       onReauthenticate={message => reset(message, location.pathname)} /> :
       <Navigate to="/login" replace state={{ returnTo: loginReturnPath(location.pathname, location.search) }} />} />
   </Routes>
-    <Modal centered title="退出登录" open={logout} onCancel={() => { if (loggingOut) return; setLogout(false); setLogoutError('') }} onOk={() => void signOut()}
+    <Modal centered title="退出登录" open={logout || requestedLogout} onCancel={cancelLogout} onOk={() => void signOut()}
       confirmLoading={loggingOut} okText="退出登录" cancelText={prompt.cancelText} cancelButtonProps={{ disabled: loggingOut }}>
       <p>{prompt.message}</p>
       {logoutError && <Alert type="error" title={logoutError} showIcon />}
