@@ -24,7 +24,7 @@ Vite 默认将 `/api/v1` 和品牌配置接口 `/api/public/v1/site` 代理至 `
 
 ## 接口文档入口
 
-访问密钥页直达官网的 `/docs/api/authorizer-access-token/`。官网地址取自 `/api/public/v1/site` 返回的 `public_url`，对应服务端 `USER_AUTH_PUBLIC_ORIGINS` 的第一项，未配置时隐藏入口。
+访问密钥页直达官网的 `/docs/api/authorizer-access-token/`。官网地址取自 `/api/public/v1/site` 返回的 `public_url`，对应管理端系统设置「官网来源」的第一项，未配置时隐藏入口。
 
 ## 许可证
 
