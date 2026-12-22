@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Flex, Form, Input, Modal, Radio, Select, Space, Spin, Table, Tabs, Tag, Typography } from 'antd'
+import { AppstoreOutlined, FileTextOutlined, FolderOutlined, RightOutlined, TeamOutlined, WechatOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api, errorText, type ApiPath } from '../lib/api'
 import { roleLabels, workspacePath, type Invitation, type Role, type WeChatAccount, type WorkspaceDetail } from '../lib/model'
@@ -73,17 +74,70 @@ export function TeamDialog({ action, path, owner, close, done }: { action: Actio
 }
 
 type Permission = { key: string; name: string; ceiling: Role }
-const groups: Record<string, Record<string, string>> = {
-  '工作空间与团队': { 'tenant.update': '修改工作空间资料', 'member.manage': '邀请和移除成员、撤回邀请', 'member.assign': '为成员分配微信账号', 'access_key.manage': '管理访问密钥（可获取微信令牌）', 'oplog.view': '查看操作日志' },
-  '项目': { 'project.read': '查看已分配的项目和资料', 'project.edit': '编辑项目和资料', 'project.create': '创建项目', 'project.assign': '分配项目成员' },
-  '微信账号': { 'authorizer.authorize': '添加微信账号、重新授权和同步资料', 'authorizer.unbind': '移除微信账号', 'dispatch.manage': '设置事件转发', 'token.refresh': '刷新微信账号令牌' },
-  '公众号开放接口': { 'oa.access_key.manage': '管理公众号开放接口访问密钥' },
-  '公众号消息': { 'oa.reply.manage': '管理自动回复' },
-  '公众号菜单': { 'oa.menu.manage': '管理菜单草稿', 'oa.menu.publish': '发布和下线菜单' },
-  '小程序管理': { 'mp.code.commit': '提交模板代码', 'mp.category.manage': '管理服务类目和资质', 'mp.audit': '管理版本审核', 'mp.release': '发布与回退版本' },
-}
+type Option = [key: string, label: string, description: string]
+const categories: { title: string; icon: React.ReactNode; groups: Record<string, Option[]> }[] = [
+  { title: '工作空间与团队', icon: <TeamOutlined />, groups: {
+    工作空间: [
+      ['tenant.update', '工作空间资料', '修改工作空间资料。'],
+      ['access_key.manage', '访问密钥管理', '管理可获取微信令牌的工作空间密钥。'],
+      ['oplog.view', '操作日志', '查看工作空间的操作日志。'],
+    ],
+    团队管理: [
+      ['member.manage', '管理成员', '邀请、移除普通成员或撤回邀请。'],
+      ['member.assign', '分配账号', '为普通成员分配微信账号。'],
+    ],
+  } },
+  { title: '项目', icon: <FolderOutlined />, groups: {
+    项目协作: [
+      ['project.read', '项目查看', '查看已分配的项目和资料。'],
+      ['project.edit', '项目编辑', '编辑项目和资料。'],
+      ['project.create', '创建项目', '新建工作空间项目。'],
+      ['project.assign', '分配项目成员', '调整成员的项目分配。'],
+    ],
+  } },
+  { title: '微信账号', icon: <WechatOutlined />, groups: {
+    微信账号: [
+      ['authorizer.authorize', '账号授权', '添加账号、重新授权和同步资料。'],
+      ['authorizer.unbind', '移除账号', '将微信账号移出工作空间。'],
+      ['dispatch.manage', '事件转发', '管理转发地址、开关和密钥。'],
+      ['token.refresh', '刷新令牌', '手动刷新微信账号令牌。'],
+    ],
+  } },
+  { title: '公众号运营', icon: <FileTextOutlined />, groups: {
+    内容与发布: [
+      ['oa.content.manage', '内容管理', '管理素材、编辑草稿、推送到微信和发送手机预览。'],
+      ['oa.publish', '图文发布', '从微信草稿立即或定时公开发布，不推送给粉丝。'],
+      ['oa.mass.send', '图文群发', '向粉丝群发图文，管理定时群发、异常任务和群发设置。'],
+      ['oa.publish.delete', '图文删除', '删除已发布或已群发的图文，原有文章链接将失效。'],
+    ],
+    粉丝与数据: [
+      ['oa.fans.view', '粉丝查看', '查看粉丝资料、OpenID 和 UnionID，筛选群发对象。'],
+      ['oa.fans.manage', '粉丝管理', '同步粉丝，维护本地及微信备注、标签和关联关系。'],
+      ['oa.analytics.view', '数据分析', '查看账号概览、单篇图文数据和群发送达明细。'],
+    ],
+    菜单与消息: [
+      ['oa.menu.manage', '菜单管理', '管理菜单草稿，编辑默认和个性化公众号菜单。'],
+      ['oa.menu.publish', '菜单发布', '发布和下线菜单。'],
+      ['oa.reply.manage', '自动回复', '管理自动回复，包括关注、关键词和消息回复。'],
+    ],
+    开放接口: [['oa.access_key.manage', '访问密钥', '管理公众号开放接口访问密钥。']],
+  } },
+  { title: '小程序管理', icon: <AppstoreOutlined />, groups: {
+    小程序管理: [
+      ['mp.code.commit', '提交代码', '向小程序提交模板代码。'],
+      ['mp.category.manage', '服务类目', '管理服务类目和资质。'],
+      ['mp.audit', '版本审核', '管理版本审核。'],
+      ['mp.release', '版本发布', '发布及回退小程序版本。'],
+    ],
+  } },
+]
+const labels = new Map(categories.flatMap(c => Object.values(c.groups).flat().map(([key, name]) => [key, name] as const)))
+
 function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; onChanged?: () => void }) {
   const [role, setRole] = useState<Role>('user')
+  const [category, setCategory] = useState('公众号运营')
+  const [showMembers, setShowMembers] = useState(false)
+  const [members, retryMembers] = useRequest<Member[]>(`${path}/members`)
   const [catalog, retryCatalog] = useRequest<Permission[]>(`${path}/permission-catalog`)
   const permissionPath: ApiPath = `${path}/roles/${role}/permissions`
   const [keys, retryKeys] = useRequest<{ permissions: string[] }>(role === 'owner' ? null : permissionPath)
@@ -93,7 +147,19 @@ function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; 
   const [message, setMessage] = useState('')
   const current = keys.status === 'success' ? keys.data.permissions : []
   const selected = drafts[role] ?? current
-  const changed = selected.length !== current.length || selected.some(key => !current.includes(key))
+  const added = selected.filter(key => !current.includes(key))
+  const removed = current.filter(key => !selected.includes(key))
+  const changes = added.length + removed.length
+  const affected = members.status === 'success' ? members.data.filter(m => m.role === role) : []
+  const has = (key: string) => role === 'owner' || selected.includes(key)
+  const permissions = new Map(catalog.status === 'success' ? catalog.data.map(p => [p.key, p]) : [])
+  const groups = categories.find(c => c.title === category)!.groups
+  function toggle(key: string, checked: boolean) {
+    const next = checked ? [...selected, key] : selected.filter(k => k !== key)
+    const changed = next.length !== current.length || next.some(k => !current.includes(k))
+    setDrafts({ ...drafts, [role]: changed ? next : undefined })
+    setMessage('')
+  }
   async function save() {
     if (busy) return
     setBusy(true)
@@ -108,20 +174,61 @@ function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; 
     } catch (cause) { setMessage(errorText(cause)) } finally { setBusy(false) }
   }
   return <section className="panel">
-    <Flex align="center" justify="space-between"><Radio.Group value={role} onChange={e => { setRole(e.target.value); setMessage('') }} optionType="button"
-      options={(['owner', 'admin', 'user'] as const).map(value => ({ value, label: roleLabels[value] }))} />
-      {owner && role !== 'owner' && <Button type="primary" disabled={!changed || keys.status !== 'success' || catalog.status !== 'success'} onClick={() => { setMessage(''); setConfirm(true) }}>保存角色权限</Button>}</Flex>
-    <p>{role === 'owner' ? '所有者拥有完整权限，可以转让或删除工作空间。' : role === 'user' ? '普通成员的权限只适用于分配给自己的微信账号和项目。' : '管理员可访问当前工作空间的微信账号，项目需要单独分配。'}</p>
+    <Flex align="center" gap={8}>
+      <Radio.Group value={role} onChange={e => { setRole(e.target.value); setMessage('') }} optionType="button"
+        options={(['owner', 'admin', 'user'] as const).map(value => ({ value, label: <>{roleLabels[value]}{drafts[value] && <Typography.Text type="warning" aria-label="未保存"> •</Typography.Text>}</> }))} />
+      {members.status === 'success' && <Button type="link" onClick={() => setShowMembers(true)}>{affected.length} 位{roleLabels[role]} <RightOutlined /></Button>}
+      <div style={{ flex: 1 }} />
+      {owner && role !== 'owner' && <>
+        {changes > 0 && keys.status === 'success' && <>
+          <Typography.Text type="warning">{changes} 项未保存</Typography.Text>
+          <Button onClick={() => { setDrafts({ ...drafts, [role]: undefined }); setMessage('') }}>撤销修改</Button>
+        </>}
+        <Button type="primary" disabled={!changes || keys.status !== 'success' || catalog.status !== 'success' || members.status !== 'success'} onClick={() => { setMessage(''); setConfirm(true) }}>保存角色权限</Button>
+      </>}
+    </Flex>
+    <p>{role === 'owner' ? '所有者拥有全部权限，无需配置。' : role === 'user' ? '权限仅适用于分配给普通成员的微信账号和项目。' : '管理员可访问工作空间内的全部微信账号，项目需另行分配。'}</p>
+    {members.status === 'error' && <RequestError error={members.error} retry={retryMembers} />}
     {catalog.status === 'error' ? <RequestError error={catalog.error} retry={retryCatalog} /> : role !== 'owner' && keys.status === 'error' ? <RequestError error={keys.error} retry={retryKeys} /> :
       catalog.status !== 'success' || (role !== 'owner' && keys.status !== 'success') ? <Spin /> :
-        <Flex gap={40} wrap>{Object.entries(groups).map(([title, labels]) => <section key={title}><h3>{title}</h3><Space orientation="vertical">
-          {catalog.data.filter(p => labels[p.key]).map(p => <Checkbox key={p.key} checked={role === 'owner' || selected.includes(p.key)} disabled={!owner || role === 'owner' || (role === 'user' && p.ceiling !== 'user')}
-            onChange={e => setDrafts({ ...drafts, [role]: e.target.checked ? [...selected, p.key] : selected.filter(key => key !== p.key) })}>
-            {labels[p.key]}{role === 'user' && p.ceiling !== 'user' && '（仅管理员及以上）'}
-          </Checkbox>)}</Space></section>)}</Flex>}
+      <div className="role-permissions">
+        <nav aria-label="权限分组">
+          {categories.map(c => {
+            const items = Object.values(c.groups).flat().filter(([key]) => permissions.has(key) && (role !== 'user' || permissions.get(key)?.ceiling === 'user'))
+            return <Button key={c.title} icon={c.icon} type="text" aria-pressed={c.title === category} onClick={() => setCategory(c.title)}>
+              {c.title}<small>{items.length ? `${items.filter(([key]) => has(key)).length} / ${items.length}` : '仅管理员'}</small>
+            </Button>
+          })}
+        </nav>
+        <div>{Object.entries(groups).map(([title, options]) => <section key={title}>
+          <h3>{title}</h3>
+          <div className="role-options">{options.filter(([key]) => permissions.has(key)).map(([key, name, description]) => {
+            const locked = role === 'user' && permissions.get(key)?.ceiling !== 'user'
+            return <div key={key}>
+              <Checkbox checked={has(key)} disabled={!owner || role === 'owner' || locked} onChange={e => toggle(key, e.target.checked)}>
+                <b>{name}</b>
+                {locked ? <small>仅管理员及以上</small> : added.includes(key) ? <Tag color="success">将授予</Tag> : removed.includes(key) && <Tag color="warning">将收回</Tag>}
+              </Checkbox>
+              <p>{description}</p>
+              {key === 'oa.mass.send' && has(key) && !has('oa.fans.view') && <Typography.Text type="warning">指定粉丝群发还需要「粉丝查看」。</Typography.Text>}
+            </div>
+          })}</div>
+        </section>)}</div>
+      </div>}
     <div aria-live="polite" style={{ minHeight: 24 }}>{!confirm && message}</div>
-    <Modal open={confirm} centered title="保存角色权限" okText="确认保存" cancelText="取消" confirmLoading={busy} onOk={save} onCancel={() => !busy && setConfirm(false)}>
-      <p>本次保存会替换「{roleLabels[role]}」的整组权限，影响该角色的所有成员。</p>
+    <Modal open={showMembers} centered width={640} title={`${roleLabels[role]} · ${affected.length} 人`} footer={null} onCancel={() => setShowMembers(false)}>
+      <Table<Member> rowKey="account_id" dataSource={affected.map((m, i) => ({ ...m, ordinal: i + 1 }))} size="small" pagination={{ hideOnSinglePage: true, pageSize: 10 }}
+        columns={[{ title: '序号', dataIndex: 'ordinal' }, { title: '成员手机号', dataIndex: 'phone' }, { title: '角色', render: () => roleLabels[role] },
+          { title: '账号范围', render: () => role === 'user' ? '已分配的微信账号' : '全部微信账号' }]} />
+    </Modal>
+    <Modal open={confirm} centered width={540} title="保存角色权限" okText="确认保存" cancelText="取消" confirmLoading={busy} onOk={save} onCancel={() => !busy && setConfirm(false)}>
+      <Flex vertical gap={12}>
+        <div>将更新「{roleLabels[role]}」的权限，影响该角色下的全部 <b>{affected.length}</b> 位成员。</div>
+        {added.length > 0 && <div><Typography.Text type="success">授予 </Typography.Text>{added.map(key => <Tag key={key}>{labels.get(key) ?? key}</Tag>)}</div>}
+        {removed.length > 0 && <div><Typography.Text type="warning">收回 </Typography.Text>{removed.map(key => <Tag key={key}>{labels.get(key) ?? key}</Tag>)}</div>}
+        {removed.some(key => ['oa.mass.send', 'oa.publish', 'oa.fans.view'].includes(key)) && <Alert type="warning" showIcon title="定时任务执行前会重新核验权限。创建人缺少所需权限时，任务将暂停。" />}
+        {added.includes('oa.publish.delete') && <Alert type="warning" showIcon title="删除已发布或已群发的图文会使原链接失效。" />}
+      </Flex>
       <div aria-live="polite" style={{ minHeight: 24 }}><Typography.Text type="danger">{message}</Typography.Text></div>
     </Modal>
   </section>

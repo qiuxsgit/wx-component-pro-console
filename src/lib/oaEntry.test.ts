@@ -28,7 +28,7 @@ it('跨域回跳只接受完整且唯一的浏览器挑战', () => {
 
 it.each([
   ['content', 'view=records&job=9007199254740993'], ['content', 'view=wechat-drafts'],
-  ['content', 'view=materials'], ['content', 'view=drafts'], ['editor', 'draft_id=9007199254740995'],
+  ['fans', ''], ['analytics', ''], ['content', 'view=settings'], ['content', 'view=materials'], ['content', 'view=drafts'], ['editor', 'draft_id=9007199254740995'],
   ['editor', 'media_id=MM_a-B1'], ['editor', ''], ['menu', ''], ['auto-reply', ''],
 ] as const)('同源登录恢复 %s %s 的业务参数', (page, params) => {
   const query = params ? '?' + params : ''

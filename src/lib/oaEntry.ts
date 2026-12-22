@@ -1,9 +1,9 @@
-type Operation = 'content' | 'menu' | 'auto-reply' | 'editor'
+type Operation = 'content' | 'menu' | 'auto-reply' | 'editor' | 'fans' | 'analytics'
 type Page = 'overview' | 'access-keys' | 'docs' | Operation
 export type OATarget = { tid: string; appid: string; page: Page; query?: string }
 
 export function isOAOperation(page: string | null): page is Operation {
-  return page === 'content' || page === 'menu' || page === 'auto-reply' || page === 'editor'
+  return page === 'content' || page === 'menu' || page === 'auto-reply' || page === 'editor' || page === 'fans' || page === 'analytics'
 }
 
 function validID(value: string) {
@@ -16,7 +16,7 @@ export function oaQuery(page: Page, search = '') {
   const result = new URLSearchParams()
   if (page === 'content') {
     const view = unique('view')
-    if (['drafts', 'wechat-drafts', 'records', 'materials'].includes(view)) result.set('view', view)
+    if (['drafts', 'wechat-drafts', 'records', 'materials', 'settings'].includes(view)) result.set('view', view)
     const job = unique('job')
     if (view === 'records' && validID(job)) result.set('job', job)
   } else if (page === 'editor') {
