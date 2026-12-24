@@ -1,7 +1,7 @@
 import { CloudUploadOutlined, ScissorOutlined } from '@ant-design/icons'
 import { Alert, Button, Modal } from 'antd'
 import { useRef, useState } from 'react'
-import { imageApi, type ApiPath } from '../../lib/api'
+import { api, directImage, type ApiPath } from '../../lib/api'
 import { imageCost, pendingImageJob } from './imageJob'
 import type { ImagePlan } from './imagePlan'
 import { contentQuery, type ContentItem } from '../../lib/officialContent'
@@ -40,7 +40,8 @@ export function CoverPicker({ path, cover, original, onCrop, onSelect, focused, 
     setLoading(true)
     setError('')
     try {
-      const blob = await imageApi(`${path}/draft-assets/${encodeURIComponent(original)}`)
+      const { url } = await api<{ url: string }>(`${path}/draft-assets/${encodeURIComponent(original)}?use=fetch`)
+      const blob = await directImage(url)
       setFile(new File([blob], 'cover-original', { type: blob.type }))
     } catch { setError('无法读取封面原图，请重试。') }
     finally { setLoading(false) }

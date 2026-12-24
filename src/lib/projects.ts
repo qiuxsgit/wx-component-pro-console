@@ -37,6 +37,7 @@ export interface ProjectNode extends Versioned {
   updated_at: string
   text?: string
   image_url?: string
+  fetch_url?: string
 }
 
 export type TokenFields = { name: string; write: boolean; all: boolean; project_ids: string[] }
@@ -63,11 +64,15 @@ export function readNode(tid: string, pid: string, nid: string) {
 }
 
 export async function projectImageBlob(tid: string, pid: string, node: ProjectNode) {
+  if (node.fetch_url) {
+    try { return await directImage(node.fetch_url) }
+    catch { /* The signed URL may have expired while the node was open. */ }
+  }
   const latest = await readNode(tid, pid, node.id)
-  if (latest.id !== node.id || latest.version !== node.version || !latest.image_url) {
+  if (latest.id !== node.id || latest.version !== node.version || !latest.fetch_url) {
     throw new ApiError('图片已变更，请刷新后再下载。', 409)
   }
-  return directImage(latest.image_url)
+  return directImage(latest.fetch_url)
 }
 
 export function projectPath(project: Pick<Project, 'name'>, nodes: ProjectNode[], id?: string) {

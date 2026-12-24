@@ -71,8 +71,8 @@ export async function insertProjectImages(editor: Editor, path: ApiPath, platfor
     }
     signal?.throwIfAborted()
     const node = await readNode(tid, project_id, node_id)
-    if (node.id !== node_id || node.kind !== 'image' || node.version !== version || !node.image_url) throw invalid
-    const blob = await directImage(node.image_url, signal)
+    if (node.id !== node_id || node.kind !== 'image' || node.version !== version || !node.fetch_url) throw invalid
+    const blob = await directImage(node.fetch_url, signal)
     images.push({ file: new File([await blob.arrayBuffer()], node.name, { type: blob.type }), caption: node.name, role: 'body' })
   }
   signal?.throwIfAborted()

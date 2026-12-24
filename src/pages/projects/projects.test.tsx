@@ -404,14 +404,26 @@ it('顶栏显示项目身份、更新时间和可访问的关联账号链接', (
   expect(page).toContain('关联账号')
 })
 
-it('下载前重取地址，拒绝版本变化，并通过浏览器读取原图', async () => {
-  const node = { ...file, kind: 'image' as const, name: '图.png', image_url: 'https://file.test/old' }
-  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ code: 200, data: { ...node, version: 6 } }))
-    .mockResolvedValueOnce(Response.json({ code: 200, data: { ...node, image_url: 'https://file.test/new' } }))
+it('直连过期后重新取址，拒绝版本变化，并通过浏览器读取原图', async () => {
+  const node = { ...file, kind: 'image' as const, name: '图.png', image_url: 'https://preview.test/redirect', fetch_url: 'https://file.test/old' }
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ code: 200, data: { ...node, version: 6 } }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ code: 200, data: { ...node, fetch_url: 'https://file.test/new' } }))
     .mockResolvedValueOnce(new Response('png', { headers: { 'Content-Type': 'image/png' } }))
   vi.stubGlobal('fetch', fetcher)
   await expect(projectImageBlob('12', pid, node)).rejects.toThrow('已变更')
   const blob = await projectImageBlob('12', pid, node)
   expect(blob.size).toBe(3)
-  expect(fetcher).toHaveBeenLastCalledWith('https://file.test/new', expect.objectContaining({ credentials: 'omit' }))
+  expect(fetcher).toHaveBeenCalledWith(`/api/v1/tenants/12/projects/${pid}/nodes/${node.id}`, expect.anything())
+  expect(fetcher).toHaveBeenLastCalledWith('https://file.test/new', expect.objectContaining({ credentials: 'omit', redirect: 'error' }))
+})
+
+it('项目下载优先使用详情签名，不重复请求节点', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response('png', { headers: { 'Content-Type': 'image/png' } }))
+  vi.stubGlobal('fetch', fetcher)
+  const node = { ...file, kind: 'image' as const, fetch_url: 'https://file.test/direct' }
+  await projectImageBlob('12', pid, node)
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  expect(fetcher).toHaveBeenCalledWith(node.fetch_url, expect.objectContaining({ credentials: 'omit', redirect: 'error' }))
 })

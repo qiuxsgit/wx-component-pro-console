@@ -137,7 +137,7 @@ it('项目原图按授权子树和版本读取，保留原始字节，按段落�
       return Response.json({ code: 200, data: { id: '55' } })
     }
     if (url === 'https://file.example/image') return new Response(Buffer.from('iVBORw0KGgo=', 'base64'), { headers: { 'content-type': 'image/png' } })
-    return Response.json({ code: 200, data: url.endsWith('/nodes') ? { items: [node] } : { ...node, image_url: 'https://file.example/image' } })
+    return Response.json({ code: 200, data: url.endsWith('/nodes') ? { items: [node] } : { ...node, image_url: 'https://preview.test/redirect', fetch_url: 'https://file.example/image' } })
   })
   vi.stubGlobal('fetch', fetch)
   await expect(insertProjectImages(instance, '/test', true, '10', [], [pick])).rejects.toThrow()

@@ -141,7 +141,7 @@ export async function directUpload(form: UploadForm, file: File) {
 }
 
 export async function directImage(url: string, signal?: AbortSignal) {
-  const response = await fetch(url, { credentials: 'omit', signal })
+  const response = await fetch(url, { credentials: 'omit', redirect: 'error', signal })
   if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) {
     throw new ApiError('图片读取失败，请刷新重试。', 502)
   }
