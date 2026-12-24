@@ -11,7 +11,7 @@ import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
 import type { RegistrationReturn } from './lib/miniProgramRegistration'
 import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
-import { oaEntryPath, readOAEntry } from './lib/oaEntry'
+import { readOAEntry } from './lib/oaEntry'
 import { OAEntry } from './pages/OAEntry'
 import { useRequest } from './lib/useRequest'
 import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWeChatAccounts } from './pages/Accounts'
@@ -34,23 +34,9 @@ function isOAEntry(path: string) {
   return path.startsWith('/oa-entry?') && readOAEntry(path.slice('/oa-entry'.length)) !== null
 }
 
-function loginReturnPath(pathname: string, search: string) {
-  if (isOAEntry(pathname + search)) return pathname + search
-  if (pathname.endsWith('/authorizers/return')) return '/'
-  const match = matchPath('/tenants/:tid/authorizers/:appid/content/:action?', pathname)
-  const { tid, appid, action } = match?.params ?? {}
-  if (tid && appid && (!action || action === 'editor')) {
-    return oaEntryPath({ tid, appid, page: action ? 'editor' : 'content', query: search })
-  }
-  return pathname
-}
-
-export function logoutPrompt(pathname: string) {
-  const menu = matchPath('/tenants/:tid/authorizers/:appid/menu', pathname)
-  return {
-    message: (menu ? '如有未保存的菜单修改，退出后将丢失。' : '') + '下次进入工作台时需要重新登录。',
-    cancelText: menu ? '继续编辑' : '取消',
-  }
+export function loginReturnPath(pathname: string, search: string) {
+  if (pathname === '/oa-entry') return isOAEntry(pathname + search) ? pathname + search : '/'
+  return pathname.endsWith('/authorizers/return') ? '/' : pathname
 }
 
 export function WorkspaceApplication({ initialCallback, initialRegistrationReturn }: {
@@ -107,7 +93,7 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
     if (requestedLogout) void navigate(location.pathname, { replace: true })
   }
 
-  const prompt = logoutPrompt(location.pathname)
+  const loginPath = loginReturnPath(location.pathname, location.search)
   const requestedPath: unknown = location.state?.returnTo
   const returnTo = typeof requestedPath === 'string' && !requestedPath.includes('\\') &&
     (requestedPath === profilePath || requestedPath === '/notifications' || requestedPath === '/invitations' || isOAEntry(requestedPath) ||
@@ -145,16 +131,16 @@ export function WorkspaceApplication({ initialCallback, initialRegistrationRetur
     <Route path="/login" element={account ? <Navigate to={returnTo} replace /> : <Auth key="login" page="login" account={null} onLogin={logIn} onReset={reset} banner={banner} />} />
     <Route path="/register" element={account ? <Navigate to={returnTo} replace /> : <Auth key="register" page="register" account={null} onLogin={logIn} onReset={reset} />} />
     <Route path="/password" element={<Auth key="password" page="password" account={account} onLogin={logIn} onReset={reset} />} />
-    <Route path="/oa-entry" element={account ? <OAEntry key={location.search} search={location.search} onExpired={() => reset('登录已过期，请重新登录。', location.pathname + location.search)} />
-      : <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />} />
+    <Route path="/oa-entry" element={account ? <OAEntry key={location.search} search={location.search} onExpired={() => reset('登录已过期，请重新登录。', loginPath)} />
+      : <Navigate to="/login" replace state={{ returnTo: loginPath }} />} />
     <Route path="/*" element={account ? <SignedIn key={account.account_id} account={account} callback={callback} registrationReturn={registrationReturn} onLogout={() => setLogout(true)}
       onNicknameChange={nickname => setAccount(current => current && { ...current, nickname })}
       onReauthenticate={message => reset(message, location.pathname)} /> :
-      <Navigate to="/login" replace state={{ returnTo: loginReturnPath(location.pathname, location.search) }} />} />
+      <Navigate to="/login" replace state={{ returnTo: loginPath }} />} />
   </Routes>
     <Modal centered title="退出登录" open={logout || requestedLogout} onCancel={cancelLogout} onOk={() => void signOut()}
-      confirmLoading={loggingOut} okText="退出登录" cancelText={prompt.cancelText} cancelButtonProps={{ disabled: loggingOut }}>
-      <p>{prompt.message}</p>
+      confirmLoading={loggingOut} okText="退出登录" cancelText="取消" cancelButtonProps={{ disabled: loggingOut }}>
+      <p>下次进入工作台时需要重新登录。</p>
       {logoutError && <Alert type="error" title={logoutError} showIcon />}
     </Modal>
   </>
@@ -222,8 +208,6 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const location = useLocation()
   const navigate = useNavigate()
   const accountMatch = useMatch('/tenants/:tid/authorizers/:appid/:detail?')
-  const editorMatch = useMatch('/tenants/:tid/authorizers/:appid/content/editor')
-  const editorAppID = editorMatch?.params.appid
   const appid = accountMatch?.params.appid === 'return' ? undefined : accountMatch?.params.appid
   const profileRequest = useWeChatAccount(tid, detail.status === 'success' ? appid : undefined)
   const [profile] = profileRequest
@@ -239,7 +223,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const owner = detail.status === 'success' && detail.data.role === 'owner'
   const readProjects = owner || can('project.read')
   const canOpenProjects = readProjects || can('project.create')
-  const [projects, reloadProjects] = useRequest<{ items: Project[] }>(readProjects && !editorMatch ? projectsPath(tid) : null, { keepData: true })
+  const [projects, reloadProjects] = useRequest<{ items: Project[] }>(readProjects ? projectsPath(tid) : null, { keepData: true })
   const projectMatch = useMatch('/tenants/:tid/projects/:pid')
   const selectedProject = projects.status === 'success' && projects.data.items.find(p => p.id === projectMatch?.params.pid)
   const accountRows = accounts.status === 'success' ? accounts.data.items : []
@@ -260,12 +244,6 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
     [profileRoute]: '个人设置', authorizers: '微信账号'} as Record<string,string>)[active] ?? names.find(([key]) => key === active)?.[1]
   const changed = () => { refresh(); reload() }
   const accountRemoved = () => { refreshAccounts(); void navigate(workspaceHome(tid), { replace: true }) }
-
-  if (editorAppID) {
-    if (detail.status === 'error') return <main className="work-main"><RequestError error={detail.error} retry={refresh} /></main>
-    if (detail.status === 'loading') return <Loading />
-    return <Navigate replace to={oaEntryPath({ tid, appid: editorAppID, page: 'editor', query: location.search })} />
-  }
 
   return <div className={collapsed ? 'workspace-layout collapsed' : 'workspace-layout'}>
     <header className="top-bar">

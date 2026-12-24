@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { oaEntryPath, oaPagePath, readOAEntry } from './oaEntry'
+import { oaEntryPath, readOAEntry } from './oaEntry'
 
 describe('公众号工作台中转', () => {
   it('只用受限的账号和页名恢复回跳', () => {
     const target = { tid: '42', appid: 'wx_test', page: 'access-keys' } as const
     expect(oaEntryPath(target)).toBe('/oa-entry?tid=42&appid=wx_test&page=access-keys')
     expect(readOAEntry('?tid=42&appid=wx_test&page=access-keys')).toEqual(target)
-    expect(oaPagePath(target)).toBe('/oa/tenants/42/authorizers/wx_test/access-keys')
+    expect(readOAEntry('?tid=1&appid=wx&page=content%2Fdrafts')?.page).toBe('content/drafts')
   })
   it.each([
     '?tid=42&appid=wx&page=//other.example', '?tid=42&appid=wx%2F..&page=overview',
@@ -27,19 +27,20 @@ it('跨域回跳只接受完整且唯一的浏览器挑战', () => {
 })
 
 it.each([
-  ['content', 'view=records&job=9007199254740993'], ['content', 'view=wechat-drafts'],
-  ['fans', ''], ['analytics', ''], ['content', 'view=settings'], ['content', 'view=materials'], ['content', 'view=drafts'], ['editor', 'draft_id=9007199254740995'],
+  ['content/records', 'job=9007199254740993'], ['content/wechat-drafts', ''],
+  ['fans', ''], ['analytics', ''], ['content/settings', ''], ['content/materials', ''], ['content/drafts', ''], ['editor', 'draft_id=9007199254740995'],
   ['editor', 'media_id=MM_a-B1'], ['editor', ''], ['menu', ''], ['auto-reply', ''],
-] as const)('同源登录恢复 %s %s 的业务参数', (page, params) => {
+] as const)('登录恢复 %s %s 的业务参数', (page, params) => {
   const query = params ? '?' + params : ''
   const path = oaEntryPath({ tid: '42', appid: 'wx', page, query })
   const target = readOAEntry(path.slice('/oa-entry'.length))
-  expect(target).toBeTruthy()
-  expect(oaPagePath(target!)).toBe('/oa/tenants/42/authorizers/wx/' + page + query)
+  expect(target?.page).toBe(page)
+  expect(target?.query ?? '').toBe(query)
 })
 
 it.each([
-  'content&view=records&job=0', 'content&view=materials&job=3', 'content&view=records&view=drafts',
+  'content', 'content&view=drafts', 'content/unknown', 'content/drafts&view=drafts',
+  'content/records&job=0', 'content/materials&job=3', 'content/records&job=2&job=3',
   'content&view=unknown', 'content&draft_id=3', 'editor&media_id=..%2f', 'editor&draft_id=9223372036854775808',
   'editor&draft_id=1&media_id=x', 'editor&draft_id=1&code=abc', 'menu&url=abc',
   'editor&draft_id=3&state=' + 'a'.repeat(64) + '&challenge=' + 'b'.repeat(64),

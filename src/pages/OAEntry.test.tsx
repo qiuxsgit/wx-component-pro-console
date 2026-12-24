@@ -35,10 +35,12 @@ async function renderEntry(search: string) {
   return text
 }
 
-it('未接入 OA 时不再回退到已下线的图文入口', async () => {
-  vi.mocked(api).mockResolvedValue({ enabled: false })
-  expect(await renderEntry('?tid=8&appid=wx&page=editor')).toContain('尚未接入公众号工作台')
-  expect(await renderEntry('?tid=8&appid=wx&page=content&view=materials')).toContain('尚未接入公众号工作台')
+it.each([false, true])('无独立域名时提示管理员补齐配置，不跳转，enabled=%s', async enabled => {
+  const replace = vi.fn()
+  vi.stubGlobal('window', Object.create(window, { location: { value: { replace } } }))
+  vi.mocked(api).mockResolvedValue({ enabled })
+  expect(await renderEntry('?tid=8&appid=wx&page=content%2Fmaterials')).toContain('请联系管理员检查公众号接入配置、微信工作台和公众号工作台地址')
+  expect(replace).not.toHaveBeenCalled()
 })
 
 it('跨域仅在完成表单追加当前工作空间、账号和页面的查询，签发后清理', async () => {
@@ -66,7 +68,12 @@ it('跨域仅在完成表单追加当前工作空间、账号和页面的查询�
   expect(sessionStorage.length).toBe(0)
 })
 
-it.each([true, false])('旧草稿深链按登录状态进入目标编辑器，已登录 %s', async signedIn => {
+const records = '/oa-entry?tid=8&appid=wx&page=content%2Frecords&job=45'
+it.each([
+  [true, records], [false, records], [true, '/login'],
+  [true, '/tenants/8/authorizers/wx/content/editor?draft_id=45&code=secret'],
+  [false, '/tenants/8/authorizers/wx/content/editor?draft_id=45&code=secret'],
+] as const)('仅有效入口交接或保留登录目标，已登录 %s 路径 %s', async (signedIn, path) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.mocked(api).mockClear().mockImplementation(async path => {
     if (path === '/auth/me') {
@@ -76,19 +83,23 @@ it.each([true, false])('旧草稿深链按登录状态进入目标编辑器，�
     if (path === '/tenants') return []
     if (path === '/tenants/8') return { tenant_id: '8', name: '空间', permissions: [] }
     if (path.endsWith('/authorizers')) return { items: [] }
-    if (path.endsWith('/oa-entry')) return { enabled: true }
+    if (path.endsWith('/oa-entry')) return { enabled: true, oa_origin: 'https://oa.example.com' }
     throw new Error(path)
   })
   const replace = vi.fn()
   vi.stubGlobal('window', Object.create(window, { location: { value: { replace } } }))
   const router = createMemoryRouter([
-    { path: '/login', element: <CurrentPath /> },
+    ...signedIn ? [] : [{ path: '/login', element: <CurrentPath /> }],
     { path: '*', element: <WorkspaceApplication /> },
-  ], { initialEntries: ['/tenants/8/authorizers/wx/content/editor?draft_id=45&code=secret'] })
+  ], { initialEntries: [path === '/login' ? { pathname: path, state: { returnTo: records } } : path] })
   const root = createRoot(document.createElement('div'))
   await act(async () => root.render(<RouterProvider router={router} />))
-  if (signedIn) expect(replace).toHaveBeenCalledWith('/oa/tenants/8/authorizers/wx/editor?draft_id=45')
-  else expect(router.state.location.state.returnTo).toBe('/oa-entry?tid=8&appid=wx&page=editor&draft_id=45')
+  if (signedIn && (path === records || path === '/login')) {
+    expect(replace).toHaveBeenCalledWith('https://oa.example.com/api/oa/v1/handoff/start?tid=8&appid=wx&page=content%2Frecords')
+  } else {
+    expect(replace).not.toHaveBeenCalled()
+    if (!signedIn) expect(router.state.location.state.returnTo).toBe(path === records ? records : path.split('?')[0])
+  }
   await act(() => root.unmount())
   router.dispose()
 })

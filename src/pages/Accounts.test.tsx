@@ -258,7 +258,7 @@ it('未启用公众号工作台时不挂载旧的运营页面', () => {
   expect(renderDetail('wx-mini', 'menu')).not.toContain('自定义菜单')
   expect(renderDetail('wx-mini', 'auto-reply')).not.toContain('自动回复')
   const page = renderDetail('wx-official', 'auto-reply', ['oa.reply.manage'])
-  expect(page).toContain('尚未接入公众号工作台')
+  expect(page).toContain('请联系管理员检查公众号接入配置、微信工作台和公众号工作台地址')
   expect(page).not.toContain('新建规则')
   expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-official/auto-reply')
 })
@@ -322,21 +322,21 @@ it('授权失效后先重新授权，不向微信读取类目', () => {
   expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/categories')
 })
 
-it('公众号运营启用后，旧自动回复深链直接交接，不读取旧规则', () => {
+it('公众号运营启用后，旧自动回复深链显示账号概览', () => {
   const normal = read.getMockImplementation()!
   read.mockImplementation(path => path?.endsWith('/oa-entry')
     ? [{ status: 'success', data: { enabled: true } }, vi.fn()] : normal(path))
-  expect(renderDetail('wx-official', 'auto-reply')).not.toContain('营业时间')
+  expect(renderDetail('wx-official', 'auto-reply')).toContain('账号概览')
   expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-official/auto-reply')
 })
 
-it('公众号授权失效时仍校验 OA 运营入口，禁止绕过拒绝结果访问旧规则', () => {
+it('公众号授权失效时不再检查 OA 运营入口', () => {
   const normal = read.getMockImplementation()!
   read.mockImplementation(path => path?.endsWith('/oa-entry')
     ? [{ status: 'error', error: new Error('此公众号的微信授权已失效') }, vi.fn()] : normal(path))
   read.mockReturnValueOnce([{ status: 'success', data: { appid: 'wx-official', account_type: 1, auth_status: 0 } }, vi.fn()])
   const page = renderDetail('wx-official', 'auto-reply')
-  expect(page).not.toContain('营业时间')
+  expect(read).not.toHaveBeenCalledWith('/tenants/100/authorizers/wx-official/oa-entry')
   expect(page).toContain('账号概览')
 })
 
@@ -345,7 +345,7 @@ it('账号页右侧的公众号主按钮和运营快捷入口都在新标签页�
   read.mockImplementation(path => path?.endsWith('/oa-entry')
     ? [{ status: 'success', data: { enabled: true } }, vi.fn()] : normal(path))
   const doc = new DOMParser().parseFromString(renderDetail('wx-official', 'overview'), 'text/html')
-  for (const page of ['overview', 'content', 'menu', 'auto-reply']) {
+  for (const page of ['overview', 'content%2Fdrafts', 'menu', 'auto-reply']) {
     const entry = Array.from(doc.links).find(link => link.getAttribute('href') === `/oa-entry?tid=100&appid=wx-official&page=${page}`)
     expect(entry?.getAttribute('target')).toBe('_blank')
     expect(entry?.getAttribute('rel')).toContain('noopener')

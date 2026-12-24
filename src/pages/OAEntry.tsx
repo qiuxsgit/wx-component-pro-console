@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { authorizerPath } from '../lib/model'
-import { oaPagePath, oaQuery, readOAEntry } from '../lib/oaEntry'
+import { oaConfigHint, oaQuery, readOAEntry } from '../lib/oaEntry'
 import { Loading } from '../ui'
 
 function completeHandoff(origin: string, state: string, code: string, query: string) {
@@ -35,11 +35,8 @@ export function OAEntry({ search, onExpired }: { search: string; onExpired: () =
     void api<{ enabled: boolean; oa_origin?: string }>(path, { signal }).then(async result => {
       if (signal.aborted) return
       const { tid, appid, page, state, challenge } = target
-      if (!result.enabled) {
-        return setFailure('当前环境尚未接入公众号工作台。')
-      }
       const origin = result.oa_origin
-      if (!origin) return window.location.replace(oaPagePath(target))
+      if (!result.enabled || !origin) return setFailure(oaConfigHint)
       if (!origin.startsWith('https://') || new URL(origin).origin !== origin || origin === window.location.origin) {
         return setFailure('公众号工作台地址配置错误，请联系管理员。')
       }

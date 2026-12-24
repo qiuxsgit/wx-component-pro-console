@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppstoreAddOutlined, CustomerServiceOutlined, DesktopOutlined, ExportOutlined, FileTextOutlined, ScanOutlined } from '@ant-design/icons'
 import { Alert, Button, Empty, Modal, Space, Tabs, Typography } from 'antd'
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { authorizationType, claimAuthorization, notifyAuthorized, syncWeChatProfile, watchAuthorization, type AuthorizationReturn } from '../lib/authorization'
 import { registrationPagePath } from '../lib/miniProgramRegistration'
 import { authorizerPath, wechatType, workspaceHome, workspacePath, type WeChatAccount, type WeChatAccountKind, type WorkspaceDetail } from '../lib/model'
 import { permissionName } from '../lib/permissionNames'
-import { isOAOperation, oaEntryPath } from '../lib/oaEntry'
+import { oaConfigHint, oaEntryPath } from '../lib/oaEntry'
 import { useRequest } from '../lib/useRequest'
 import { Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools, useAutoRelease } from './AccountTools'
@@ -189,14 +189,13 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   onReauthorize: (account: WeChatAccount) => void; onRemoved: () => void
 }) {
   const { appid = '', detail = 'overview' } = useParams()
-  const { search } = useLocation()
   const path = authorizerPath(workspace.tenant_id, appid)
   const autoRelease = useAutoRelease(path)
   const [profile, retry] = profileRequest
   const showPermissions = detail === 'permissions'
   const [permissions, refreshPermissions] = useRequest<{ func_ids: number[] }>(showPermissions ? `${path}/funcinfo` : null, { keepData: true })
   const checkEntry = profile.status === 'success' && profile.data.account_type === 1 &&
-    (profile.data.auth_status === 1 || isOAOperation(detail))
+    profile.data.auth_status === 1
   const [oaEntry, retryEntry] = useRequest<{ enabled: boolean }>(checkEntry ? `${path}/oa-entry` : null)
   const oaEnabled = oaEntry.status === 'success' && oaEntry.data.enabled
   const [expiry, setExpiry] = useState<string>()
@@ -216,7 +215,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   const canRefresh = workspace.permissions.includes('token.refresh')
   const canRemove = workspace.permissions.includes('authorizer.unbind')
   const operations = [
-    { key: 'content', label: '内容管理' }, { key: 'menu', label: '自定义菜单' }, { key: 'auto-reply', label: '自动回复' },
+    { key: 'content/drafts', label: '内容管理' }, { key: 'menu', label: '自定义菜单' }, { key: 'auto-reply', label: '自动回复' },
   ] as const
   const items = [{ key: 'overview', label: '账号概览' },
     ...(row.account_type === 2 ? [
@@ -225,15 +224,6 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
   const selection = items.some(item => item.key === detail) ? detail : 'overview'
-  if (row.account_type === 1 && isOAOperation(detail)) {
-    if (oaEntry.status === 'loading') return <Loading />
-    if (oaEntry.status === 'error') return <>
-      <RequestError error={oaEntry.error} retry={retryEntry} />
-      <Link to={path}>返回账号概览</Link>
-    </>
-    if (!oaEnabled) return <Alert type="info" showIcon title="当前环境尚未接入公众号工作台。" action={<Link to={path}>返回账号概览</Link>} />
-    return <Navigate replace to={oaEntryPath({ tid: workspace.tenant_id, appid, page: detail, query: search })} />
-  }
   async function refreshToken() {
     setBusy(true)
     setError('')
@@ -295,6 +285,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
       target="_blank" rel="noopener" icon={<ExportOutlined />} iconPlacement="end">进入公众号工作台</Button>
   </Space>
   return <div className="account-detail">
+    {checkEntry && oaEntry.status === 'success' && !oaEnabled && <Alert type="info" showIcon title={oaConfigHint} />}
     {checkEntry && oaEntry.status === 'error' && <RequestError error={oaEntry.error} retry={retryEntry} />}
     <Tabs activeKey={selection} tabBarExtraContent={oaActions || undefined}
       items={items.map(item => ({ ...item, children: item.key === selection ? content : undefined }))}

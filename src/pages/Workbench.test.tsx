@@ -39,9 +39,9 @@ it('日志和邀请加载失败不影响其余快捷入口', () => {
   const page = home(['oplog.view','member.manage','oa.content.manage','authorizer.authorize'], true)
   expect(requests).toHaveBeenCalledWith('/tenants/8/invitations')
   expect(requests).toHaveBeenCalledWith(expect.stringContaining('limit=4&offset=0'))
-  for (const label of ['新建项目','新建图文','邀请成员','添加账号','最近操作','/oa-entry?tid=8&amp;appid=wx0&amp;page=content','/wx1/versions']) expect(page).toContain(label)
+  for (const label of ['新建项目','新建图文','邀请成员','添加账号','最近操作','/oa-entry?tid=8&amp;appid=wx0&amp;page=content%2Fdrafts','/wx1/versions']) expect(page).toContain(label)
 })
 
 it('首页内容管理保留当前工作台标签', () => {
-  expect(home([])).toMatch(/<a (?=[^>]*href="\/oa-entry\?[^"]+page=content")(?=[^>]*target="_blank")(?=[^>]*rel="noopener)[^>]*>/)
+  expect(home([])).toMatch(/<a (?=[^>]*href="\/oa-entry\?[^"]+page=content%2Fdrafts")(?=[^>]*target="_blank")(?=[^>]*rel="noopener)[^>]*>/)
 })

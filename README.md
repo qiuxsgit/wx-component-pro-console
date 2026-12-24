@@ -14,7 +14,7 @@
 | [src/lib/api.ts](src/lib/api.ts) 与 [src/ui.tsx](src/ui.tsx) | 服务商接口请求、品牌和公共界面组件 |
 | [vite.config.ts](vite.config.ts) 与 [docker/nginx.conf.template](docker/nginx.conf.template) | 本地代理、容器反代和 SPA 路由回退 |
 
-公众号运营从账号详情进入[公众号工作台](https://gitee.com/qiuxsgit/wx-component-pro-oa-web)。`/oa-entry` 由本仓处理，图文编辑、菜单和自动回复由公众号工作台提供。独立域名和同源 `/oa/` 两种部署方式见[部署说明](https://gitee.com/qiuxsgit/wx-component-pro-workspace/blob/develop/docs/oa-deployment.md)。
+公众号运营从账号详情进入[公众号工作台](https://gitee.com/qiuxsgit/wx-component-pro-oa-web)。`/oa-entry` 由本仓处理，图文编辑、菜单和自动回复由公众号工作台提供。内容管理直接进入 `content/drafts`，仅支持独立域名，详见[部署说明](https://gitee.com/qiuxsgit/wx-component-pro-workspace/blob/develop/docs/oa-deployment.md)。
 
 ## 本地体验
 

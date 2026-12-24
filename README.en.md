@@ -14,7 +14,7 @@ This is the customer portal for [wx-component-pro](https://gitee.com/qiuxsgit/wx
 | [src/lib/api.ts](src/lib/api.ts) and [src/ui.tsx](src/ui.tsx) | Provider requests, branding and shared components |
 | [vite.config.ts](vite.config.ts) and [docker/nginx.conf.template](docker/nginx.conf.template) | Development proxy, container proxy and SPA fallback |
 
-Open the [Official Account Workbench](https://gitee.com/qiuxsgit/wx-component-pro-oa-web) from account details to edit articles, menus and automatic replies. This app handles `/oa-entry`. See [deployment instructions](https://gitee.com/qiuxsgit/wx-component-pro-workspace/blob/develop/docs/oa-deployment.md) for a dedicated host or same-origin `/oa/`.
+Open the [Official Account Workbench](https://gitee.com/qiuxsgit/wx-component-pro-oa-web) from account details to edit articles, menus and automatic replies. This app handles `/oa-entry`. See [deployment instructions](https://gitee.com/qiuxsgit/wx-component-pro-workspace/blob/develop/docs/oa-deployment.md) for the required dedicated host. Content management opens `content/drafts`.
 
 ## Local preview
 

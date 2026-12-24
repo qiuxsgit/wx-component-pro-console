@@ -81,7 +81,7 @@ export function Workbench({ workspace, account, accounts, retry, onAuthorize, pr
               <span className="subtle">{wechatType(row)}</span><AccountStatus account={row} />
               <div className="work-actions">
                 {row.auth_status === 1 ? row.account_type === 2 ? <Link to={`${url}/versions`}>版本与发布</Link> :
-                  row.account_type === 1 && <a href={oaEntryPath({ tid, appid: row.appid, page: 'content' })} target="_blank" rel="noopener">内容管理 <ExportOutlined aria-hidden /></a> :
+                  row.account_type === 1 && <a href={oaEntryPath({ tid, appid: row.appid, page: 'content/drafts' })} target="_blank" rel="noopener">内容管理 <ExportOutlined aria-hidden /></a> :
                   canAuthorize && <Button size="small" type="link" onClick={() => onAuthorize(row)}>重新授权</Button>}
                 <Link to={url}>概览</Link>
               </div>
