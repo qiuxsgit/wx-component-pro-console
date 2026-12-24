@@ -71,16 +71,16 @@ it('普通成员修改资料不提交账号和成员分配', async () => {
   }))
 })
 
-it('令牌限定本人当前空间，指定项目只读，切到全部读写时清除项目列表', async () => {
+it('令牌限定当前工作空间，单独授权编辑和删除，切到全部时清除指定项目', async () => {
   const fetcher = mockApi({ secret: 'once' }, { id: '3' })
-  const fields = { name: 'Codex', write: false, all: false, project_ids: [pid] }
+  const fields = { name: 'Codex', grants: ['project.read'], appids: [], all: false, project_ids: [pid] }
   expect((await saveToken('12', fields)).secret).toBe('once')
   expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/mcp-tokens', expect.objectContaining({
     method: 'POST', body: JSON.stringify(fields),
   }))
-  await saveToken('12', { ...fields, write: true, all: true }, { id: '3', version: 9 })
+  await saveToken('12', { ...fields, grants: ['project.read', 'project.edit'], all: true }, { id: '3', version: 9 })
   expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/mcp-tokens/3', expect.objectContaining({
-    method: 'PUT', body: JSON.stringify({ name: 'Codex', write: true, all: true, project_ids: [], version: 9 }),
+    method: 'PUT', body: JSON.stringify({ name: 'Codex', grants: ['project.read', 'project.edit'], appids: [], all: true, project_ids: [], version: 9 }),
   }))
 })
 
@@ -426,4 +426,28 @@ it('项目下载优先使用详情签名，不重复请求节点', async () => {
   await projectImageBlob('12', pid, node)
   expect(fetcher).toHaveBeenCalledTimes(1)
   expect(fetcher).toHaveBeenCalledWith(node.fetch_url, expect.objectContaining({ credentials: 'omit', redirect: 'error' }))
+})
+
+it.each([{ grants: ['oa.read', 'oa.edit'] }, { grants: ['account.read'] }, { grants: ['mp.read'] }, { grants: [] }])(
+  '移除项目权限后只保留授权相关账号，空授权显式发送空数组 $grants', async ({ grants }) => {
+  const fetcher = mockApi({ id: '3' })
+  await saveToken('12', { name: '助理', grants, appids: ['wx_a'], all: true, project_ids: [pid] }, { id: '3', version: 7 })
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/mcp-tokens/3', expect.objectContaining({
+    method: 'PUT', body: JSON.stringify({ name: '助理', grants, appids: grants.length ? ['wx_a'] : [], all: false, project_ids: [], version: 7 }),
+  }))
+})
+
+it('个人令牌深链直接进入令牌页签', () => {
+  const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/tenants/12/settings/profile?tab=tokens']}>
+    <PersonalSettings workspace={workspace} account={{ account_id: '1', phone: '13800138026', has_password: true }}
+      onNicknameChange={vi.fn()} onReauthenticate={vi.fn()} /></MemoryRouter>)
+  expect(html).toContain('签发令牌')
+})
+
+it.each(['account.refresh', 'mp.commit', 'project.link', 'oa.menu_publish'])('保留 %s 对应的微信账号范围', async grant => {
+  const fetcher = mockApi({ id: '4' })
+  await saveToken('12', { name: '工具', grants: [grant], appids: ['wx_a'], project_ids: [], all: false })
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/mcp-tokens', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ name: '工具', grants: [grant], appids: ['wx_a'], all: false, project_ids: [] }),
+  }))
 })

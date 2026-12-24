@@ -29,7 +29,7 @@ it('跨域回跳只接受完整且唯一的浏览器挑战', () => {
 it.each([
   ['content/records', 'job=9007199254740993'], ['content/wechat-drafts', ''],
   ['fans', ''], ['analytics', ''], ['content/settings', ''], ['content/materials', ''], ['content/drafts', ''], ['editor', 'draft_id=9007199254740995'],
-  ['editor', 'media_id=MM_a-B1'], ['editor', ''], ['menu', ''], ['auto-reply', ''],
+  ['editor', 'draft_id=19&mcp_push=CN_Z-1&mcp_revision=4'], ['editor', 'media_id=MM_a-B1'], ['editor', ''], ['menu', ''], ['auto-reply', ''],
 ] as const)('登录恢复 %s %s 的业务参数', (page, params) => {
   const query = params ? '?' + params : ''
   const path = oaEntryPath({ tid: '42', appid: 'wx', page, query })
@@ -42,6 +42,9 @@ it.each([
   'content', 'content&view=drafts', 'content/unknown', 'content/drafts&view=drafts',
   'content/records&job=0', 'content/materials&job=3', 'content/records&job=2&job=3',
   'content&view=unknown', 'content&draft_id=3', 'editor&media_id=..%2f', 'editor&draft_id=9223372036854775808',
+  'editor&draft_id=1&mcp_push=foo', 'editor&media_id=x&mcp_push=foo&mcp_revision=3',
+  'editor&draft_id=1&mcp_push=foo&mcp_revision=0', 'editor&draft_id=1&mcp_push=foo&mcp_revision=3&mcp_revision=4',
+  'editor&draft_id=1&mcp_push=foo%2Fbar&mcp_revision=3',
   'editor&draft_id=1&media_id=x', 'editor&draft_id=1&code=abc', 'menu&url=abc',
   'editor&draft_id=3&state=' + 'a'.repeat(64) + '&challenge=' + 'b'.repeat(64),
 ])('拒绝不属于目标页面的参数 %s', page => {

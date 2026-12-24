@@ -1,24 +1,81 @@
 import { useState } from 'react'
-import { Alert, Button, Form, Input, Modal, Radio, Select, Space, Table, Tag, Typography } from 'antd'
+import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Space, Table, Tag, Typography } from 'antd'
 import { focusFormError } from '../../lib/accountForms'
 import { api, errorText } from '../../lib/api'
-import { projectsPath, saveToken, tokensPath, type Project, type ProjectToken, type TokenFields } from '../../lib/projects'
+import { wechatType, type WeChatAccount } from '../../lib/model'
+import { needsTokenAccounts, projectsPath, saveToken, tokensPath, type Project, type ProjectToken, type TokenFields } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { RequestError, useBrand } from '../../ui'
 
 type Action = { kind: 'issue' } | { kind: 'edit' | 'revoke'; token: ProjectToken }
+type Tools = Record<string, string[]>
 const titles = { issue: '签发令牌', edit: '编辑授权', revoke: '吊销令牌' }
+const groups = {
+  工作空间: {
+    'team.invite': '邀请成员', 'workspace.read': '工作空间与本人权限', 'team.read': '成员与角色', 'credits.read': '点数与流水', 'logs.read': '操作日志',
+  },
+  项目: {
+    'project.create': '创建项目', 'project.manage': '修改项目信息', 'project.link': '关联微信账号', 'project.assign': '分配项目成员',
+    'project.read': '读取项目资料', 'project.detail': '查看项目详情', 'project.edit': '编辑档案与资料', 'project.delete': '删除资料',
+  },
+  微信账号: {
+    'account.read': '账号、权限与事件转发', 'account.refresh': '同步微信资料', 'account.dispatch': '更新事件转发',
+  },
+  小程序: {
+    'mp.read': '版本、审核与配置', 'mp.qrcode': '获取体验二维码', 'mp.commit': '上传体验版', 'mp.audit': '提交审核',
+    'mp.auto_release': '设置自动发布', 'mp.release': '正式发布', 'mp.revert': '回退线上版本',
+  },
+  公众号草稿: {
+    'oa.read': '读取平台草稿', 'oa.wechat': '读取微信草稿', 'oa.create': '新建、复制或导入', 'oa.add': '向已有稿增篇',
+    'oa.edit': '修改单篇', 'oa.push': '确认后推送整组',
+  },
+  图片与写作: {
+    'oa.asset': '上传草稿图片', 'oa.cover': '设置封面', 'oa.insert': '插入配图', 'oa.image': 'AI 生图（计费）', 'oa.writing': '写作助手（计费）',
+  },
+  发布与群发: {
+    'oa.publish': '公开发布', 'oa.mass': '群发消息', 'oa.jobs': '管理发布任务', 'oa.mass_jobs': '管理群发任务',
+  },
+  公众号运营: {
+    'oa.fans': '粉丝与标签概况', 'oa.menu_edit': '保存菜单草稿', 'oa.menu_publish': '发布菜单', 'oa.reply_edit': '修改自动回复',
+    'oa.material': '查看素材', 'oa.records': '发布记录与已发图文', 'oa.analytics': '数据分析', 'oa.menu': '查看菜单', 'oa.reply': '查看和测试自动回复',
+  },
+}
+const labels: Record<string, string> = Object.assign({}, ...Object.values(groups))
 
-function TokenDialog({ tid, action, projects, close, saved }: {
-  tid: string; action: Action; projects: Project[]; close: () => void; saved: (secret?: string) => void
+const prerequisites: Record<string, string[]> = {
+  'oa.create': ['oa.read'], 'oa.add': ['oa.read'], 'oa.edit': ['oa.read'], 'oa.push': ['oa.read'],
+  'oa.cover': ['oa.read', 'oa.edit'], 'oa.insert': ['oa.read', 'oa.edit'], 'oa.image': ['oa.read'], 'oa.writing': ['oa.read'],
+  'oa.menu_edit': ['oa.menu'], 'oa.menu_publish': ['oa.menu'], 'oa.reply_edit': ['oa.reply'],
+  'oa.publish': ['oa.wechat'], 'oa.mass': ['oa.wechat'],
+  'oa.jobs': ['oa.records', 'oa.publish', 'oa.wechat'], 'oa.mass_jobs': ['oa.records', 'oa.mass', 'oa.wechat'],
+}
+
+function missingPrerequisite(grants: string[]) {
+  const required = grants.flatMap(key => key.startsWith('project.') && key !== 'project.create' ? ['project.read'] : prerequisites[key] ?? [])
+  const missing = Array.from(new Set(required.filter(key => !grants.includes(key))))
+  if (missing.length) return '请先勾选' + missing.map(key => `「${labels[key]}」`).join('、')
+}
+
+function TokenDialog({ tid, action, projects, accounts, actions, close, saved }: {
+  tid: string; action: Action; projects: Project[]; accounts: WeChatAccount[]; actions: Tools
+  close: () => void; saved: (secret?: string) => void
 }) {
   const [form] = Form.useForm<TokenFields>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const token = action.kind === 'issue' ? undefined : action.token
   const revoke = action.kind === 'revoke'
+  const grants: string[] = Form.useWatch('grants', form) ?? token?.grants ?? []
+  const prerequisite = missingPrerequisite(grants)
+  const tools = prerequisite ? [] : Array.from(new Set(grants.flatMap(grant => actions[grant] ?? [])))
+    .filter(tool => tool !== 'import_wechat_draft' || grants.includes('oa.wechat'))
+  const accountOptions = accounts.map(account => ({
+    label: [wechatType(account), account.nick_name, account.appid, account.auth_status !== 1 && '授权已失效'].filter(Boolean).join(' · '),
+    value: account.appid,
+  }))
+
   async function save(fields: TokenFields) {
-    if (busy) return
+    if (busy || (!revoke && prerequisite)) return
     setBusy(true)
     setError('')
     try {
@@ -31,47 +88,78 @@ function TokenDialog({ tid, action, projects, close, saved }: {
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
 
-  return <Modal open centered title={titles[action.kind]} okText={action.kind === 'edit' ? '保存' : titles[action.kind]}
-    cancelText="取消" confirmLoading={busy} okButtonProps={{ danger: revoke }} onCancel={() => !busy && close()} onOk={() => form.submit()}>
-    <Form layout="vertical" form={form} disabled={busy} onFinish={save} initialValues={token ?? { write: false, all: false }}
+  return <Modal open centered width={revoke ? 480 : 820} title={titles[action.kind]} okText={action.kind === 'edit' ? '保存' : titles[action.kind]}
+    cancelText="取消" confirmLoading={busy} okButtonProps={{ danger: revoke, disabled: !revoke && !!prerequisite }}
+    onCancel={() => !busy && close()} onOk={() => form.submit()}>
+    <Form className="mcp-token-form" layout="vertical" form={form} disabled={busy} onFinish={save}
+      initialValues={token ? { ...token, appids: token.appids ?? [] } : { grants: [], all: false, project_ids: [], appids: [] }}
       onFinishFailed={({ errorFields }) => focusFormError(form, errorFields[0].name)}>
       {revoke ? <p>吊销「{token?.name}」后，使用此令牌的所有客户端都将立即失去访问权限。此操作无法撤销。</p> : <>
         <Form.Item name="name" label="令牌名称" rules={[{ required: true, whitespace: true, message: '请输入令牌名称' }]}>
           <Input maxLength={64} placeholder="例如 办公电脑" />
         </Form.Item>
-        <Form.Item name="all" label="项目范围">
-          <Radio.Group options={[{ value: false, label: '指定项目' }, { value: true, label: '全部可访问项目（含未来新增）' }]} />
+        <Form.Item name="grants" label="授权操作" validateStatus={prerequisite ? 'error' : undefined}
+          help={prerequisite ?? '微信稿导入还需读取微信草稿。提交审核时开启自动发布还需授权设置自动发布。'}>
+          <Checkbox.Group className="mcp-grants">
+            {Object.entries(groups).map(([group, items]) => {
+              const options = Object.entries(items).filter(([key]) => actions[key]?.length)
+              return options.length > 0 && <section key={group}>
+                <strong>{group}</strong>
+                <div>{options.map(([key, label]) => <Checkbox key={key} value={key}>{label}</Checkbox>)}</div>
+              </section>
+            })}
+          </Checkbox.Group>
         </Form.Item>
-        <Form.Item noStyle shouldUpdate={(before, after) => before.all !== after.all}>
-          {({ getFieldValue }) => !getFieldValue('all') && <Form.Item name="project_ids" label="指定项目"
-            rules={[{ required: true, type: 'array', min: 1, message: '请至少选择一个项目' }]}>
-            <Select mode="multiple" allowClear showSearch={{ optionFilterProp: 'label' }} placeholder="选择项目，可多选"
-              options={projects.map(p => ({ label: p.name, value: p.id }))} />
-          </Form.Item>}
-        </Form.Item>
-        <Form.Item name="write" label="资料权限" extra="读写包含删除资料。实际访问范围始终受本人当前角色和项目分配限制。">
-          <Radio.Group options={[{ value: false, label: '只读' }, { value: true, label: '读写' }]} />
-        </Form.Item>
+        {grants.includes('project.read') && <>
+          <Form.Item name="all" label="项目范围">
+            <Radio.Group options={[{ value: false, label: '指定项目' }, { value: true, label: '全部可访问项目（含未来新增）' }]} />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(before, after) => before.all !== after.all}>
+            {({ getFieldValue }) => !getFieldValue('all') && <Form.Item name="project_ids" label="指定项目"
+              rules={[{ required: true, type: 'array', min: 1, message: '请至少选择一个项目' }]}>
+              <Select mode="multiple" allowClear showSearch={{ optionFilterProp: 'label' }} placeholder="选择项目，可多选"
+                options={projects.map(p => ({ label: p.name, value: p.id }))} />
+            </Form.Item>}
+          </Form.Item>
+        </>}
+        {needsTokenAccounts(grants) && <Form.Item name="appids" label="可访问的微信账号"
+          rules={[{ required: true, type: 'array', min: 1, message: '请至少选择一个微信账号' }]}
+          extra="所选账号共用这枚令牌的功能权限，实际可用操作还受账号类型和本人权限限制。项目关联的账号不会自动加入。">
+          <Select mode="multiple" allowClear showSearch={{ optionFilterProp: 'label' }} options={accountOptions}
+            placeholder="按名称或 AppID 搜索，可多选" />
+        </Form.Item>}
+        <div className="mcp-tool-preview">
+          {prerequisite ? '请补齐读取权限后核对工具列表。' : tools.length ? <>
+            <strong>预计授权 {tools.length} 个工具</strong>
+            <div>{tools.map(tool => <Typography.Text code key={tool}>{tool}</Typography.Text>)}</div>
+          </> : <strong>未授权任何工具，客户端连接后将看到空列表。</strong>}
+          {grants.includes('oa.push') && <span>每次推送均需本人在公众号工作台确认。仅写入微信草稿箱，不会公开发布或群发。</span>}
+          {tools.includes('get_mcp_operation_result') && <span>客户端可查询需人工确认的操作结果。只有你在工作台确认后才会执行这些操作。</span>}
+          {grants.includes('oa.mass') && <span>按用户列表或条件筛选群发还需授权粉丝与标签概况，并使用符合条件的服务号。</span>}
+          <span className="subtle">实际可用工具还取决于本人当前权限、项目及账号分配和微信授权。{token && '保存后，使用此令牌的所有客户端都会受到影响。'}</span>
+        </div>
       </>}
       <div className="profile-feedback" aria-live="polite">{error && <Alert type="error" title={error} showIcon />}</div>
     </Form>
   </Modal>
 }
 
-export function Tokens({ tid, canRead }: { tid: string; canRead: boolean }) {
+export function Tokens({ tid, canRead, accounts = [] }: { tid: string; canRead: boolean; accounts?: WeChatAccount[] }) {
   const { mcpOrigin } = useBrand()
-  const [tokens, reload] = useRequest<{ items: ProjectToken[] }>(tokensPath(tid))
+  const [tokens, reload] = useRequest<{ items: ProjectToken[]; actions: Tools }>(tokensPath(tid))
   const [result, retry] = useRequest<{ items: Project[] }>(canRead ? projectsPath(tid) : null)
   const [action, setAction] = useState<Action>()
   const [secret, setSecret] = useState<string>()
   const projects = result.status === 'success' ? result.data.items : []
   const projectNames = new Map(projects.map(p => [p.id, p.name]))
+  const accountNames = new Map(accounts.map(a => [a.appid, a.nick_name]))
+  const actions = tokens.status === 'success' ? tokens.data.actions : undefined
   return <section className="table-panel">
     <div className="table-tools"><Space>MCP 地址<Typography.Text copyable>{mcpOrigin || window.location.origin}/api/v1/mcp</Typography.Text></Space>
-      <Button type="primary" onClick={() => setAction({ kind: 'issue' })}>签发令牌</Button></div>
+      <Button type="primary" disabled={!actions} onClick={() => setAction({ kind: 'issue' })}>签发令牌</Button></div>
     <div className="table-tools subtle">仅列出你在当前工作空间的个人令牌。客户端使用 Bearer 令牌连接，不能使用微信访问密钥。</div>
     {result.status === 'error' && <RequestError error={result.error} retry={retry} />}
-    {!canRead && <Alert type="warning" title="你还没有查看项目的权限，令牌无法列出或读取资料。写入权限取决于本人编辑权限、项目分配和令牌授权。" />}
+    {!canRead && <Alert type="warning" title="你还没有查看项目的权限。仍可管理个人令牌，授权工作空间或微信账号操作。" />}
     {tokens.status === 'error' ? <RequestError error={tokens.error} retry={reload} /> :
       <Table<ProjectToken> size="small" rowKey="id" pagination={false} loading={tokens.status === 'loading'}
         dataSource={tokens.status === 'success' ? tokens.data.items : []} locale={{ emptyText: '你还没有签发令牌' }}
@@ -79,8 +167,9 @@ export function Tokens({ tid, canRead }: { tid: string; canRead: boolean }) {
           { title: '序号', width: 62, render: (_, _t, i) => i + 1 },
           { title: '名称', dataIndex: 'name', ellipsis: true },
           { title: '指纹', dataIndex: 'fingerprint', width: 98 },
-          { title: '项目范围', ellipsis: true, render: (_, t) => t.all ? '全部可访问项目' : t.project_ids.map(id => projectNames.get(id) ?? id).join('、') },
-          { title: '权限', width: 64, render: (_, t) => t.write ? '读写' : '只读' },
+          { title: '项目范围', ellipsis: true, render: (_, t) => t.all ? '全部可访问项目' : t.project_ids.map(id => projectNames.get(id) ?? id).join('、') || '—' },
+          { title: '微信账号', ellipsis: true, render: (_, t) => t.appids?.map(id => accountNames.get(id) || id).join('、') || '—' },
+          { title: '授权操作', ellipsis: true, render: (_, t) => t.grants.map(key => labels[key] ?? key).join('、') || '无' },
           { title: '签发时间', render: (_, t) => new Date(t.created_at).toLocaleString() },
           { title: '状态', width: 84, render: (_, t) => t.revoked_at ? <Tag>已吊销</Tag> : <Tag color="success">有效</Tag> },
           { title: '操作', width: 146, render: (_, token) => !token.revoked_at && <Space size={0}>
@@ -88,7 +177,7 @@ export function Tokens({ tid, canRead }: { tid: string; canRead: boolean }) {
             <Button type="link" size="small" danger onClick={() => setAction({ kind: 'revoke', token })}>吊销</Button>
           </Space> },
         ]} />}
-    {action && <TokenDialog tid={tid} projects={projects} action={action} close={() => setAction(undefined)}
+    {action && actions && <TokenDialog tid={tid} projects={projects} accounts={accounts} actions={actions} action={action} close={() => setAction(undefined)}
       saved={value => { setAction(undefined); setSecret(value); reload() }} />}
     {secret && <Modal centered open title="令牌已签发" closable={false} keyboard={false} mask={{ closable: false }}
       footer={<Button type="primary" onClick={() => setSecret(undefined)}>已保存，关闭</Button>}>

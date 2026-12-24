@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { afterEach, expect, it, vi } from 'vitest'
+import { PersonalSettings } from '../Profile'
+
+const endpoint = '/api/v1/tenants/12/mcp-confirmations/ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+const path = '/tenants/12/settings/profile'
+const workspace = { tenant_id: '12', name: '工作空间甲', role: 'user' as const, status: 1, permissions: [] }
+const account = { account_id: '15', phone: '13800138000', has_password: true }
+let dispose: () => void
+async function open(tool = 'release_mp_version', expired = false) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }))
+  const style = window.getComputedStyle
+  vi.stubGlobal('getComputedStyle', (element: Element) => style(element))
+  const request = vi.fn(async (url: string, init: RequestInit) => {
+    const data = url !== endpoint ? { items: [], actions: {} } : init.method === 'POST' ? { result: { operation: '处理完成' }, warning: '结果未能同步，请勿重复操作', dispatch_secret: tool === 'update_dispatch_config' ? 'one-time-secret' : undefined } : {
+      tool, token_name: '测试客户端', summary: '核对说明', expires_at: Math.floor(Date.now() / 1000) + (expired ? -60 : 300),
+      arguments: { appid: 'wx_a', audit_id: '9007199254740993', version_id: '45', content: '<img src="x">', auto_release: true },
+    }
+    return Response.json({ code: 200, data })
+  })
+  vi.stubGlobal('fetch', request)
+  const router = createMemoryRouter([{ path, element: <PersonalSettings workspace={workspace} account={account}
+    onNicknameChange={vi.fn()} onReauthenticate={vi.fn()} /> }], { initialEntries: [path + '?tab=tokens&mcp_confirm=ABCDEFGHIJKLMNOPQRSTUVWXYZ'] })
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  dispose = () => { act(() => root.unmount()); host.remove(); router.dispose() }
+  await act(async () => root.render(<RouterProvider router={router} />))
+  return { router, writes: () => request.mock.calls.filter(([, opts]) => opts.method === 'POST') }
+}
+afterEach(() => {
+  dispose()
+  vi.unstubAllGlobals()
+})
+const dialog = () => document.querySelector('[role=dialog]')!
+function button(label: string) {
+  const node = Array.from(dialog().querySelectorAll('button')).find(item => item.textContent?.replaceAll(' ', '') === label)
+  expect(node, label).toBeDefined()
+  return node!
+}
+
+it.each(['approve', 'cancel'])('展示目标版本与风险，人为选择 %s 才提交决定', async decision => {
+  const { router, writes } = await open()
+  expect(writes()).toEqual([])
+  for (const text of ['测试客户端', '工作空间甲', '发布小程序', '线上版本', 'wx_a', '9007199254740993', '45', '核对说明', '<img src="x">']) {
+    expect(dialog()?.textContent).toContain(text)
+  }
+  expect(dialog().querySelector('img')).toBeNull()
+  await act(async () => button(decision === 'approve' ? '确认执行' : '取消操作').click())
+  expect(writes()).toHaveLength(1)
+  const [url, init] = writes()[0]
+  expect(url).toBe(endpoint)
+  expect(init.body).toBe(JSON.stringify({ decision }))
+  expect(new Headers(init.headers).get('X-Workspace-Request')).toBe('1')
+  expect(dialog().textContent).toContain('处理完成')
+  expect(dialog().textContent).toContain('结果未能同步，请勿重复操作')
+  await act(async () => button('关闭').click())
+  expect(router.state.location.search).toBe('?tab=tokens')
+})
+
+it.each([['submit_mp_audit', '自动发布'], ['run_writing_assistant', '点数'], ['mass_send', '群发']])(
+  '过期的 %s 请求显示风险，不能执行', async (tool, warning) => {
+    const { writes } = await open(tool, true)
+    expect(dialog()?.textContent).toContain(warning)
+    expect(dialog().textContent).toContain('已过期')
+    expect(button('确认执行').disabled).toBe(true)
+    expect(writes()).toEqual([])
+  })
+
+it('仅确认后向登录用户展示一次性签名密钥，关闭后清除', async () => {
+  await open('update_dispatch_config')
+  expect(document.body.textContent).not.toContain('one-time-secret')
+  await act(async () => button('确认执行').click())
+  expect(dialog().textContent).toContain('one-time-secret')
+  expect(dialog().textContent).toContain('仅展示这一次')
+  expect(dialog().querySelector('.ant-typography-copy')).not.toBeNull()
+  await act(async () => button('已保存，关闭').click())
+  expect(document.body.textContent).not.toContain('one-time-secret')
+  expect(sessionStorage.length).toBe(0)
+})

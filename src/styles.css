@@ -381,3 +381,18 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
 .role-options :is(small, .ant-tag) { margin-left: 8px; }
 .role-options p, .role-options .ant-typography { margin: 4px 0 0 24px; display: block; font-size: 13px; line-height: 20px; }
 .role-options p { color: var(--muted); }
+
+.mcp-token-form { max-height: 70vh; overflow-y: auto; padding: 4px 12px 0 0; }
+.mcp-token-form .ant-form-item { margin-bottom: 14px; }
+.mcp-token-form .mcp-grants { display: grid; width: 100%; }
+.mcp-grants section { display: grid; grid-template-columns: 100px 1fr; padding: 8px 0; border-top: 1px solid var(--line); }
+.mcp-grants section div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 8px; }
+.mcp-tool-preview { display: grid; gap: 6px; padding: 12px; background: var(--ant-color-fill-quaternary); border-radius: 8px; }
+.mcp-tool-preview > div { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.mcp-confirm { display: grid; gap: 12px; max-height: 68vh; overflow: auto; overflow-wrap: anywhere; padding: 4px 12px 0 0; }
+.mcp-confirm dl, .mcp-confirm dd, .mcp-confirm pre { margin: 0; }
+.mcp-confirm dl > div { display: grid; grid-template-columns: 164px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.mcp-confirm dt { color: var(--ant-color-text-secondary); }
+.mcp-confirm pre { font: inherit; white-space: pre-wrap; }
+.mcp-confirm-image { width: 240px; height: auto; }

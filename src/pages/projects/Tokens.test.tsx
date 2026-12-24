@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, expect, it, vi } from 'vitest'
+import { Tokens } from './Tokens'
+import { api } from '../../lib/api'
+
+vi.mock('../../lib/api', async original => ({ ...await original<typeof import('../../lib/api')>(), api: vi.fn() }))
+
+const actions = {
+  'mp.commit': ['commit_mp_code', 'get_mcp_operation_result'], 'mp.release': ['release_mp_version', 'get_mcp_operation_result'], 'project.create': ['create_project'], 'project.link': ['set_project_authorizers'],
+  'oa.insert': ['insert_article_image'], 'oa.image': ['create_image_job'], 'oa.menu_publish': ['publish_menu'],
+  'oa.reply_edit': ['update_auto_reply'], 'oa.publish': ['publish_article'], 'oa.mass': ['mass_send'],
+  'oa.jobs': ['manage_publish_job'], 'oa.mass_jobs': ['manage_mass_job'],
+  'project.read': ['list_projects'], 'project.detail': ['get_project'], 'project.edit': ['create_file'], 'project.delete': ['delete_file'],
+  'oa.read': ['get_platform_draft'], 'oa.edit': ['update_platform_article'], 'oa.create': ['create_platform_draft', 'import_wechat_draft'],
+  'oa.wechat': ['list_wechat_drafts'], 'oa.push': ['push_platform_draft'], 'mp.read': ['list_templates'], 'account.read': ['list_authorizers'],
+}
+const account = { appid: 'wx_a', account_type: 1, nick_name: '公众号甲', head_img: '', auth_status: 1 }
+const project = { id: '123', name: '项目甲' }
+const token = { id: '7', name: '我的令牌', grants: ['project.read', 'project.edit', 'project.delete'],
+  appids: [], project_ids: [project.id], all: false, version: 2, created_at: '2026-12-20' }
+let dispose: () => void
+
+async function open() {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }))
+  const style = window.getComputedStyle
+  vi.stubGlobal('getComputedStyle', (element: Element) => style(element))
+  vi.mocked(api).mockImplementation(async url => url.endsWith('mcp-tokens') ? { items: [token], actions } : { items: [project] })
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  dispose = () => { act(() => root.unmount()); host.remove() }
+  await act(async () => root.render(<Tokens tid="12" canRead accounts={[account]} />))
+}
+
+afterEach(() => {
+  dispose()
+  vi.resetAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function button(text: string) {
+  const match = Array.from(document.querySelectorAll('button')).find(node => node.textContent?.replaceAll(' ', '') === text)
+  expect(match, text).toBeDefined()
+  return match!
+}
+const click = (el: HTMLElement) => act(async () => el.click())
+const checkbox = (value: string) => document.querySelector<HTMLInputElement>(`input[type=checkbox][value="${value}"]`)!
+const modal = () => document.querySelector('[role=dialog]')!
+
+it('新令牌无默认勾选，公众号编辑和导入分别受读取前置权限限制', async () => {
+  await open()
+  await click(button('签发令牌'))
+  expect(modal().querySelector('input:checked')).toBeNull()
+  expect(modal().textContent).toContain('未授权任何工具')
+  expect(modal().textContent).not.toContain('指定项目')
+  await click(checkbox('oa.edit'))
+  expect(modal().textContent).toContain('请先勾选「读取平台草稿」')
+  expect(modal().textContent).not.toContain('update_platform_article')
+  await click(checkbox('oa.read'))
+  expect(modal().textContent).toContain('可访问的微信账号')
+  expect(modal().textContent).toContain('所选账号共用这枚令牌的功能权限')
+  await click(checkbox('oa.create'))
+  expect(modal().textContent).not.toContain('import_wechat_draft')
+  await click(checkbox('oa.wechat'))
+  expect(modal().textContent).toContain('import_wechat_draft')
+  expect(modal().textContent).not.toContain('push_platform_draft')
+})
+
+it('旧读写令牌保留映射结果，移除删除权限后提交版本且不扩展新权限', async () => {
+  await open()
+  await click(button('编辑授权'))
+  expect(checkbox('project.detail').checked).toBe(false)
+  expect(checkbox('project.delete').checked).toBe(true)
+  expect(modal().textContent).toContain('项目甲')
+  await click(checkbox('project.delete'))
+  await click(button('保存'))
+  expect(api).toHaveBeenCalledWith('/tenants/12/mcp-tokens/7', { method: 'PUT', body: {
+    name: token.name, grants: ['project.read', 'project.edit'], appids: [], project_ids: ['123'], all: false, version: 2,
+  } })
+})
+
+it('勾选项目编辑后不得漏选读取权限，公众号权限必须指定账号', async () => {
+  await open()
+  await click(button('编辑授权'))
+  await click(checkbox('project.read'))
+  expect(button('保存').disabled).toBe(true)
+  await click(checkbox('project.edit'))
+  await click(checkbox('project.delete'))
+  expect(button('保存').disabled).toBe(false)
+  await click(checkbox('oa.read'))
+  await click(button('保存'))
+  await vi.waitFor(async () => {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    expect(modal().textContent).toContain('请至少选择一个微信账号')
+  })
+  expect(vi.mocked(api).mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false)
+})
+
+it('明确清空全部授权时发送空数组和原版本', async () => {
+  await open()
+  await click(button('编辑授权'))
+  await click(checkbox('project.delete'))
+  await click(checkbox('project.edit'))
+  await click(checkbox('project.read'))
+  await click(button('保存'))
+  expect(api).toHaveBeenCalledWith('/tenants/12/mcp-tokens/7', { method: 'PUT', body: {
+    name: token.name, grants: [], appids: [], project_ids: [], all: false, version: 2,
+  } })
+})
+
+it.each([
+  ['project.link', '可访问的微信账号'],
+  ['oa.insert', '修改单篇'], ['oa.image', '读取平台草稿'], ['oa.menu_publish', '查看菜单'],
+  ['oa.reply_edit', '查看和测试自动回复'], ['oa.publish', '读取微信草稿'], ['oa.mass', '读取微信草稿'],
+  ['oa.jobs', '发布记录与已发图文'], ['oa.mass_jobs', '发布记录与已发图文'],
+])('授权 %s 显示必要范围或前置条件', async (grant, required) => {
+  await open()
+  await click(button('编辑授权'))
+  await click(checkbox(grant))
+  expect(modal().textContent).toContain(required)
+  if (grant !== 'project.link') expect(button('保存').disabled).toBe(true)
+})
+
+it('多个需要确认的操作只预览一次结果查询工具', async () => {
+  await open()
+  await click(button('签发令牌'))
+  await click(checkbox('mp.commit'))
+  await click(checkbox('mp.release'))
+  expect(modal().textContent?.match(/get_mcp_operation_result/g)).toHaveLength(1)
+})
+
+it('仅创建项目无需授权读取已有项目', async () => {
+  await open()
+  await click(button('签发令牌'))
+  await click(checkbox('project.create'))
+  expect(modal().textContent).toContain('create_project')
+  expect(modal().textContent).not.toContain('请先勾选')
+  expect(modal().textContent).not.toContain('全部可访问项目')
+})

@@ -35,6 +35,7 @@ function isOAEntry(path: string) {
 }
 
 export function loginReturnPath(pathname: string, search: string) {
+  if (matchPath('/tenants/:tid/settings/profile', pathname) && /^\?tab=tokens(?:&mcp_confirm=[A-Za-z0-9_-]{26})?$/.test(search)) return pathname + search
   if (pathname === '/oa-entry') return isOAEntry(pathname + search) ? pathname + search : '/'
   return pathname.endsWith('/authorizers/return') ? '/' : pathname
 }
@@ -350,7 +351,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
           ? <AccessKeys key={tid} tid={tid} accounts={accounts.status === 'success' ? accounts.data.items : []} />
           : <Alert type="warning" showIcon title="你没有管理访问密钥的权限" />} />
         <Route path="oplog" element={<OperationLogs workspace={detail.data} />} />
-        <Route path={profileRoute} element={<PersonalSettings workspace={detail.data} account={account} onNicknameChange={onNicknameChange} onReauthenticate={onReauthenticate} />} />
+        <Route path={profileRoute} element={<PersonalSettings workspace={detail.data} accounts={accountRows} account={account} onNicknameChange={onNicknameChange} onReauthenticate={onReauthenticate} />} />
         <Route path="settings" element={<WorkspaceSettings workspace={detail.data} onChanged={changed} onExit={() => { reload(); void navigate('/tenants', { replace: true }) }} />} />
         <Route path="*" element={<Navigate to={`${base}/workbench`} replace />} />
       </Routes>}

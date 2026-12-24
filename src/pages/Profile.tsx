@@ -1,10 +1,12 @@
 import { Alert, Button, Form, Input, Modal, Space, Tabs } from 'antd'
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { confirmPasswordRules, focusFormError, nicknameRules, passwordLengthRule, phoneRules, smsCodeRules } from '../lib/accountForms'
 import { api, ApiError, errorText } from '../lib/api'
 import { PageHeading } from '../ui'
+import { MCPConfirmation } from './projects/Confirmation'
 import { Tokens } from './projects/Tokens'
-import type { Account, WorkspaceDetail } from '../lib/model'
+import type { Account, WeChatAccount, WorkspaceDetail } from '../lib/model'
 import { useSmsChallenge, useSmsCountdown } from '../SmsChallenge'
 
 type Action = 'nickname' | 'password' | 'phone'
@@ -16,12 +18,20 @@ interface Props {
   onReauthenticate: (message: string) => void
 }
 
-export function PersonalSettings({ workspace, ...props }: Props & { workspace: WorkspaceDetail }) {
-  return <><PageHeading title="个人设置" /><Tabs destroyOnHidden items={[
+export function PersonalSettings({ workspace, accounts, ...props }: Props & { workspace: WorkspaceDetail; accounts?: WeChatAccount[] }) {
+  const [search, setSearch] = useSearchParams()
+  const ticket = search.get('mcp_confirm')
+  const tokens = search.get('tab') === 'tokens'
+  return <><PageHeading title="个人设置" /><Tabs destroyOnHidden activeKey={tokens ? 'tokens' : 'profile'}
+    onChange={tab => setSearch(tab === 'tokens' ? { tab } : {}, { replace: true })} items={[
     { key: 'profile', label: '账号与安全', children: <Profile {...props} /> },
-    { key: 'tokens', label: 'MCP 令牌', children: <Tokens tid={workspace.tenant_id}
+    { key: 'tokens', label: 'MCP 令牌', children: <Tokens tid={workspace.tenant_id} accounts={accounts}
       canRead={workspace.role === 'owner' || workspace.permissions.includes('project.read')} /> },
-  ]} /></>
+  ]} />
+    {tokens && search.size === 2 && ticket && /^[A-Za-z0-9_-]{26}$/.test(ticket) &&
+      <MCPConfirmation key={ticket} workspace={workspace} ticket={ticket} accounts={accounts ?? []}
+        onClose={() => setSearch({ tab: 'tokens' }, { replace: true })} />}
+  </>
 }
 
 export function Profile({ account, onNicknameChange, onReauthenticate }: Props) {

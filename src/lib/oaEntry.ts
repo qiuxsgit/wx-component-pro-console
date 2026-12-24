@@ -21,8 +21,15 @@ export function oaQuery(page: Page, search = '') {
   } else if (page === 'editor') {
     const draft = unique('draft_id')
     const media = unique('media_id')
-    if (validID(draft)) result.set('draft_id', draft)
-    else if (/^[A-Za-z0-9_-]{1,256}$/.test(media)) result.set('media_id', media)
+    if (validID(draft)) {
+      result.set('draft_id', draft)
+      const push = unique('mcp_push')
+      const revision = unique('mcp_revision')
+      if (!params.has('media_id') && /^[A-Za-z0-9_-]{1,128}$/.test(push) && validID(revision)) {
+        result.set('mcp_push', push)
+        result.set('mcp_revision', revision)
+      }
+    } else if (/^[A-Za-z0-9_-]{1,256}$/.test(media)) result.set('media_id', media)
   }
   return result.size ? '?' + result.toString() : ''
 }

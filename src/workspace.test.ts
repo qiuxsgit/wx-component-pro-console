@@ -12,3 +12,18 @@ it('登录仅保留有效的公众号交接参数', () => {
   expect(loginReturnPath('/oa-entry', '?tid=1&appid=wx&page=content')).toBe('/')
   expect(loginReturnPath('/tenants/1/authorizers/return', '?code=secret')).toBe('/')
 })
+
+it('个人令牌登录后恢复页签，拒绝夹带额外参数', () => {
+  const path = '/tenants/12/settings/profile'
+  expect(loginReturnPath(path, '?tab=tokens')).toBe(path + '?tab=tokens')
+  expect(loginReturnPath(path, '?tab=tokens&url=other')).toBe(path)
+})
+
+it('工作台登录仅保留令牌页的单个合法确认码', () => {
+  const path = '/tenants/12/settings/profile'
+  const query = '?tab=tokens&mcp_confirm=ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  expect(loginReturnPath(path, query)).toBe(path + query)
+  for (const value of ['?mcp_confirm=x', '?tab=tokens&mcp_confirm=short', query + '&mcp_confirm=y', query + '&url=other', query + '%2F']) {
+    expect(loginReturnPath(path, value)).toBe(path)
+  }
+})

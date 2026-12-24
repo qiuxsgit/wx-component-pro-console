@@ -43,7 +43,7 @@ it.each([false, true])('无独立域名时提示管理员补齐配置，不跳�
   expect(replace).not.toHaveBeenCalled()
 })
 
-it('跨域仅在完成表单追加当前工作空间、账号和页面的查询，签发后清理', async () => {
+it.each(['draft_id=123', 'draft_id=123&mcp_push=Abc_1-2&mcp_revision=4'])('跨域仅在完成表单追加当前工作空间、账号和页面的查询 %s，签发后清理', async query => {
   const oa_origin = 'https://oa.example.com'
   const code = 'c'.repeat(64), state = 'a'.repeat(64), challenge = 'b'.repeat(64)
   const replace = vi.fn()
@@ -56,7 +56,7 @@ it('跨域仅在完成表单追加当前工作空间、账号和页面的查询�
   })
   vi.mocked(api).mockImplementation(async (_, options) => options?.method === 'POST' ? { code } : { enabled: true, oa_origin })
   const target = '?tid=8&appid=wx&page=editor'
-  await renderEntry(target + '&draft_id=123')
+  await renderEntry(target + '&' + query)
   expect(replace).toHaveBeenCalledWith(oa_origin + '/api/oa/v1/handoff/start' + target)
   const callback = target + '&state=' + state + '&challenge=' + challenge
   await renderEntry(callback.replace('appid=wx', 'appid=wx2'))
@@ -64,7 +64,7 @@ it('跨域仅在完成表单追加当前工作空间、账号和页面的查询�
   expect(api).toHaveBeenLastCalledWith('/tenants/8/authorizers/wx/oa-entry', expect.objectContaining({
     method: 'POST', body: { state, challenge, page: 'editor' },
   }))
-  expect(submitted).toEqual([{ state, code }, { state, code, query: '?draft_id=123' }])
+  expect(submitted).toEqual([{ state, code }, { state, code, query: '?' + query }])
   expect(sessionStorage.length).toBe(0)
 })
 
