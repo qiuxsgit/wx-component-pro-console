@@ -18,7 +18,7 @@ Open the [Official Account Workbench](https://gitee.com/qiuxsgit/wx-component-pr
 
 ## Local preview
 
-Use Node 24 and run `npm ci` in this repository. Set `CONSOLE_API_ORIGIN` in `.env.preview.local` to the HTTPS origin of the test Workbench. Run `pnpm preview` here or at the workspace root, then sign in at [localhost:4173](http://localhost:4173). Vite serves the source with hot reload. Saves affect the test environment and publishing calls the connected WeChat account. Use `pnpm preview:dist` to inspect a build.
+Use Node 24 and run `npm ci` in this repository. Set `CONSOLE_API_ORIGIN` in `.env.preview.local` to the HTTPS origin of the production Workbench. Run `pnpm preview` here or at the workspace root, then sign in at [localhost:4173](http://localhost:4173). Vite serves the source with hot reload. **Preview uses production data.** Saving changes updates live records. Sending or publishing content uses the connected WeChat account. Use `pnpm preview:dist` to inspect a build.
 
 ## Local backend development
 

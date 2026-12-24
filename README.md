@@ -18,9 +18,9 @@
 
 ## 本地体验
 
-使用 Node 24，在本目录执行 `npm ci`。在本目录的 `.env.preview.local` 设置 `CONSOLE_API_ORIGIN` 为测试工作台的 HTTPS 来源地址。在工作区根目录或本目录执行 `pnpm preview`，访问 [本地工作台](http://localhost:4173)。Vite 直接运行本地源码，支持热更新，无需构建。工作台接口与品牌配置通过同源代理访问测试服务器。
+使用 Node 24，在本目录执行 `npm ci`。在本目录的 `.env.preview.local` 设置 `CONSOLE_API_ORIGIN` 为生产工作台的 HTTPS 来源地址。在工作区根目录或本目录执行 `pnpm preview`，访问 [本地工作台](http://localhost:4173)。Vite 直接运行本地源码，支持热更新，无需构建。工作台接口与品牌配置通过同源代理访问生产服务。
 
-首次访问请在 localhost 登录测试账号。保存会写入测试环境，推送和发布会调用关联的微信账号。仅需查看构建产物时使用 `pnpm preview:dist`。
+**本地预览连接生产环境。** 保存会修改线上数据，推送和发布会调用关联的微信账号。仅需查看构建产物时使用 `pnpm preview:dist`。
 
 ## 本地后端开发
 
