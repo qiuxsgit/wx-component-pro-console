@@ -1,4 +1,4 @@
-import { api, ApiError, type ApiPath } from './api'
+import { api, ApiError, directImage, directUpload, type UploadForm, type ApiPath } from './api'
 import { workspacePath, type Role } from './model'
 import type { useRequest } from './useRequest'
 
@@ -36,7 +36,7 @@ export interface ProjectNode extends Versioned {
   kind: 'dir' | 'text' | 'image'
   updated_at: string
   text?: string
-  image?: string
+  image_url?: string
 }
 
 export type TokenFields = { name: string; write: boolean; all: boolean; project_ids: string[] }
@@ -62,6 +62,14 @@ export function readNode(tid: string, pid: string, nid: string) {
   return api<ProjectNode>(`${nodesPath(tid, pid)}/${nid}`)
 }
 
+export async function projectImageBlob(tid: string, pid: string, node: ProjectNode) {
+  const latest = await readNode(tid, pid, node.id)
+  if (latest.id !== node.id || latest.version !== node.version || !latest.image_url) {
+    throw new ApiError('图片已变更，请刷新后再下载。', 409)
+  }
+  return directImage(latest.image_url)
+}
+
 export function projectPath(project: Pick<Project, 'name'>, nodes: ProjectNode[], id?: string) {
   const parts = []
   let current = nodes.find(n => n.id === id)
@@ -84,21 +92,31 @@ export function moveError(nodes: ProjectNode[], node: ProjectNode, parent: strin
   return ''
 }
 
-export function readProjectFile(file: File, text: boolean) {
+export function readProjectText(file: File) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => resolve(text ? String(reader.result) : String(reader.result).split(',')[1])
+    reader.onload = () => resolve(String(reader.result))
     reader.onerror = () => reject(new ApiError('无法读取文件，请重新选择。', 400))
-    if (text) reader.readAsText(file)
-    else reader.readAsDataURL(file)
+    reader.readAsText(file)
   })
 }
 
-export type ProjectFields = Pick<Project, 'name'> & Partial<Pick<Project, 'description' | 'appids' | 'member_ids'>> & { icon_image?: string }
-export function saveProject(tid: string, role: Role, fields: ProjectFields, project?: Versioned) {
+async function upload(path: ApiPath, purpose: 'icon' | 'image', file: File) {
+  const form = await api<UploadForm>(`${path}/upload-token`, { method: 'POST',
+    body: { purpose, name: file.name, content_type: file.type, size: file.size } })
+  const key = await directUpload(form, file)
+  const { file_id } = await api<{ file_id: string }>(`${path}/upload-confirm`, {
+    method: 'POST', body: { purpose, name: file.name, key, ticket: form.ticket },
+  })
+  return { file_id, ticket: form.ticket }
+}
+
+export type ProjectFields = Pick<Project, 'name'> & Partial<Pick<Project, 'description' | 'appids' | 'member_ids'>> & { iconFile?: File | null }
+export async function saveProject(tid: string, role: Role, fields: ProjectFields, project?: Versioned) {
   const path = projectsPath(tid)
-  const { name, icon_image, description, appids, member_ids } = fields
-  const body = { name, icon_image, description, appids: role === 'user' ? undefined : appids,
+  const { name, iconFile, description, appids, member_ids } = fields
+  const icon = iconFile ? await upload(project ? `${path}/${project.id}` : path, 'icon', iconFile) : undefined
+  const body = { name, icon_storage_id: iconFile === null ? '0' : icon?.file_id, icon_ticket: icon?.ticket, description, appids: role === 'user' ? undefined : appids,
     member_ids: project ? undefined : member_ids, version: project?.version }
   return api<{ id: string }>(project ? `${path}/${project.id}` : path, { method: project ? 'PUT' : 'POST', body })
 }
@@ -117,11 +135,12 @@ export function dropLocation(target: ProjectNode | undefined, offset: number): D
   return { parent_id: target.parent_id, position: { id: target.id, version: target.version, side: offset < 0 ? 'before' : 'after' } }
 }
 
-export type NodeFields = Omit<ProjectNode, 'id' | 'updated_at' | 'version' | 'parent_id'> & Partial<Versioned> & DropLocation
-export function saveNode(tid: string, pid: string, { id, parent_id, name, kind, version, text, image, position }: NodeFields) {
+export type NodeFields = Omit<ProjectNode, 'id' | 'updated_at' | 'version' | 'parent_id'> & Partial<Versioned> & DropLocation & { image?: File }
+export async function saveNode(tid: string, pid: string, { id, parent_id, name, kind, version, text, image, position }: NodeFields) {
   const path = nodesPath(tid, pid)
+  const uploaded = image ? await upload(`${projectsPath(tid)}/${pid}`, 'image', image) : undefined
   return api<Versioned>(id ? `${path}/${id}` : path, {
-    method: id ? 'PUT' : 'POST', body: { parent_id, name, kind, version, text, image, position },
+    method: id ? 'PUT' : 'POST', body: { parent_id, name, kind, version, text, ...uploaded, position },
   })
 }
 

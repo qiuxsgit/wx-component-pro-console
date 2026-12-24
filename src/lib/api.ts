@@ -117,3 +117,33 @@ async function readEnvelope<T>(response: Response, notifySession = true): Promis
 export function errorText(error: unknown): string {
   return error instanceof ApiError ? error.message : '暂时无法连接，请稍后再试。'
 }
+
+export interface UploadForm {
+  provider: 'gfs' | 'oss'
+  url: string
+  fields: Record<string, string>
+  ticket: string
+}
+
+export async function directUpload(form: UploadForm, file: File) {
+  const body = new FormData()
+  for (const [key, value] of Object.entries(form.fields)) body.append(key, value)
+  body.append('file', file)
+  const response = await fetch(form.url, { method: 'POST', credentials: 'omit', body })
+  const failed = new ApiError('图片直传失败，请重新选择图片再试。', 502)
+  if (!response.ok) throw failed
+  if (form.provider === 'oss') return form.fields.key
+  // GFS may return a JSON number beyond Number.MAX_SAFE_INTEGER.
+  const raw = await response.text()
+  const result = JSON.parse(raw.replace(/("val"\s*:\s*)(\d+)/, '$1"$2"'))
+  if (result.code !== 0 || !/^[1-9]\d*$/.test(result.data?.val)) throw failed
+  return String(result.data.val)
+}
+
+export async function directImage(url: string, signal?: AbortSignal) {
+  const response = await fetch(url, { credentials: 'omit', signal })
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) {
+    throw new ApiError('图片读取失败，请刷新重试。', 502)
+  }
+  return response.blob()
+}

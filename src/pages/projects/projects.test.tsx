@@ -2,7 +2,7 @@
 import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
-import { assignMembers, listProjects, listNodes, readNode, projectPath, dropLocation, moveError, saveNode, saveToken, saveProject, type ProjectNode } from '../../lib/projects'
+import { assignMembers, projectImageBlob, listProjects, listNodes, readNode, projectPath, dropLocation, moveError, saveNode, saveToken, saveProject, type ProjectNode } from '../../lib/projects'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ProjectHeading, ProjectNavigation } from './ProjectNavigation'
@@ -148,7 +148,7 @@ it('目录删除说明覆盖所有下级文件和目录', () => {
 })
 
 it('支持粘贴 PNG 与导入 TXT，拒绝未知扩展名', async () => {
-  expect(await uploadFields(new File(['png'], '截图.png', { type: 'image/png' }))).toEqual({ name: '截图.png', kind: 'image', image: 'cG5n' })
+  expect(await uploadFields(new File(['png'], '截图.png', { type: 'image/png' }))).toEqual({ name: '截图.png', kind: 'image', image: expect.any(File) })
   expect(await uploadFields(new File(['资料'], '资料.TXT'))).toEqual({ name: '资料.TXT', kind: 'text', text: '资料' })
   await expect(uploadFields(new File(['x'], '文档.pdf'))).rejects.toThrow('JPG')
 })
@@ -402,4 +402,16 @@ it('顶栏显示项目身份、更新时间和可访问的关联账号链接', (
   expect(page).toContain('更新于')
   expect(page).toContain('href="/tenants/12/authorizers/wx123"')
   expect(page).toContain('关联账号')
+})
+
+it('下载前重取地址，拒绝版本变化，并通过浏览器读取原图', async () => {
+  const node = { ...file, kind: 'image' as const, name: '图.png', image_url: 'https://file.test/old' }
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ code: 200, data: { ...node, version: 6 } }))
+    .mockResolvedValueOnce(Response.json({ code: 200, data: { ...node, image_url: 'https://file.test/new' } }))
+    .mockResolvedValueOnce(new Response('png', { headers: { 'Content-Type': 'image/png' } }))
+  vi.stubGlobal('fetch', fetcher)
+  await expect(projectImageBlob('12', pid, node)).rejects.toThrow('已变更')
+  const blob = await projectImageBlob('12', pid, node)
+  expect(blob.size).toBe(3)
+  expect(fetcher).toHaveBeenLastCalledWith('https://file.test/new', expect.objectContaining({ credentials: 'omit' }))
 })

@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { focusFormError } from '../../lib/accountForms'
 import { errorText } from '../../lib/api'
 import { roleLabels, workspacePath, type Role, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
-import { assignMembers, projectsPath, readProjectFile, saveProject, type Project, type ProjectFields, type ProjectsResult } from '../../lib/projects'
+import { assignMembers, projectsPath, saveProject, type Project, type ProjectFields, type ProjectsResult } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, PageHeading, RequestError } from '../../ui'
 import { ProjectProfileTab } from './ProjectProfile'
@@ -39,8 +39,7 @@ export function ProjectDialog({ workspace, accounts, action, close, saved }: Pro
         await assignMembers(tid, action.project, fields.member_ids ?? [])
       } else {
         const appids = form.isFieldTouched('appids') ? fields.appids ?? [] : undefined
-        const icon_image = icon === null ? '' : icon ? await readProjectFile(icon, false) : undefined
-        await saveProject(tid, workspace.role, { ...fields, appids, icon_image }, project)
+        await saveProject(tid, workspace.role, { ...fields, appids, iconFile: icon }, project)
       }
       saved()
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }

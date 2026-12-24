@@ -1,6 +1,6 @@
 import { closeHistory } from '@tiptap/pm/history'
 import type { Editor } from '@tiptap/react'
-import { ApiError, type ApiPath } from '../../lib/api'
+import { ApiError, directImage, type ApiPath } from '../../lib/api'
 import { draftAssetURL, uploadContentFile, uploadDraftAsset, wechatImage } from '../../lib/officialContent'
 import { listNodes, readNode } from '../../lib/projects'
 import type { ProjectImage, ProjectRef } from '../../lib/officialAi'
@@ -71,10 +71,9 @@ export async function insertProjectImages(editor: Editor, path: ApiPath, platfor
     }
     signal?.throwIfAborted()
     const node = await readNode(tid, project_id, node_id)
-    if (node.id !== node_id || node.kind !== 'image' || node.version !== version || !node.image) throw invalid
-    const bytes = Uint8Array.from(atob(node.image), char => char.charCodeAt(0))
-    const type = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg'
-    images.push({ file: new File([bytes], node.name, { type }), caption: node.name, role: 'body' })
+    if (node.id !== node_id || node.kind !== 'image' || node.version !== version || !node.image_url) throw invalid
+    const blob = await directImage(node.image_url, signal)
+    images.push({ file: new File([await blob.arrayBuffer()], node.name, { type: blob.type }), caption: node.name, role: 'body' })
   }
   signal?.throwIfAborted()
   if (editor.isDestroyed || editor.state.doc !== doc) throw new ApiError('正文已修改，请重新选择插图位置。', 409)

@@ -5,9 +5,10 @@ import { marked } from 'marked'
 import { useCallback, useEffect, useRef, useState, type Key, type ReactNode } from 'react'
 import { focusFormError } from '../../lib/accountForms'
 import { api, ApiError, errorText } from '../../lib/api'
-import { readProjectFile, matchesTree, dropLocation, moveError, nodesPath, projectPath, saveNode, type NodeFields, type Project, type ProjectNode } from '../../lib/projects'
+import { readProjectText, projectImageBlob, matchesTree, dropLocation, moveError, nodesPath, projectPath, saveNode, type NodeFields, type Project, type ProjectNode } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
+import { useObjectURL } from '../officialContent/CoverCrop'
 import './projects.css'
 
 export function Markdown({ text }: { text: string }) {
@@ -37,18 +38,13 @@ export async function uploadFields(file: File): Promise<Omit<NodeFields, 'parent
   const text = /\.(md|txt)$/i.test(file.name)
   if (!text && !/\.(jpe?g|png)$/i.test(file.name)) throw new Error('请选择 Markdown、TXT、JPG 或 PNG 文件。')
   if (file.size > (text ? 1 : 10) * 1024 * 1024) throw new Error(text ? '文本不能超过 1 MB。' : '图片不能超过 10 MB。')
-  const content = await readProjectFile(file, text)
-  return text ? { name: file.name, kind: 'text', text: content } :
-    { name: file.name, kind: 'image', image: content }
-}
-
-function downloadURL(file: NodeFields) {
-  if (file.kind === 'text') return 'data:text/plain;charset=utf-8,' + encodeURIComponent(file.text ?? '')
-  return `data:image/${/\.png$/i.test(file.name) ? 'png' : 'jpeg'};base64,${file.image}`
+  return text ? { name: file.name, kind: 'text', text: await readProjectText(file) } :
+    { name: file.name, kind: 'image', image: file }
 }
 
 function Preview({ file }: { file: NodeFields }) {
-  if (file.kind === 'image') return <img className="project-image" alt={file.name} src={downloadURL(file)} />
+  const local = useObjectURL(file.image)
+  if (file.kind === 'image') return <img className="project-image" alt={file.name} src={local ?? file.image_url} />
   return /\.md$/i.test(file.name) ? <Markdown text={file.text ?? ''} /> : <pre className="project-text">{file.text}</pre>
 }
 
@@ -85,7 +81,7 @@ function FileDialog({ tid, project, action, nodes, close, saved }: {
         saved(node.parent_id)
       } else {
         const result = await saveNode(tid, project.id, { id: node.id, version: node.version, parent_id: node.parent_id,
-          kind: node.kind, name: fields.name, text: fields.text, image: content ? node.image : undefined })
+          kind: node.kind, name: fields.name, text: fields.text, image: content && 'image' in node ? node.image : undefined })
         saved(result.id)
       }
     } catch (e) {
@@ -200,6 +196,23 @@ export function Files({ project, tid, editable, onSaved }: { project: Project; t
   const parent = node?.kind === 'dir' ? node.id : node?.parent_id ?? '0'
   const location = projectPath(project, nodes, selected)
   const ready = result.status === 'success' && !busy
+
+  async function downloadImage(item: ProjectNode) {
+    setBusy(true)
+    setError('')
+    try {
+      const blob = await projectImageBlob(tid, project.id, item)
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = item.name
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   function select(id: string) {
     setSelected(id)
@@ -321,7 +334,8 @@ export function Files({ project, tid, editable, onSaved }: { project: Project; t
         </Flex>
         {node && <h2>{node.name}</h2>}
         <Space wrap>
-          {file && <Button href={downloadURL(file)} download={file.name}>下载</Button>}
+          {file?.kind === 'text' && <Button href={'data:text/plain;charset=utf-8,' + encodeURIComponent(file.text ?? '')} download={file.name}>下载</Button>}
+          {file?.kind === 'image' && <Button disabled={busy} onClick={() => void downloadImage(file)}>下载</Button>}
           {editable && file?.kind === 'text' && <Button type="primary" onClick={() => setAction({ kind: 'edit', node: file })}>编辑文本</Button>}
           {editable && file?.kind === 'image' && <>
             <Button disabled={busy} onClick={() => replacement.current?.click()}>替换图片</Button>

@@ -69,18 +69,34 @@ export function AccountIdentity({ account }: { account: Account }) {
 
 export function FollowWeChat({ wechat }: { wechat?: WeChatInfo }) {
   const [open, setOpen] = useState(false)
-  const [failedURL, setFailedURL] = useState<string>()
-  if (!wechat || failedURL === wechat.url) return null
+  if (!wechat) return null
   const name = wechat.name || '微信公众号'
   return <>
     <Button type="text" className="follow-wechat" icon={<WechatOutlined aria-hidden />}
       aria-haspopup="dialog" onClick={() => setOpen(true)}>关注公众号</Button>
     <Modal centered width={340} title={name} open={open} onCancel={() => setOpen(false)} footer={null}>
       <div className="follow-wechat-content">
-        <img src={wechat.url} onError={() => { setOpen(false); setFailedURL(wechat.url) }} alt={`${name}的公众号二维码`} width={212} height={212} />
-        <Typography.Text type="secondary">{wechat.guide || '微信扫码关注公众号'}</Typography.Text>
+        {open && <FollowCode wechat={wechat} />}
       </div>
     </Modal>
+  </>
+}
+
+function FollowCode({ wechat }: { wechat: WeChatInfo }) {
+  const [replacement, setReplacement] = useState<string>()
+  async function refresh() {
+    if (replacement !== undefined) return setReplacement('')
+    try {
+      const site = await getSiteBrand(AbortSignal.timeout(10000))
+      setReplacement(site.wechat_qrcode_url === wechat.url ? '' : site.wechat_qrcode_url || '')
+    } catch {
+      setReplacement('')
+    }
+  }
+  if (replacement === '') return <Typography.Text type="danger">二维码加载失败，请稍后重试。</Typography.Text>
+  return <>
+    <img src={replacement ?? wechat.url} onError={refresh} alt={`${wechat.name || '微信公众号'}的公众号二维码`} width={212} height={212} />
+    <Typography.Text type="secondary">{wechat.guide || '微信扫码关注公众号'}</Typography.Text>
   </>
 }
 
