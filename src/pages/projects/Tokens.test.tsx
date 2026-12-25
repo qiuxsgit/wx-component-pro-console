@@ -19,16 +19,16 @@ const actions = {
 const account = { appid: 'wx_a', account_type: 1, nick_name: '公众号甲', head_img: '', auth_status: 1 }
 const project = { id: '123', name: '项目甲' }
 const token = { id: '7', name: '我的令牌', grants: ['project.read', 'project.edit', 'project.delete'],
-  appids: [], project_ids: [project.id], all: false, version: 2, created_at: '2026-12-20' }
+  appids: [] as string[], project_ids: [project.id], all: false, version: 2, created_at: '2026-12-20' }
 let dispose: () => void
 
-async function open() {
+async function open(item: typeof token & { all_appids?: boolean } = token) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }))
   const style = window.getComputedStyle
   vi.stubGlobal('getComputedStyle', (element: Element) => style(element))
-  vi.mocked(api).mockImplementation(async url => url.endsWith('mcp-tokens') ? { items: [token], actions } : { items: [project] })
+  vi.mocked(api).mockImplementation(async url => url.endsWith('mcp-tokens') ? { items: [item], actions } : { items: [project] })
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   dispose = () => { act(() => root.unmount()); host.remove() }
@@ -78,7 +78,7 @@ it('旧读写令牌保留映射结果，移除删除权限后提交版本且不�
   await click(checkbox('project.delete'))
   await click(button('保存'))
   expect(api).toHaveBeenCalledWith('/tenants/12/mcp-tokens/7', { method: 'PUT', body: {
-    name: token.name, grants: ['project.read', 'project.edit'], appids: [], project_ids: ['123'], all: false, version: 2,
+    name: token.name, grants: ['project.read', 'project.edit'], appids: [], all_appids: false, project_ids: ['123'], all: false, version: 2,
   } })
 })
 
@@ -107,7 +107,7 @@ it('明确清空全部授权时发送空数组和原版本', async () => {
   await click(checkbox('project.read'))
   await click(button('保存'))
   expect(api).toHaveBeenCalledWith('/tenants/12/mcp-tokens/7', { method: 'PUT', body: {
-    name: token.name, grants: [], appids: [], project_ids: [], all: false, version: 2,
+    name: token.name, grants: [], appids: [], all_appids: false, project_ids: [], all: false, version: 2,
   } })
 })
 
@@ -139,4 +139,39 @@ it('仅创建项目无需授权读取已有项目', async () => {
   expect(modal().textContent).toContain('create_project')
   expect(modal().textContent).not.toContain('请先勾选')
   expect(modal().textContent).not.toContain('全部可访问项目')
+})
+
+
+function radio(label: string) {
+  const match = Array.from(modal().querySelectorAll('label')).find(node => node.textContent === label)
+  expect(match, label).toBeDefined()
+  return match!.querySelector<HTMLInputElement>('input[type=radio]')!
+}
+
+it('指定微信账号和全部可访问账号可以切换，不改变项目范围', async () => {
+  await open({ ...token, grants: ['project.read', 'oa.read'], appids: [account.appid] })
+  await click(button('编辑授权'))
+  expect(radio('指定微信账号').checked).toBe(true)
+  expect(modal().textContent).toContain(account.nick_name)
+  await click(radio('全部可访问微信账号（含未来新增）'))
+  expect(modal().textContent).not.toContain(account.nick_name)
+  expect(modal().textContent).toContain(project.name)
+  await click(radio('指定微信账号'))
+  expect(modal().textContent).toContain(account.nick_name)
+  await click(radio('全部可访问微信账号（含未来新增）'))
+  await click(button('保存'))
+  expect(api).toHaveBeenCalledWith('/tenants/12/mcp-tokens/7', { method: 'PUT', body: {
+    name: token.name, grants: ['project.read', 'oa.read'], all_appids: true, appids: [], all: false, project_ids: [project.id], version: 2,
+  } })
+})
+
+it('全账号令牌在列表和弹窗回显，改回指定后仍校验必选', async () => {
+  await open({ ...token, grants: ['oa.read'], all_appids: true, project_ids: [] })
+  expect(document.body.textContent).toContain('全部可访问微信账号')
+  await click(button('编辑授权'))
+  expect(radio('全部可访问微信账号（含未来新增）').checked).toBe(true)
+  await click(radio('指定微信账号'))
+  await click(button('保存'))
+  await vi.waitFor(() => expect(modal().textContent).toContain('请至少选择一个微信账号'))
+  expect(vi.mocked(api).mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false)
 })

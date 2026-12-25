@@ -73,14 +73,14 @@ it('普通成员修改资料不提交账号和成员分配', async () => {
 
 it('令牌限定当前工作空间，单独授权编辑和删除，切到全部时清除指定项目', async () => {
   const fetcher = mockApi({ secret: 'once' }, { id: '3' })
-  const fields = { name: 'Codex', grants: ['project.read'], appids: [], all: false, project_ids: [pid] }
+  const fields = { name: 'Codex', grants: ['project.read'], appids: [], all_appids: false, all: false, project_ids: [pid] }
   expect((await saveToken('12', fields)).secret).toBe('once')
   expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/mcp-tokens', expect.objectContaining({
     method: 'POST', body: JSON.stringify(fields),
   }))
   await saveToken('12', { ...fields, grants: ['project.read', 'project.edit'], all: true }, { id: '3', version: 9 })
   expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/mcp-tokens/3', expect.objectContaining({
-    method: 'PUT', body: JSON.stringify({ name: 'Codex', grants: ['project.read', 'project.edit'], appids: [], all: true, project_ids: [], version: 9 }),
+    method: 'PUT', body: JSON.stringify({ name: 'Codex', grants: ['project.read', 'project.edit'], appids: [], all_appids: false, all: true, project_ids: [], version: 9 }),
   }))
 })
 
@@ -433,7 +433,7 @@ it.each([{ grants: ['oa.read', 'oa.edit'] }, { grants: ['account.read'] }, { gra
   const fetcher = mockApi({ id: '3' })
   await saveToken('12', { name: '助理', grants, appids: ['wx_a'], all: true, project_ids: [pid] }, { id: '3', version: 7 })
   expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/mcp-tokens/3', expect.objectContaining({
-    method: 'PUT', body: JSON.stringify({ name: '助理', grants, appids: grants.length ? ['wx_a'] : [], all: false, project_ids: [], version: 7 }),
+    method: 'PUT', body: JSON.stringify({ name: '助理', grants, appids: grants.length ? ['wx_a'] : [], all_appids: false, all: false, project_ids: [], version: 7 }),
   }))
 })
 
@@ -448,6 +448,20 @@ it.each(['account.refresh', 'mp.commit', 'project.link', 'oa.menu_publish'])('�
   const fetcher = mockApi({ id: '4' })
   await saveToken('12', { name: '工具', grants: [grant], appids: ['wx_a'], project_ids: [], all: false })
   expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/mcp-tokens', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ name: '工具', grants: [grant], appids: ['wx_a'], all: false, project_ids: [] }),
+    method: 'POST', body: JSON.stringify({ name: '工具', grants: [grant], appids: ['wx_a'], all_appids: false, all: false, project_ids: [] }),
+  }))
+})
+
+
+it('签发全账号令牌时清除指定账号，移除相关操作后清除全账号标记', async () => {
+  const fetcher = mockApi({ secret: 'once' }, { id: '3' })
+  const fields = { name: '测试', grants: ['account.read'], all_appids: true, appids: ['wx_old'], all: false, project_ids: [] }
+  await saveToken('12', fields)
+  await saveToken('12', { ...fields, grants: [] }, { id: '3', version: 1 })
+  expect(fetcher).toHaveBeenNthCalledWith(1, '/api/v1/tenants/12/mcp-tokens', expect.objectContaining({
+    body: JSON.stringify({ name: '测试', grants: fields.grants, appids: [], all_appids: true, all: false, project_ids: [] }),
+  }))
+  expect(fetcher).toHaveBeenNthCalledWith(2, '/api/v1/tenants/12/mcp-tokens/3', expect.objectContaining({
+    body: JSON.stringify({ name: '测试', grants: [], appids: [], all_appids: false, all: false, project_ids: [], version: 1 }),
   }))
 })

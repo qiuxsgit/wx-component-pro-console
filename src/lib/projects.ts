@@ -40,7 +40,7 @@ export interface ProjectNode extends Versioned {
   fetch_url?: string
 }
 
-export type TokenFields = { name: string; grants: string[]; appids: string[]; all: boolean; project_ids: string[] }
+export type TokenFields = { name: string; grants: string[]; appids: string[]; all_appids?: boolean; all: boolean; project_ids: string[] }
 export interface ProjectToken extends TokenFields, Versioned {
   fingerprint: string
   created_at: string
@@ -153,12 +153,13 @@ export function needsTokenAccounts(grants: string[]) {
   return grants.some(grant => grant.startsWith('oa.') || grant.startsWith('mp.') || grant.startsWith('account.') || grant === 'project.link')
 }
 
-export function saveToken(tid: string, { name, grants, appids, all, project_ids }: TokenFields, token?: Versioned) {
+export function saveToken(tid: string, { name, grants, appids, all_appids, all, project_ids }: TokenFields, token?: Versioned) {
   const projects = grants.includes('project.read')
+  const accounts = needsTokenAccounts(grants)
   const path = tokensPath(tid)
   return api<{ id: string; secret?: string }>(token ? `${path}/${token.id}` : path, {
     method: token ? 'PUT' : 'POST', body: {
-      name: name.trim(), grants, appids: needsTokenAccounts(grants) ? appids : [],
+      name: name.trim(), grants, appids: accounts && !all_appids ? appids : [], all_appids: accounts && !!all_appids,
       all: projects && all, project_ids: projects && !all ? project_ids : [], version: token?.version,
     },
   })

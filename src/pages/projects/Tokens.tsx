@@ -92,7 +92,7 @@ function TokenDialog({ tid, action, projects, accounts, actions, close, saved }:
     cancelText="取消" confirmLoading={busy} okButtonProps={{ danger: revoke, disabled: !revoke && !!prerequisite }}
     onCancel={() => !busy && close()} onOk={() => form.submit()}>
     <Form className="mcp-token-form" layout="vertical" form={form} disabled={busy} onFinish={save}
-      initialValues={token ? { ...token, appids: token.appids ?? [] } : { grants: [], all: false, project_ids: [], appids: [] }}
+      initialValues={{ grants: [], all: false, all_appids: false, project_ids: [], ...token, appids: token?.appids ?? [] }}
       onFinishFailed={({ errorFields }) => focusFormError(form, errorFields[0].name)}>
       {revoke ? <p>吊销「{token?.name}」后，使用此令牌的所有客户端都将立即失去访问权限。此操作无法撤销。</p> : <>
         <Form.Item name="name" label="令牌名称" rules={[{ required: true, whitespace: true, message: '请输入令牌名称' }]}>
@@ -122,12 +122,22 @@ function TokenDialog({ tid, action, projects, accounts, actions, close, saved }:
             </Form.Item>}
           </Form.Item>
         </>}
-        {needsTokenAccounts(grants) && <Form.Item name="appids" label="可访问的微信账号"
-          rules={[{ required: true, type: 'array', min: 1, message: '请至少选择一个微信账号' }]}
-          extra="所选账号共用这枚令牌的功能权限，实际可用操作还受账号类型和本人权限限制。项目关联的账号不会自动加入。">
-          <Select mode="multiple" allowClear showSearch={{ optionFilterProp: 'label' }} options={accountOptions}
-            placeholder="按名称或 AppID 搜索，可多选" />
-        </Form.Item>}
+        {needsTokenAccounts(grants) && <>
+          <Form.Item name="all_appids" label="微信账号范围"
+            extra="所选账号共用这枚令牌的功能权限，实际可用操作还受账号类型和本人权限限制。">
+            <Radio.Group options={[
+              { value: false, label: '指定微信账号' },
+              { value: true, label: '全部可访问微信账号（含未来新增）' },
+            ]} />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(before, after) => before.all_appids !== after.all_appids}>
+            {({ getFieldValue }) => !getFieldValue('all_appids') && <Form.Item name="appids" label="可访问的微信账号"
+              rules={[{ required: true, type: 'array', min: 1, message: '请至少选择一个微信账号' }]}>
+              <Select mode="multiple" allowClear showSearch={{ optionFilterProp: 'label' }} options={accountOptions}
+                placeholder="按名称或 AppID 搜索，可多选" />
+            </Form.Item>}
+          </Form.Item>
+        </>}
         <div className="mcp-tool-preview">
           {prerequisite ? '请补齐读取权限后核对工具列表。' : tools.length ? <>
             <strong>预计授权 {tools.length} 个工具</strong>
@@ -168,7 +178,7 @@ export function Tokens({ tid, canRead, accounts = [] }: { tid: string; canRead: 
           { title: '名称', dataIndex: 'name', ellipsis: true },
           { title: '指纹', dataIndex: 'fingerprint', width: 98 },
           { title: '项目范围', ellipsis: true, render: (_, t) => t.all ? '全部可访问项目' : t.project_ids.map(id => projectNames.get(id) ?? id).join('、') || '—' },
-          { title: '微信账号', ellipsis: true, render: (_, t) => t.appids?.map(id => accountNames.get(id) || id).join('、') || '—' },
+          { title: '微信账号', ellipsis: true, render: (_, t) => t.all_appids ? '全部可访问微信账号' : t.appids?.map(id => accountNames.get(id) || id).join('、') || '—' },
           { title: '授权操作', ellipsis: true, render: (_, t) => t.grants.map(key => labels[key] ?? key).join('、') || '无' },
           { title: '签发时间', render: (_, t) => new Date(t.created_at).toLocaleString() },
           { title: '状态', width: 84, render: (_, t) => t.revoked_at ? <Tag>已吊销</Tag> : <Tag color="success">有效</Tag> },
