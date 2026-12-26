@@ -99,8 +99,10 @@ it('校验联系方式、期限和检测项用途，移除自定义项后仅提�
   await type('联系邮箱', '')
   await type('保存期限', '0天')
   await click('保存隐私指引')
-  expect(document.body.textContent).toContain('至少填写一种')
-  expect(document.body.textContent).toContain('正整数')
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('联系邮箱')
+  for (const label of ['联系邮箱', '保存期限']) {
+    expect(document.querySelector(`input[aria-label="${label}"]`)?.getAttribute('aria-invalid')).toBe('true')
+  }
   await type('联系电话', '12345678')
   await type('保存期限', '')
   await click('编辑隐私条目')
