@@ -202,7 +202,7 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
       body = { version_id: slots.approved.id, audit_id: slots.approved.audit_id }
     } else if (action === 'revert') body = { app_version: target }
     try {
-      if (fromDraft) setSending(true)
+      if (developer) setSending(true)
       if (fromDraft && !retryID) {
         const result = await api<ImportResult>(`${path}/import-and-commit`, { method: 'POST', body })
         if (result.status === 'committed') {
@@ -218,7 +218,7 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
         const message = result.status === 'pending' ? '入库待确认，请联系平台管理员核实，确认后可从代码模板提交。'
           : result.status === 'unrecorded' ? '体验版已上传但未记账，请联系平台管理员核实，不要重复提交。'
             : '提交结果未知，请先核实体验版，不要重复提交。'
-        throw Error(message + (result.message ?? ''))
+        throw Error(result.message?.trim() || message)
       }
       const result = await api<{ audit_applied?: boolean } | null>(`${path}/${action === 'withdraw' ? 'audit' : action}`, {
         method: action === 'withdraw' ? 'DELETE' : 'POST', body,
@@ -241,10 +241,10 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
       }
       throw e
     } finally {
-      if (fromDraft) setSending(false)
+      if (developer) setSending(false)
     }
   }
-  return <ActionModal title={isCommit ? <>
+  return <ActionModal key={useTemplate ? 'template' : 'default'} title={isCommit ? <>
     <div>提交代码</div>
     <div className="subtle" style={{ marginTop: 4, fontWeight: 400 }}>目标小程序 <span className="account-detail-mono">{appid}</span></div>
   </> : actions[action]} close={close} run={submit} danger={['release', 'withdraw', 'revert'].includes(action)}

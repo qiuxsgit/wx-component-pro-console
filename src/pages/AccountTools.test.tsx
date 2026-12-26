@@ -160,3 +160,30 @@ it('服务端返回网关异常时保留原因并要求核实', async () => {
   expect(dialog()).toContain('核实')
   expect(submit().disabled).toBe(true)
 })
+
+it.each(['pending', 'unknown', 'unrecorded'])('已有 %s 服务端提示时不叠加默认提示', async status => {
+  const message = '请管理员核对上传记录。'
+  await open({ result: { status, message } })
+  await select(0, 'wx-source')
+  await click(submit())
+  expect(document.querySelector('.ant-alert-error')?.textContent).toBe(message)
+  expect(submit().disabled).toBe(true)
+})
+
+it('切换来源清除提交错误，保留扩展配置', async () => {
+  await open({ result: new ApiError('草稿已失效', 400), templates: [template] })
+  await select(0, 'wx-source')
+  const config = '{"ext":{"env":"test"}}'
+  const extra = () => document.querySelector<HTMLTextAreaElement>('#extra')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(extra(), config)
+    extra().dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await click(submit())
+  expect(dialog()).toContain('草稿已失效')
+  for (const tab of ['代码模板', '开发草稿']) {
+    await click([...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(el => el.textContent === tab)!)
+    expect(dialog()).not.toContain('草稿已失效')
+    expect(extra().value).toBe(config)
+  }
+})
