@@ -11,6 +11,7 @@ import { oaConfigHint, oaEntryPath } from '../lib/oaEntry'
 import { useRequest } from '../lib/useRequest'
 import { Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools, useAutoRelease } from './AccountTools'
+import { MPProfile } from './MPProfile'
 import { MPCategories } from './MPCategories'
 import { LegacyMPSettingsNotice, PrivacySettings } from './MPSettings'
 import { ScanCode } from './ScanCode'
@@ -219,7 +220,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   ] as const
   const items = [{ key: 'overview', label: '账号概览' },
     ...(row.account_type === 2 ? [
-      { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
+      { key: 'basic-info', label: '基本信息' }, { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
     ] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
@@ -259,6 +260,11 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
         {canRefresh && <div className="account-action-feedback" role="status">{error && <span className="account-action-error">{error}</span>}</div>}
       </section>}
     </>}
+    {selection === 'basic-info' && (row.auth_status !== 1
+      ? <Alert type="warning" showIcon title={canAuthorize ? '此小程序的授权已失效。' : '此小程序的授权已失效，请联系管理员重新授权。'}
+          action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
+      : <MPProfile key={path} path={path} tid={workspace.tenant_id} account={row}
+          canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.profile.manage')} />)}
     {selection === 'categories' && (row.auth_status !== 1
       ? <Alert type="warning" showIcon title="此小程序的授权已失效，请重新授权后管理服务类目。"
           action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />

@@ -125,6 +125,7 @@ const categories: { title: string; icon: React.ReactNode; groups: Record<string,
   { title: '小程序管理', icon: <AppstoreOutlined />, groups: {
     小程序管理: [
       ['mp.code.commit', '提交代码', '向小程序提交模板代码。'],
+      ['mp.profile.manage', '基本信息', '管理小程序资料和搜索设置。'],
       ['mp.category.manage', '服务类目', '管理服务类目和资质。'],
       ['mp.audit', '版本审核', '管理版本审核。'],
       ['mp.release', '版本发布', '发布及回退小程序版本。'],

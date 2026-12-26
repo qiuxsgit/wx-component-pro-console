@@ -141,7 +141,7 @@ function CategoryModal({ path, edit, rows, close, saved }: {
   </ActionModal>
 }
 
-function CertificateUpload({ name, busy, file, onChange }: {
+export function CertificateUpload({ name, busy, file, onChange }: {
   name: string; busy: boolean; file?: File; onChange: (file?: File) => void
 }) {
   const [error, setError] = useState('')
@@ -165,7 +165,7 @@ function CertificateUpload({ name, busy, file, onChange }: {
       <Upload {...props}><Button type="text" icon={<SwapOutlined />} aria-label={`更换${name}`}>更换</Button></Upload>
       <Button type="text" danger icon={<DeleteOutlined />} aria-label={`移除${name}`} onClick={() => onChange()} disabled={busy}>移除</Button>
     </div> : <Upload.Dragger {...props}>
-      <div className="category-doc-drop"><CloudUploadOutlined /><span><strong>点击上传</strong> 或拖放图片到这里</span></div>
+      <div className="category-doc-drop"><CloudUploadOutlined /><span><strong>选择{name}</strong> 或拖放图片到这里</span></div>
     </Upload.Dragger>}
     {error && <p className="account-action-error" role="alert">{error}</p>}
   </>
