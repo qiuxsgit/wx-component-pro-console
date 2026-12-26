@@ -118,7 +118,7 @@ it('旧域名链接显示账号概览且不查询设置', () => {
 it('小程序隐私深链默认查询现网版并展示只读设置', () => {
   const page = renderDetail('wx-mini', 'privacy')
   expect(page).toContain('用户隐私保护指引')
-  expect(page).toContain('由服务商维护')
+  expect(page).not.toContain('由服务商维护')
   expect(page).toContain('用于保存作品')
   expect(page).not.toContain('编辑开发版指引')
   expect(read).toHaveBeenCalledWith('/tenants/100/authorizers/wx-mini/privacy?privacy_ver=1')

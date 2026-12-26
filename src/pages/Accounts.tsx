@@ -269,7 +269,8 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
       ? <Alert type="warning" showIcon title="此小程序的授权已失效，请重新授权后管理服务类目。"
           action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
       : <MPCategories key={path} path={path} canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.category.manage')} />)}
-    {selection === 'privacy' && <PrivacySettings path={path} />}
+    {selection === 'privacy' && <PrivacySettings key={path} path={path} account={row}
+      canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.privacy.manage')} />}
     {selection === 'permissions' && <section className="panel"><PanelHeading title="已授权给服务商的权限集" />
       {permissions.status === 'loading' && <Loading />}
       {permissions.status === 'error' && <RequestError error={permissions.error} />}
