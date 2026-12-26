@@ -45,7 +45,7 @@ export function PrivacySettings({ path, account, canManage }: PrivacyProps) {
 
   return <section className="panel">
     <div className="account-privacy-heading"><h2>用户隐私保护指引</h2></div>
-    <Tabs aria-label="隐私指引版本" activeKey={version} onChange={setVersion} destroyOnHidden items={[
+    <Tabs aria-label="隐私指引版本" activeKey={version} onChange={next => { setVersion(next); retry() }} destroyOnHidden items={[
       { key: '1', label: '现网版', children: version === '1' ? content : undefined },
       { key: '2', label: '开发版', children: version === '2' ? content : undefined },
     ]} />

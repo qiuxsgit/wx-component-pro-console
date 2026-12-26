@@ -180,3 +180,16 @@ it('检测项不能移除，重复的自定义名称不能提交，关闭条目�
   await click('保存隐私指引')
   expect(body().setting_list).toBeNull()
 })
+
+it('保存后快速切换版本，新的开发版查询返回前不能编辑旧指引', async () => {
+  await openPage()
+  await click('编辑开发版指引')
+  await click('保存隐私指引')
+  expect(document.body.textContent).toContain('回读结果')
+  request.mockImplementationOnce(() => new Promise(() => {}))
+    .mockImplementationOnce(() => new Promise(() => {}))
+  await click('现网版')
+  await click('开发版')
+  expect(document.body.textContent).not.toContain('编辑开发版指引')
+  expect(document.body.textContent).not.toContain('dev@example.com')
+})
