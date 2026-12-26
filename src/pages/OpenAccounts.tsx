@@ -68,6 +68,10 @@ export function OpenAccounts({ workspace, checkedApps }: { workspace: WorkspaceD
     try {
       const result = await changeBinding(tid, appid, input)
       setNotice('')
+      if (result.state === 'pending') {
+        setFilter('全部')
+        setQuery(appid)
+      }
       if (input.action === 'create' && result.state === 'bound') show({ kind: 'created', appid, openID: result.open_appid })
     } catch (cause) {
       setNotice(errorText(cause))

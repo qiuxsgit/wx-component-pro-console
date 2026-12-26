@@ -69,10 +69,21 @@ it('解绑必须输入大小写一致的完整微信 AppID', async () => {
   expect(writes()).toHaveLength(0)
 })
 
-it('注册返回待核实时展示返回值，只能核实且不重放变更', async () => {
-  const pending = { ...bound, state: 'pending', actions: ['refresh'] }
+it.each(['未绑定', '搜索名称'])('%s时注册返回待核实，仍展示返回值和核实入口且不重放变更', async mode => {
+  const pending = { ...bound, name: '新名称', state: 'pending', actions: ['refresh'] }
   request.mockImplementation(async (url: string) => url.endsWith('/create') ? ok(pending) : ok({ groups: [], accounts: [writes().length ? pending : free] }))
   await render()
+  if (mode === '未绑定') {
+    await act(async () => Array.from(document.querySelectorAll('label')).find(label => label.textContent.includes('未绑定'))!.click())
+    expect(document.querySelector('.ant-segmented-item-selected')?.textContent).toContain('未绑定')
+  } else {
+    const input = document.querySelector<HTMLInputElement>('.open-toolbar input.ant-input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '商城')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(input.value).toBe('商城')
+  }
   await rowAction('注册并绑定')
   const submit = document.querySelector<HTMLButtonElement>('.ant-modal .ant-btn-primary')!
   await act(async () => submit.click())
