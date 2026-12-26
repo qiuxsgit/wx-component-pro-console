@@ -126,6 +126,9 @@ const categories: { title: string; icon: React.ReactNode; groups: Record<string,
   { title: '小程序管理', icon: <AppstoreOutlined />, groups: {
     小程序管理: [
       ['mp.code.commit', '提交代码', '向小程序提交模板代码。'],
+      ['mp.filing.manage', '办理认证与备案', '填写申请、上传证明、发起核验和提交。查看或复用原件需另行授权。'],
+      ['mp.material.view', '查看和复用资料', '查看、添加和复用整个工作空间的认证与备案资料，包含证件原件。'],
+      ['mp.material.delete', '删除资料', '删除工作空间内的资料及原件。仅管理员可获授权，同时需要查看权限。'],
       ['mp.profile.manage', '基本信息', '管理小程序资料和搜索设置。'],
       ['mp.privacy.manage', '隐私保护指引', '编辑小程序开发版隐私保护指引及补充文件。'],
       ['mp.category.manage', '服务类目', '管理服务类目和资质。'],
@@ -158,7 +161,8 @@ function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; 
   const permissions = new Map(catalog.status === 'success' ? catalog.data.map(p => [p.key, p]) : [])
   const groups = categories.find(c => c.title === category)!.groups
   function toggle(key: string, checked: boolean) {
-    const next = checked ? [...selected, key] : selected.filter(k => k !== key)
+    const next = checked ? [...selected, key] : selected.filter(k => k !== key && !(key === 'mp.material.view' && k === 'mp.material.delete'))
+    if (checked && key === 'mp.material.delete' && !has('mp.material.view')) next.push('mp.material.view')
     const changed = next.length !== current.length || next.some(k => !current.includes(k))
     setDrafts({ ...drafts, [role]: changed ? next : undefined })
     setMessage('')
@@ -190,7 +194,7 @@ function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; 
         <Button type="primary" disabled={!changes || keys.status !== 'success' || catalog.status !== 'success' || members.status !== 'success'} onClick={() => { setMessage(''); setConfirm(true) }}>保存角色权限</Button>
       </>}
     </Flex>
-    <p>{role === 'owner' ? '所有者拥有全部权限，无需配置。' : role === 'user' ? '权限仅适用于分配给普通成员的微信账号和项目。' : '管理员可访问工作空间内的全部微信账号，项目需另行分配。'}</p>
+    <p>{role === 'owner' ? '所有者拥有全部权限，无需配置。' : role === 'user' ? '账号和项目权限仅适用于已分配的对象。认证与备案资料库权限适用于整个工作空间。' : '管理员可访问工作空间内的全部微信账号，项目需另行分配。'}</p>
     {members.status === 'error' && <RequestError error={members.error} retry={retryMembers} />}
     {catalog.status === 'error' ? <RequestError error={catalog.error} retry={retryCatalog} /> : role !== 'owner' && keys.status === 'error' ? <RequestError error={keys.error} retry={retryKeys} /> :
       catalog.status !== 'success' || (role !== 'owner' && keys.status !== 'success') ? <Spin /> :

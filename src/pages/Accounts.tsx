@@ -1,3 +1,4 @@
+import { MPFiling } from './MPFiling'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppstoreAddOutlined, CustomerServiceOutlined, DesktopOutlined, ExportOutlined, FileTextOutlined, ScanOutlined } from '@ant-design/icons'
 import { Alert, Button, Empty, Modal, Space, Tabs, Typography } from 'antd'
@@ -238,7 +239,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   ] as const
   const items = [{ key: 'overview', label: '账号概览' },
     ...(row.account_type === 2 ? [
-      { key: 'basic-info', label: '基本信息' }, { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
+      { key: 'basic-info', label: '基本信息' }, { key: 'filing', label: '认证与备案' }, { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
     ] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
@@ -275,10 +276,14 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
             : '从微信获取新令牌，完成后显示到期时间。'}
         </p></div><Button loading={busy} onClick={() => void refreshToken()}>刷新令牌</Button></div>}
         {canRemove && <div className="action-row"><div><h3>移除账号</h3><p className="subtle">成员将无法在此工作空间管理这个微信账号。</p></div>
-          <RemoveAccount path={path} name={name} onRemoved={onRemoved} /></div>}
+          <RemoveAccount mini={row.account_type === 2} path={path} name={name} onRemoved={onRemoved} /></div>}
         {canRefresh && <div className="account-action-feedback" role="status">{error && <span className="account-action-error">{error}</span>}</div>}
       </section>}
     </>}
+    {selection === 'filing' && (row.auth_status !== 1
+      ? <Alert type="warning" showIcon title={canAuthorize ? '此小程序的授权已失效。' : '此小程序的授权已失效，请联系管理员重新授权。'}
+          action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
+      : <MPFiling key={path} tid={workspace.tenant_id} appid={appid} onAuthorize={canAuthorize ? () => onReauthorize(row) : undefined} />)}
     {selection === 'basic-info' && (row.auth_status !== 1
       ? <Alert type="warning" showIcon title={canAuthorize ? '此小程序的授权已失效。' : '此小程序的授权已失效，请联系管理员重新授权。'}
           action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
@@ -342,7 +347,7 @@ function SyncProfile({ tid, appid }: { tid: string; appid: string }) {
   </Space>
 }
 
-function RemoveAccount({ path, name, onRemoved }: { path: ReturnType<typeof authorizerPath>; name: string; onRemoved: () => void }) {
+function RemoveAccount({ mini, path, name, onRemoved }: { mini: boolean; path: ReturnType<typeof authorizerPath>; name: string; onRemoved: () => void }) {
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -358,6 +363,7 @@ function RemoveAccount({ path, name, onRemoved }: { path: ReturnType<typeof auth
     <Modal title="移除微信账号" open={visible} centered onOk={() => void remove()} confirmLoading={busy}
       onCancel={() => { if (!busy) { setError(''); setVisible(false) } }} okText="移除账号" okButtonProps={{ danger: true }} cancelText="取消">
       <p>成员将无法在这里管理「{name}」。账号的成员分配和转发设置也会移除。</p>
+      {mini && <p>认证与备案草稿不会随账号迁移。资料和原件保留在当前工作空间。在办申请结束后才能移除。<Link to={`${path}/filing`} onClick={() => setVisible(false)}>查看办理进度</Link></p>}
       {error && <Alert type="error" title={error} showIcon />}
     </Modal></>
 }

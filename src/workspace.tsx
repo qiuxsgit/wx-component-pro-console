@@ -15,6 +15,7 @@ import { readOAEntry } from './lib/oaEntry'
 import { OAEntry } from './pages/OAEntry'
 import { useRequest } from './lib/useRequest'
 import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWeChatAccounts } from './pages/Accounts'
+import { MPMaterials } from './pages/MPMaterials'
 import { OpenAccounts } from './pages/OpenAccounts'
 import { AccessKeys } from './pages/AccessKeys'
 import { Auth } from './pages/Auth'
@@ -224,6 +225,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const can = (key: string) => detail.status === 'success' && detail.data.permissions.includes(key)
   const canAuthorize = can('authorizer.authorize')
   const owner = detail.status === 'success' && detail.data.role === 'owner'
+  const readMaterials = owner || can('mp.material.view')
   const readProjects = owner || can('project.read')
   const canOpenProjects = readProjects || can('project.create')
   const [projects, reloadProjects] = useRequest<{ items: Project[] }>(readProjects ? projectsPath(tid) : null, { keepData: true })
@@ -244,7 +246,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const route = location.pathname.slice(base.length + 1).replace(/\/$/, '')
   const profileActive = route === profileRoute
   const active = profileActive ? profileRoute : route.split('/')[0] || 'workbench'
-  const label = ({workbench: '工作台', team: '团队', projects: '项目', notifications: '通知中心',
+  const label = ({workbench: '工作台', team: '团队', projects: '项目', 'filing-materials': '认证与备案资料库', notifications: '通知中心',
     [profileRoute]: '个人设置', authorizers: '微信账号'} as Record<string,string>)[active] ?? names.find(([key]) => key === active)?.[1]
   const changed = () => { refresh(); reload() }
   const accountRemoved = () => { refreshAccounts(); void navigate(workspaceHome(tid), { replace: true }) }
@@ -311,6 +313,9 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <TeamOutlined aria-hidden />团队
       </Link>
       {detail.status === 'success' && canOpenProjects && <ProjectNavigation workspace={detail.data} projects={projects} reloadProjects={reloadProjects} onCreate={newProject} />}
+      {readMaterials && <Link className="workspace-home-link" to={`${base}/filing-materials`} aria-current={active === 'filing-materials' ? 'page' : undefined}>
+        <SafetyOutlined aria-hidden />认证与备案资料库
+      </Link>}
       {detail.status === 'success' && <section className="account-nav" aria-labelledby="workspace-account-nav-title">
         <div className="account-nav-heading"><h2 id="workspace-account-nav-title">微信账号</h2>
           {canAuthorize && <Button type="text" size="small" className="account-nav-add" icon={<PlusOutlined aria-hidden />}
@@ -336,6 +341,9 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route path="workbench" element={<Workbench workspace={detail.data} account={account}
           projects={projects} reloadProjects={reloadProjects} onCreate={newProject} accounts={accounts} retry={refreshAccounts} onAuthorize={setAuthorization} />} />
         <Route path="authorizers" element={<Navigate to={workspaceHome(tid)} replace />} />
+        <Route path="filing-materials" element={readMaterials
+          ? <MPMaterials key={tid} tid={tid} accounts={accountRows} manage={owner || can('mp.filing.manage')} />
+          : <Alert type="warning" showIcon title="你没有查看认证与备案资料的权限" />} />
         <Route path="open-accounts" element={<OpenAccounts workspace={detail.data} checkedApps={checkedApps} />} />
         <Route path="mini-program-registration/:attemptId?" element={canAuthorize ?
           <MiniProgramRegistrationPage workspace={detail.data} accounts={accounts.status === 'success' ? accounts.data.items : []} callback={registrationReturn} />
