@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Alert, Button, Checkbox, Empty, Form, Input, Modal, Select, Space, Switch, Table, Tag } from 'antd'
+import { Alert, Button, Checkbox, Empty, Form, Input, Modal, Select, Space, Switch, Table, Tabs, Tag } from 'antd'
 import DOMPurify from 'dompurify'
 import { Link } from 'react-router-dom'
 import { focusFormError } from '../lib/accountForms'
@@ -84,7 +84,24 @@ function QRCode({ path, close }: { path: ApiPath; close: () => void }) {
 }
 
 interface Template { template_id: string; user_version: string; user_desc: string; template_type: number; create_time: number }
-interface CommitFields { template: string; version: string; desc?: string; extra?: string }
+interface DraftProject { project_id: string; name: string; visibility: 1 | 2; shared: boolean }
+interface Draft {
+  draft_id: string; create_time: number; source_miniprogram_appid: string; source_miniprogram: string
+  user_version: string; user_desc: string; projects: DraftProject[]
+}
+interface ImportResult {
+  status: 'committed' | 'pending' | 'commit_failed' | 'unknown' | 'unrecorded'
+  template_id?: string; message?: string
+}
+interface CommitFields { draft: string; project: string; template: string; version: string; desc?: string; extra?: string }
+function codeOption({ data }: { data: { label: string; description: string; created: number } }) {
+  return <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+    <strong>{data.label}</strong>
+    {data.description && <div>{data.description}</div>}
+    {data.created > 0 && <div className="subtle">{new Date(data.created * 1000).toLocaleString('zh-CN', { hour12: false })}</div>}
+  </div>
+}
+
 function parseJSON(text: string, array: boolean) {
   let data: unknown
   try { data = JSON.parse(text) } catch { throw Error('JSON 格式有误，请检查括号、引号和逗号。') }
@@ -102,7 +119,20 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
 }) {
   const isCommit = action === 'commit'
   const [commitForm] = Form.useForm<CommitFields>()
-  const [templates, retryTemplates] = useRequest<{ items: Template[] }>(isCommit ? `${workspacePath(tenantID)}/templates` : null)
+  const [templates, retryTemplates] = useRequest<{ items: Template[]; developer_mode?: boolean }>(isCommit ? `${workspacePath(tenantID)}/templates` : null)
+  const developer = templates.status === 'success' && templates.data.developer_mode === true
+  const [useTemplate, setUseTemplate] = useState(false)
+  const fromDraft = developer && !useTemplate
+  const [drafts, retryDrafts] = useRequest<{ items: Draft[] }>(developer ? `${path}/template-drafts` : null)
+  const draftID = Form.useWatch('draft', commitForm)
+  const projectID = Form.useWatch('project', commitForm)
+  const availableDrafts = drafts.status === 'success' ? drafts.data.items
+    .filter(d => d.source_miniprogram_appid && d.projects.length)
+    .sort((a, b) => b.create_time - a.create_time) : []
+  const draft = availableDrafts.find(d => d.draft_id === draftID)
+  const project = draft?.projects.find(p => p.project_id === projectID)
+  const [retryID, setRetryID] = useState('')
+  const [sending, setSending] = useState(false)
   const [history, retryHistory] = useRequest<{ items: { user_version: string; user_desc: string }[] }>(action === 'revert' ? `${path}/history-versions` : null)
   const [desc, setDesc] = useState(action === 'audit' ? slots.trial?.user_desc ?? '' : '')
   const [extra, setExtra] = useState('')
@@ -112,6 +142,36 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
   const [stale, setStale] = useState(false)
   const availableTemplates = templates.status === 'success'
     ? [...templates.data.items].sort((a, b) => b.create_time - a.create_time) : []
+  function draftFields() {
+    if (drafts.status !== 'success') return <ReadState error={drafts.status === 'error' && drafts.error} retry={retryDrafts} />
+    if (!availableDrafts.length) return <Alert type="info" showIcon title="暂无可用草稿，请上传代码或联系平台管理员检查开发 AppID。" />
+    return <>
+      <Form.Item name="draft" label="选择草稿">
+        <Select placeholder="选择开发者工具上传的草稿" disabled={sending || stale || !!retryID}
+          options={availableDrafts.map(d => ({
+            value: d.draft_id,
+            label: `${d.user_version || '（无版本号）'} · ${d.source_miniprogram} · ${d.source_miniprogram_appid}`,
+            description: d.user_desc,
+            created: d.create_time,
+          }))} optionRender={codeOption} onChange={value => {
+            const selected = availableDrafts.find(d => d.draft_id === value)!
+            commitForm.setFieldsValue({
+              version: selected.user_version, desc: selected.user_desc,
+              project: selected.projects.length === 1 ? selected.projects[0].project_id : undefined,
+            })
+          }} />
+      </Form.Item>
+      <Form.Item name="project" label="模板项目" extra={project && (project.visibility === 1 || project.shared) &&
+        <Alert showIcon type="warning" title="入库并确认归属后，其他获授权的工作空间也能使用该模板，即使体验版提交失败。" />}>
+        <Select placeholder="请选择草稿所属项目" disabled={!draft || sending || stale || !!retryID}
+          options={draft?.projects.map(p => ({
+            value: p.project_id,
+            label: `${p.name} · ${p.visibility === 1 ? '通用' : p.shared ? '专用，与其他工作空间共享' : '专用，仅本工作空间可见'}`,
+          }))} />
+      </Form.Item>
+    </>
+  }
+
   async function submit(): Promise<void | false> {
     let body: object | undefined
     if (isCommit) {
@@ -123,7 +183,9 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
       }
       const config = fields.extra?.trim()
       body = {
-        template_id: fields.template,
+        ...(!fromDraft || retryID ? { template_id: retryID || fields.template } : {
+          draft_id: fields.draft, draft_created_at: draft?.create_time, project_id: fields.project,
+        }),
         user_version: fields.version.trim(),
         user_desc: fields.desc ?? '',
         ext_json: JSON.stringify({ ...(config ? parseJSON(config, false) : {}), extAppid: appid }),
@@ -140,12 +202,34 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
       body = { version_id: slots.approved.id, audit_id: slots.approved.audit_id }
     } else if (action === 'revert') body = { app_version: target }
     try {
+      if (fromDraft) setSending(true)
+      if (fromDraft && !retryID) {
+        const result = await api<ImportResult>(`${path}/import-and-commit`, { method: 'POST', body })
+        if (result.status === 'committed') {
+          done('已入库并提交体验版。')
+          reload()
+          return
+        }
+        if (result.status === 'commit_failed' && result.template_id) {
+          setRetryID(result.template_id)
+          throw Error(`模板 #${result.template_id} 已入库，提交体验版失败。${result.message ?? ''}`)
+        }
+        setStale(true)
+        const message = result.status === 'pending' ? '入库待确认，请联系平台管理员核实，确认后可从代码模板提交。'
+          : result.status === 'unrecorded' ? '体验版已上传但未记账，请联系平台管理员核实，不要重复提交。'
+            : '提交结果未知，请先核实体验版，不要重复提交。'
+        throw Error(message + (result.message ?? ''))
+      }
       const result = await api<{ audit_applied?: boolean } | null>(`${path}/${action === 'withdraw' ? 'audit' : action}`, {
         method: action === 'withdraw' ? 'DELETE' : 'POST', body,
       })
       done(action === 'sync' ? result?.audit_applied ? '已按微信审核结果更新记录。' : '同步完成，请查看当前版本状态。' : `${actions[action]}成功。`)
       reload()
     } catch (e) {
+      if (fromDraft && (e instanceof TypeError || e instanceof SyntaxError || e instanceof ApiError && e.code >= 500)) {
+        setStale(true)
+        throw Error((e instanceof ApiError ? e.message + '。' : '请求中断。') + '请联系管理员核实模板和体验版状态，不要重复提交。')
+      }
       if (e instanceof ApiError && e.subCode && e.subCode >= 40910 && e.subCode <= 40914) {
         setStale(true)
         reload()
@@ -156,13 +240,15 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
         reload()
       }
       throw e
+    } finally {
+      if (fromDraft) setSending(false)
     }
   }
   return <ActionModal title={isCommit ? <>
     <div>提交代码</div>
     <div className="subtle" style={{ marginTop: 4, fontWeight: 400 }}>目标小程序 <span className="account-detail-mono">{appid}</span></div>
   </> : actions[action]} close={close} run={submit} danger={['release', 'withdraw', 'revert'].includes(action)}
-    okText={isCommit ? '上传为体验版' : undefined}
+    okText={retryID ? '重试提交体验版' : fromDraft ? '入库并提交体验版' : isCommit ? '上传为体验版' : undefined}
     modalProps={isCommit ? { width: 680, styles: {
       container: { display: 'flex', flexDirection: 'column', maxHeight: 'min(760px, calc(100dvh - 32px))' },
       header: { flexShrink: 0, paddingBottom: 14, borderBottom: '1px solid var(--ant-color-border-secondary)' },
@@ -171,9 +257,17 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
     } } : undefined}
     footerNotice={isCommit ? (slots.trial ? <Alert type="warning" showIcon
       title={<>上传将覆盖当前体验版 <strong className="account-detail-mono">{slots.trial.user_version || '（无版本号）'}</strong>。</>} /> : null) : undefined}
-    disabled={stale || isCommit && availableTemplates.length === 0 || action === 'revert' && history.status !== 'success'}>
-    {isCommit && <Form form={commitForm} layout="vertical" requiredMark={false}>
+    disabled={stale || isCommit && (fromDraft ? !project : availableTemplates.length === 0) || action === 'revert' && history.status !== 'success'}>
+    {isCommit && <Form form={commitForm} layout="vertical" requiredMark={false} disabled={sending || stale}>
+      {developer && <Tabs activeKey={fromDraft ? 'draft' : 'template'} onChange={key => {
+        setUseTemplate(key === 'template')
+        commitForm.resetFields(['draft', 'project', 'template', 'version', 'desc'])
+      }} items={[
+        { key: 'draft', label: '开发草稿', disabled: sending || stale },
+        { key: 'template', label: '代码模板', disabled: sending || stale || !!retryID },
+      ]} />}
       {templates.status !== 'success' ? <ReadState error={templates.status === 'error' && templates.error} retry={retryTemplates} /> :
+        fromDraft ? draftFields() :
         availableTemplates.length === 0 ? <Alert type="info" showIcon title="暂无可用模板，请联系平台管理员" /> :
           <Form.Item name="template" label="代码模板" rules={[{ required: true, message: '请选择代码模板' }]}
             extra="选择后自动填入版本号和版本说明，可继续编辑。">
@@ -182,11 +276,7 @@ function VersionAction({ action, slots, path, appid, tenantID, canRelease, close
               label: `${t.user_version || '（无版本号）'} · #${t.template_id} · ${t.template_type === 1 ? '标准模板' : '普通模板'}`,
               description: t.user_desc,
               created: t.create_time,
-            }))} optionRender={({ data }) => <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-              <strong>{data.label}</strong>
-              {data.description && <div>{data.description}</div>}
-              {data.created > 0 && <div className="subtle">{new Date(data.created * 1000).toLocaleString('zh-CN', { hour12: false })}</div>}
-            </div>} onChange={value => {
+            }))} optionRender={codeOption} onChange={value => {
               const selected = availableTemplates.find(t => t.template_id === value)
               if (selected) commitForm.setFieldsValue({ version: selected.user_version, desc: selected.user_desc })
             }} />
