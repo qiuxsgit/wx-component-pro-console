@@ -11,6 +11,7 @@ import {
 } from '../lib/openAccounts'
 import { Loading, PageHeading, RequestError } from '../ui'
 import { AuthorizationDialog } from './Accounts'
+import { emailAccounts } from './OpenAccountEmail'
 import { OpenAccountModal, type AccountDialog } from './OpenAccountModal'
 
 const ordinal = { title: '序号', width: 58, render: (_: unknown, __: unknown, i: number) => i + 1 }
@@ -68,6 +69,11 @@ export function OpenAccounts({ workspace, checkedApps }: { workspace: WorkspaceD
     try {
       const result = await changeBinding(tid, appid, input)
       setNotice('')
+      setFailures(previous => {
+        const next = { ...previous }
+        delete next[appid]
+        return next
+      })
       if (result.state === 'pending') {
         setFilter('全部')
         setQuery(appid)
@@ -119,7 +125,10 @@ export function OpenAccounts({ workspace, checkedApps }: { workspace: WorkspaceD
         ordinal,
         { title: '开放平台账号', render: (_, g) => <Space><Avatar shape="square" icon={<ApartmentOutlined />} />
           <div><button className="open-name" onClick={() => details(g)}>{g.name || '未命名'}</button>
-            <div className="subtle">{sourceLabels[g.source]}</div></div></Space> },
+            <div className="subtle">{sourceLabels[g.source]}
+              {g.source === 'created' && emailAccounts(g, accounts).length > 0 &&
+                <Button size="small" type="link" disabled={busy} onClick={() => show({ kind: 'email', openID: g.open_appid })}>完善邮箱</Button>}
+            </div></div></Space> },
         { title: '开放平台 AppID', dataIndex: 'open_appid', render: copyID },
         { title: '当前可见绑定', render: (_, g) => {
           const list = members(g, accounts)

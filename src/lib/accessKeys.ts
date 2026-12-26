@@ -1,7 +1,7 @@
 import { api, ApiError, type ApiPath } from './api'
 
 export type Credentials = { access_key: string; access_secret: string }
-type Config = { name: string; appids: string[]; expires_at: string | null }
+type Config = { name: string; appids: string[]; allow_unionid?: boolean; expires_at: string | null }
 
 function base64(bytes: ArrayBuffer) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)))

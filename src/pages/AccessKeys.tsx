@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BookOutlined } from '@ant-design/icons'
-import { Alert, Button, Form, Input, Modal, Radio, Select, Space, Table, Tag, Typography } from 'antd'
+import { Alert, Button, Form, Input, Modal, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd'
 import { createAccessKey, type Credentials } from '../lib/accessKeys'
 import { focusFormError } from '../lib/accountForms'
 import { api, errorText, type ApiPath } from '../lib/api'
@@ -15,10 +15,11 @@ type KeyRow = {
   appids: string[]
   expires_at: string | null
   revoked_at: string | null
+  allow_unionid: boolean
   version: number
 }
 type Action = { kind: 'create' } | { kind: 'edit' | 'revoke'; row: KeyRow }
-type Fields = { name: string; appids: string[]; permanent: boolean; expires?: string }
+type Fields = { name: string; appids: string[]; allow_unionid: boolean; permanent: boolean; expires?: string }
 const titles = { create: '创建密钥', edit: '编辑密钥', revoke: '吊销密钥' }
 
 function localTime(iso: string) {
@@ -44,7 +45,7 @@ function KeyDialog({ action, path, accounts, close, saved }: {
         await api(`${path}/${action.row.id}/revoke`, { method: 'POST' })
         saved()
       } else {
-        const body = { name: values.name.trim(), appids: values.appids, version: row?.version,
+        const body = { name: values.name.trim(), appids: values.appids, version: row?.version, allow_unionid: values.allow_unionid,
           expires_at: values.permanent ? null : new Date(values.expires!).toISOString() }
         if (row) {
           await api(`${path}/${row.id}`, { method: 'PUT', body })
@@ -59,14 +60,21 @@ function KeyDialog({ action, path, accounts, close, saved }: {
     okText={revoke ? '吊销密钥' : row ? '保存' : '创建密钥'} cancelText="取消" confirmLoading={busy}
     okButtonProps={{ danger: revoke, disabled: !revoke && !options.length }}>
     <Form form={form} layout="vertical" onFinish={save} disabled={busy} onFinishFailed={({ errorFields }) => focusFormError(form, errorFields[0].name)}
-      initialValues={{ name: row?.name, appids: row?.appids, permanent: row?.expires_at === null, expires: row?.expires_at && localTime(row.expires_at) }}>
-      {revoke ? <p>吊销「{row?.name}」后，使用此密钥的服务将无法再获取令牌。已获取的微信令牌可能在到期前继续有效。此操作无法撤销。</p> : <>
+      initialValues={{ name: row?.name, appids: row?.appids, allow_unionid: row?.allow_unionid ?? false, permanent: row?.expires_at === null, expires: row?.expires_at && localTime(row.expires_at) }}>
+      {revoke ? <>
+        <div>允许查询 UnionID {row?.allow_unionid ? '已开启' : '已关闭'}</div>
+        <p>吊销「{row?.name}」后，使用此密钥的服务将无法再获取令牌{row?.allow_unionid && '或查询 UnionID'}。已获取的微信令牌可能在到期前继续有效。此操作无法撤销。</p>
+      </> : <>
         <Form.Item name="name" label="密钥名称" rules={[{ required: true, whitespace: true, message: '请输入密钥名称' }]}>
           <Input maxLength={64} placeholder="例如 订单服务" />
         </Form.Item>
         <Form.Item name="appids" label="可访问的微信账号" rules={[{ required: true, type: 'array', min: 1, message: '请至少选择一个微信账号' }]}
           extra={options.length ? '持有密钥的服务可获取所选账号的微信令牌，调用该账号已授权的微信接口。' : '暂无可选账号。请先添加微信账号或重新授权。'}>
           <Select mode="multiple" options={options} allowClear showSearch={{ optionFilterProp: 'label' }} placeholder="按名称或 AppID 搜索，可多选" />
+        </Form.Item>
+        <Form.Item name="allow_unionid" label="允许查询 UnionID" valuePropName="checked"
+          extra="仅适用于所选微信账号。开启后，持有密钥的服务可按 AppID 和 OpenID 查询单个用户的 UnionID。">
+          <Switch />
         </Form.Item>
         <Form.Item name="permanent" label="有效期">
           <Radio.Group options={[{ label: '指定过期时间', value: false }, { label: '永不过期', value: true }]} />
@@ -107,6 +115,7 @@ export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAcc
             { title: 'AccessKey', dataIndex: 'access_key', render: value => <Typography.Text copyable>{value}</Typography.Text> },
             { title: '微信账号', render: (_, row) => row.appids.length ? row.appids.map(id =>
               <div key={id}>{names.get(id) && names.get(id) + ' · '}<Typography.Text copyable>{id}</Typography.Text></div>) : '无可访问账号' },
+            { title: '允许查询 UnionID', render: (_, row) => row.allow_unionid ? '已开启' : '已关闭' },
             { title: '过期时间', render: (_, row) => row.expires_at ? new Date(row.expires_at).toLocaleString('zh-CN') : '永不过期' },
             { title: '状态', render: (_, row) => row.revoked_at ? <Tag>已吊销</Tag> :
               row.expires_at && Date.parse(row.expires_at) <= Date.now() ? <Tag color="warning">已过期</Tag> : <Tag color="success">有效</Tag> },

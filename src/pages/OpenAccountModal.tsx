@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Alert, Button, Descriptions, Input, Modal, Segmented, Select, Space, Typography } from 'antd'
 import { accountType, checkedTime, members, sourceLabels, type BindingAction, type OpenAccountsData, type OpenGroup } from '../lib/openAccounts'
+import { emailAccounts, OpenAccountEmail } from './OpenAccountEmail'
 
 export type AccountDialog =
   | { kind: 'create' | 'bind'; appid?: string; openID?: string }
-  | { kind: 'detail' | 'rename'; openID: string }
+  | { kind: 'detail' | 'rename' | 'email'; openID: string }
   | { kind: 'created' | 'unbind'; openID: string; appid: string }
 
 interface Props {
@@ -26,6 +27,7 @@ export function OpenAccountModal({ dialog, data, owner, busy, show, change, rena
   const [manual, setManual] = useState(!groups.length)
   const [target, setTarget] = useState(dialog.openID)
   const [text, setText] = useState('')
+  const [guide, setGuide] = useState(false)
   const [review, setReview] = useState(false)
   const account = accounts.find(a => a.appid === appid)
   const close = () => { if (!busy) show() }
@@ -34,6 +36,11 @@ export function OpenAccountModal({ dialog, data, owner, busy, show, change, rena
     <Input value={name} maxLength={128} onChange={e => setName(e.target.value)} placeholder="例如，会员中心" />
     <span className="subtle">仅在当前工作空间显示。</span></label>
 
+  if (kind === 'email' || guide) {
+    if (!group) return null
+    const choices = account ? [account, ...accounts.filter(a => a !== account)] : accounts
+    return <OpenAccountEmail group={group} accounts={choices} onClose={guide ? () => setGuide(false) : close} />
+  }
   if (kind === 'detail' || kind === 'created') {
     if (!group) return null
     const rows = members(group, accounts)
@@ -52,6 +59,12 @@ export function OpenAccountModal({ dialog, data, owner, busy, show, change, rena
           { key: 'time', label: '最近核实', children: checkedTime(group.checked_at) },
         ]} />
         {first && <Alert type="success" showIcon title={`首个绑定账号为「${first.name || first.appid}」。仅获取 UnionID 无需设置登录邮箱。`} />}
+        <div className="open-member">
+          <div><strong>完善邮箱信息</strong><div className="subtle">{group.source === 'created'
+            ? '如需独立登录开放平台，可由微信账号管理员设置。' : '适用于服务商代注册且尚未设置登录邮箱的账号。'}</div></div>
+          {emailAccounts(group, accounts).length ? <Button type="link" onClick={() => setGuide(true)}>查看指引</Button>
+            : <span className="subtle">请先绑定或核实微信账号。</span>}
+        </div>
         <strong>已绑定的微信账号 · {rows.length}</strong>
         {rows.map(a => <div className="open-member" key={a.appid}>
           <span>{a.name || '未命名'} · {accountType(a)}</span><Typography.Text copyable>{a.appid}</Typography.Text>
@@ -108,7 +121,7 @@ export function OpenAccountModal({ dialog, data, owner, busy, show, change, rena
         {nameField}
         {same && <Alert type="warning" showIcon title={`已有相同主体名称的微信账号绑定到「${same.name || same.open_appid}」。`}
           action={<Button onClick={() => show({ kind: 'bind', appid, openID: same.open_appid })}>绑定已有</Button>} />}
-        <p>无需邮箱。注册后自动绑定首个微信账号并继承其主体。试用小程序不能注册，未认证时仅限同主体，最多绑定 5 个账号，实际资格和额度由微信判定。</p>
+        <p>代注册无需邮箱，系统会自动绑定首个微信账号并继承其主体。如需独立登录，注册后可完善邮箱信息。试用小程序不能注册，未认证时仅限同主体，最多绑定 5 个账号，实际资格和额度由微信判定。</p>
       </> : review ? <Alert type="info" showIcon title="请核对目标开放平台账号" description={<>
         {!manual && chosen?.name} 开放平台 AppID <Typography.Text copyable>{openID}</Typography.Text>
       </>} /> : <>

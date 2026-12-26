@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { OpenAccounts } from './OpenAccounts'
 
 const group = { id: '90123456789012345', open_appid: 'wxOpen', name: '会员', source: 'created' }
-const bound = { appid: 'wxA', name: '商城', account_type: 2, allowed: true, state: 'bound', open_appid: 'wxOpen', actions: ['refresh', 'unbind'] }
+const bound = { appid: 'wxA', name: '商城', checked_at: '2026-12-26T00:00:00Z', account_type: 2, allowed: true, state: 'bound', open_appid: 'wxOpen', actions: ['refresh', 'unbind'] }
 const free = { ...bound, open_appid: '', state: 'unbound', actions: ['refresh', 'create', 'bind'] }
 const request = vi.fn()
 const ok = (data: unknown) => Response.json({ code: 200, data })
@@ -98,12 +98,20 @@ it.each(['未绑定', '搜索名称'])('%s时注册返回待核实，仍展示�
 
 it('注册并核实后展示本地名称、首个账号及开放平台 AppID', async () => {
   request.mockImplementation(async (url: string) => url.endsWith('/create') ? ok(bound) :
-    ok(writes().length ? { groups: [group], accounts: [bound] } : { groups: [], accounts: [free] }))
+    ok(writes().length ? { groups: [group], accounts: [{ ...bound, appid: 'wxOther' }, bound] } : { groups: [], accounts: [free] }))
   await render()
   await rowAction('注册并绑定')
   await act(async () => document.querySelector<HTMLButtonElement>('.ant-modal .ant-btn-primary')!.click())
   const modal = document.querySelector('[role=dialog]')!.textContent
   for (const text of ['注册并绑定成功', '会员', '商城', '开放平台 AppID', 'wxOpen']) expect(modal).toContain(text)
+  await act(async () => button('查看指引')!.click())
+  expect(document.querySelector('[role=dialog]')!.textContent).toContain('wxA')
+  await act(async () => button('返回')!.click())
+  expect(document.body.textContent).toContain('注册并绑定成功')
+  await act(async () => button('完成')!.click())
+  await rowAction('完善邮箱')
+  await act(async () => button('返回')!.click())
+  expect(document.querySelector('[role=dialog]')).toBeNull()
   expect(writes()).toHaveLength(1)
 })
 
@@ -125,4 +133,27 @@ it('手填目标再次确认，绑定失败保留原因并读取最新列表', a
   expect(JSON.parse(writes()[0][1].body)).toEqual({ open_appid: 'wxManual' })
   expect(document.body.textContent).toContain('账号主体不一致')
   expect(request.mock.lastCall?.[0]).toBe('/api/v1/tenants/1/open-accounts')
+})
+
+it.each(['manual', 'discovered'])('外部来源 %s 只在详情按条件提供邮箱指引，返回后保留详情', async source => {
+  request.mockImplementation(async () => ok({ groups: [{ ...group, source }], accounts: [bound] }))
+  await render()
+  expect(button('完善邮箱')).toBeUndefined()
+  await rowAction('详情')
+  expect(document.body.textContent).toContain('适用于服务商代注册')
+  await act(async () => button('查看指引')!.click())
+  await act(async () => button('返回')!.click())
+  expect(document.body.textContent).toContain('开放平台账号详情')
+  expect(request).toHaveBeenCalledOnce()
+})
+
+it('注册成功后清除同一账号先前核实失败提示', async () => {
+  request.mockImplementation(async (url: string) => url.endsWith('/refresh') ? Response.json({ code: 502, message: '微信暂不可用' })
+    : url.endsWith('/create') ? ok(bound) : ok(writes().length > 1 ? { groups: [group], accounts: [bound] } : { groups: [], accounts: [free] }))
+  await render()
+  await rowAction('核实')
+  expect(document.body.textContent).toContain('微信暂不可用')
+  await rowAction('注册并绑定')
+  await act(async () => document.querySelector<HTMLButtonElement>('.ant-modal .ant-btn-primary')!.click())
+  expect(document.body.textContent).not.toContain('微信暂不可用')
 })
