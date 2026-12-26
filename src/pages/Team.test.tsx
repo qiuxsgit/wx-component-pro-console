@@ -14,7 +14,7 @@ vi.mock('../lib/useRequest', () => ({
       account_id: String(i + 1), phone: '138****000' + i, role, created_at: '2026-12-03T08:00:00Z',
     }))
     const data = path?.endsWith('/members') ? members : path?.endsWith('/permissions') ? { permissions: [] } :
-      ['open_account.manage', 'oa.menu.manage', 'oa.menu.publish', 'oa.reply.manage'].map(key => ({ key, ceiling: key === 'open_account.manage' ? 'admin' : 'user' }))
+      ['access_key.manage', 'open_account.manage', 'oa.menu.manage', 'oa.menu.publish', 'oa.reply.manage'].map(key => ({ key, ceiling: key === 'access_key.manage' || key === 'open_account.manage' ? 'admin' : 'user' }))
     return [{ status: 'success', data }, () => {}]
   },
 }))
@@ -68,6 +68,8 @@ it('微信账号组提供仅管理员可授予的开放平台注册和绑定权�
   const root = createRoot(container)
   try {
     await act(async () => root.render(<MemoryRouter><Team workspace={{ ...workspace, role: 'owner' }} section="roles" /></MemoryRouter>))
+    await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('工作空间与团队'))!.click())
+    expect(container.textContent).toContain('查询单个用户的 UnionID')
     await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('微信账号'))!.click())
     expect(container.textContent).toContain('注册和绑定开放平台账号')
     const checkbox = () => container.querySelector<HTMLInputElement>('.role-options input')!
