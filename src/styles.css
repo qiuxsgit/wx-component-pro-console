@@ -396,3 +396,20 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
 .mcp-confirm dt { color: var(--ant-color-text-secondary); }
 .mcp-confirm pre { font: inherit; white-space: pre-wrap; }
 .mcp-confirm-image { width: 240px; height: auto; }
+
+.open-accounts .table-panel { margin-top: 12px; overflow-x: auto; }
+.open-accounts .ant-table { min-width: 812px; }
+.open-accounts .ant-table-thead th { white-space: nowrap; font-size: 13px; }
+.open-accounts .ant-btn-link { padding: 0; height: auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.open-accounts .open-id { font: 12px/18px ui-monospace, Menlo, monospace; color: var(--muted); white-space: nowrap; }
+.open-accounts .open-name { padding: 0; border: none; background: none; font: inherit; color: var(--ant-color-text); font-weight: 550; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.open-accounts .open-name:hover { color: var(--focus); text-decoration: underline; }
+.open-toolbar, .open-member { display: flex; align-items: center; gap: 16px; }
+.open-toolbar { margin-top: 24px; }
+.open-toolbar .ant-input-affix-wrapper { width: 240px; margin-left: auto; }
+.open-member { border-top: 1px solid var(--line); padding-top: 8px; overflow-wrap: anywhere; }
+.open-member .ant-btn { margin-left: auto; }
+.open-stack { display: grid; gap: 14px; padding-block: 8px; overflow-wrap: anywhere; }
+.open-stack .ant-select { width: 100%; }
+.open-stack label { display: grid; gap: 5px; }
+.open-summary { background: var(--wash); padding: 12px; border-radius: 8px; line-height: 1.8; }

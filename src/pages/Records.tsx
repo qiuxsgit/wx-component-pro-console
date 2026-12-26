@@ -26,6 +26,14 @@ export function Templates({ workspace }: { workspace: WorkspaceDetail }) {
     </section>}</>
 }
 
+const openAccountActions: Record<string, string> = {
+  'open_account.rename': '修改开放平台账号名称',
+  'open_account.refresh': '核实开放平台绑定',
+  'open_account.create': '注册并绑定开放平台账号',
+  'open_account.bind': '绑定开放平台账号',
+  'open_account.unbind': '解绑开放平台账号',
+}
+
 export function OperationLogs({ workspace, recent = false }: { workspace: WorkspaceDetail; recent?: boolean }) {
   const [selection, setSelection] = useState<Log>()
   const [actor, setActor] = useState('0')
@@ -55,7 +63,7 @@ export function OperationLogs({ workspace, recent = false }: { workspace: Worksp
       {result.status === 'error' ? <RequestError error={result.error} retry={retry} /> : <Table<Log> size="small" rowKey="id" loading={result.status === 'loading'}
         dataSource={result.status === 'success' ? result.data.items : []} pagination={recent ? false : { current: page, pageSize: 50, total: result.status === 'success' ? result.data.total : 0, onChange: setPage, showSizeChanger: false }} columns={[
           { title: '序号', width: 64, render: (_, __, i) => (page - 1) * 50 + i + 1 },
-          { title: '操作', dataIndex: 'action', ellipsis: true }, { title: '操作者', dataIndex: 'actor_name' }, { title: 'AppID', dataIndex: 'authorizer_appid', ellipsis: true },
+          { title: '操作', dataIndex: 'action', ellipsis: true, render: (action: string) => openAccountActions[action] ?? action }, { title: '操作者', dataIndex: 'actor_name' }, { title: 'AppID', dataIndex: 'authorizer_appid', ellipsis: true },
           { title: '结果', dataIndex: 'result', render: (value: number) => <Tag color={value === 1 ? 'success' : 'error'}>{value === 1 ? '成功' : '失败'}</Tag> },
           { title: '时间', dataIndex: 'created_at', render: (value: string) => new Date(value).toLocaleString('zh-CN') },
           { title: '详情', key: 'detail', render: (_, row) => <Button type="link" size="small" onClick={() => setSelection(row)}>查看详情</Button> },

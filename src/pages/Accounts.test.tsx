@@ -32,6 +32,8 @@ beforeEach(() => {
     const path = request?.split('?')[0]
     const accountType = path?.includes('/wx-mini') ? 2 : path?.includes('/wx-official') ? 1 : 0
     let data: unknown = { appid: path?.split('/').at(-1), account_type: accountType, auth_status: 1 }
+    if (path?.endsWith('/open-accounts')) data = { groups: [{ name: '会员中心', open_appid: 'wxOpen' }],
+      accounts: [{ appid: 'wx-mini', state: 'bound', open_appid: 'wxOpen', actions: [] }] }
     if (path?.endsWith('/auto-reply')) data = { enabled: true, version: 1, rules: [{ name: '营业时间', enabled: true, trigger: 'exact', keywords: ['开门'], reply: { type: 'text', content: '上午九点' } }] }
     if (path?.endsWith('/funcinfo')) data = { func_ids: accountType === 2 ? [17, 195] : [1, 17] }
     if (path?.endsWith('/slots')) data = { trial: null, auditing: null, approved: null, released: null }
@@ -354,4 +356,11 @@ it('账号页右侧的公众号主按钮和运营快捷入口都在新标签页�
   expect(doc.querySelector('[role="tablist"]')?.textContent).toContain('进入公众号工作台')
   expect(doc.body.textContent).not.toContain('重新授权')
   expect(renderDetail('wx-official', 'overview', ['authorizer.authorize'])).toContain('重新授权')
+})
+
+it('账号概览展示所属开放平台及管理入口', () => {
+  const page = renderDetail('wx-mini', 'overview')
+  expect(page).toContain('会员中心')
+  expect(page).toContain('wxOpen')
+  expect(page).toContain('/tenants/100/open-accounts')
 })

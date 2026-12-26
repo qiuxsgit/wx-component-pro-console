@@ -97,7 +97,8 @@ const categories: { title: string; icon: React.ReactNode; groups: Record<string,
   } },
   { title: '微信账号', icon: <WechatOutlined />, groups: {
     微信账号: [
-      ['authorizer.authorize', '账号授权', '添加账号、重新授权和同步资料。'],
+      ['authorizer.authorize', '账号授权', '添加账号、重新授权、同步资料和核实开放平台绑定。'],
+      ['open_account.manage', '注册和绑定开放平台账号', '核实、注册和绑定开放平台账号。仅所有者可改名和解绑。'],
       ['authorizer.unbind', '移除账号', '将微信账号移出工作空间。'],
       ['dispatch.manage', '事件转发', '管理转发地址、开关和密钥。'],
       ['token.refresh', '刷新令牌', '手动刷新微信账号令牌。'],

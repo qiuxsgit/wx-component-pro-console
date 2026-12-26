@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -11,7 +14,7 @@ vi.mock('../lib/useRequest', () => ({
       account_id: String(i + 1), phone: '138****000' + i, role, created_at: '2026-12-03T08:00:00Z',
     }))
     const data = path?.endsWith('/members') ? members : path?.endsWith('/permissions') ? { permissions: [] } :
-      ['oa.menu.manage', 'oa.menu.publish', 'oa.reply.manage'].map(key => ({ key, ceiling: 'user' }))
+      ['open_account.manage', 'oa.menu.manage', 'oa.menu.publish', 'oa.reply.manage'].map(key => ({ key, ceiling: key === 'open_account.manage' ? 'admin' : 'user' }))
     return [{ status: 'success', data }, () => {}]
   },
 }))
@@ -55,4 +58,25 @@ it('团队表格从序号开始，工作空间设置使用分组行', () => {
   expect(team).toContain('page-heading')
   const settings = renderToStaticMarkup(<WorkspaceSettings workspace={workspace} onChanged={() => {}} onExit={() => {}} />)
   expect(settings).toContain('settings-row')
+})
+
+it('微信账号组提供仅管理员可授予的开放平台注册和绑定权限', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<MemoryRouter><Team workspace={{ ...workspace, role: 'owner' }} section="roles" /></MemoryRouter>))
+    await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('微信账号'))!.click())
+    expect(container.textContent).toContain('注册和绑定开放平台账号')
+    const checkbox = () => container.querySelector<HTMLInputElement>('.role-options input')!
+    expect(checkbox().disabled).toBe(true)
+    await act(async () => container.querySelector<HTMLInputElement>('input[value=admin]')!.click())
+    expect(checkbox().disabled).toBe(false)
+    expect(checkbox().checked).toBe(false)
+  } finally {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
 })

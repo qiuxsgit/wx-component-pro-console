@@ -6,6 +6,7 @@ import { api, ApiError, errorText } from '../lib/api'
 import { authorizationType, claimAuthorization, notifyAuthorized, syncWeChatProfile, watchAuthorization, type AuthorizationReturn } from '../lib/authorization'
 import { registrationPagePath } from '../lib/miniProgramRegistration'
 import { authorizerPath, wechatType, workspaceHome, workspacePath, type WeChatAccount, type WeChatAccountKind, type WorkspaceDetail } from '../lib/model'
+import { checkedTime, openAccountsPath, relationship, useOpenAccounts } from '../lib/openAccounts'
 import { permissionName } from '../lib/permissionNames'
 import { oaConfigHint, oaEntryPath } from '../lib/oaEntry'
 import { useRequest } from '../lib/useRequest'
@@ -185,6 +186,23 @@ export function useWeChatAccount(tid: string, appid?: string) {
   return [profile, retry] as const
 }
 
+function OpenAccountOverview({ tid, appid }: { tid: string; appid: string }) {
+  const [result, retry] = useOpenAccounts(tid)
+  const data = result.status === 'success' ? result.data : undefined
+  const row = data?.accounts.find(item => item.appid === appid)
+  const group = data?.groups.find(item => item.open_appid === row?.open_appid)
+  return <section className="panel">
+    <PanelHeading title="开放平台账号" action={<Link to={openAccountsPath(tid)}>查看绑定关系</Link>} />
+    {result.status === 'loading' ? <Loading /> : result.status === 'error' ? <RequestError error={result.error} retry={retry} /> :
+      row ? <dl className="account-detail-fields">
+        <div><dt>绑定状态</dt><dd>{relationship(row)}{row.check_failed && ' · 最近核实失败'}</dd></div>
+        {row.state === 'bound' && <div><dt>所属账号</dt><dd>{group?.name || '未命名'}</dd></div>}
+        {row.open_appid && <div><dt>开放平台 AppID</dt><dd><Typography.Text copyable>{row.open_appid}</Typography.Text></dd></div>}
+        <div><dt>最近核实</dt><dd>{checkedTime(row.checked_at)}</dd></div>
+      </dl> : '暂无可见的绑定信息'}
+  </section>
+}
+
 export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemoved }: Props & {
   profileRequest: ReturnType<typeof useWeChatAccount>
   onReauthorize: (account: WeChatAccount) => void; onRemoved: () => void
@@ -246,6 +264,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
           <div><dt>账号类型</dt><dd>{wechatType(row)}</dd></div>
         </dl>
       </section>
+      {row.auth_status === 1 && <OpenAccountOverview tid={workspace.tenant_id} appid={appid} />}
       {(canReauthorize || canRefresh || canRemove) && <section className="panel">
         <PanelHeading title="授权管理" />
         {canReauthorize && <div className="action-row"><div><h3>重新授权</h3>

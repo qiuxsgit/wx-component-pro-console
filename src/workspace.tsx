@@ -15,6 +15,7 @@ import { readOAEntry } from './lib/oaEntry'
 import { OAEntry } from './pages/OAEntry'
 import { useRequest } from './lib/useRequest'
 import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWeChatAccounts } from './pages/Accounts'
+import { OpenAccounts } from './pages/OpenAccounts'
 import { AccessKeys } from './pages/AccessKeys'
 import { Auth } from './pages/Auth'
 import { MiniProgramRegistrationPage } from './pages/MiniProgramRegistration'
@@ -205,6 +206,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const { message } = App.useApp()
   const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid))
   const [accounts, refreshAccounts] = useWeChatAccounts(detail.status === 'success' ? tid : null)
+  const [checkedApps] = useState(() => new Set<string>())
   const [authorization, setAuthorization] = useState<WeChatAccount | null | undefined>()
   const location = useLocation()
   const navigate = useNavigate()
@@ -233,6 +235,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const workspaceName = detailName || spaces.find(space => space.tenant_id === tid)?.name.trim() || '工作空间'
   const names: [string, string, ReactNode][] = [
     ...(canAuthorize ? [['mini-program-registration', '注册小程序', <AppstoreAddOutlined />] as [string, string, ReactNode]] : []),
+    ['open-accounts', '开放平台账号', <ApartmentOutlined />],
     ['templates', '代码模板', <BookOutlined />],
     ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
     ...(can('access_key.manage') ? [['access-keys', '访问密钥', <KeyOutlined />] as [string, string, ReactNode]] : []),
@@ -333,6 +336,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route path="workbench" element={<Workbench workspace={detail.data} account={account}
           projects={projects} reloadProjects={reloadProjects} onCreate={newProject} accounts={accounts} retry={refreshAccounts} onAuthorize={setAuthorization} />} />
         <Route path="authorizers" element={<Navigate to={workspaceHome(tid)} replace />} />
+        <Route path="open-accounts" element={<OpenAccounts workspace={detail.data} checkedApps={checkedApps} />} />
         <Route path="mini-program-registration/:attemptId?" element={canAuthorize ?
           <MiniProgramRegistrationPage workspace={detail.data} accounts={accounts.status === 'success' ? accounts.data.items : []} callback={registrationReturn} />
           : <Alert type="error" showIcon title="你没有查看注册进度的权限" />} />

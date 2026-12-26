@@ -23,7 +23,7 @@ function workspaceRequest(path: ApiPath, { body, ...options }: Options = {}) {
   const form = body instanceof FormData
   if (body !== undefined && !form) headers.set('Content-Type', 'application/json')
   const privacy = path.endsWith('/privacy') || path.endsWith('/privacy/file')
-  if ((privacy || path.includes('/projects') || path.includes('/mcp-tokens') || path.includes('/mcp-confirmations/') || path.includes('/access-keys') || path.includes('/content/') || path.includes('/menu/') || path.includes('/auto-reply') || path.includes('/categories/') || path.includes('/basic-info/')) && options.method && options.method !== 'GET') headers.set('X-Workspace-Request', '1')
+  if ((privacy || path.includes('/open-account/') || path.includes('/open-accounts/') || path.includes('/projects') || path.includes('/mcp-tokens') || path.includes('/mcp-confirmations/') || path.includes('/access-keys') || path.includes('/content/') || path.includes('/menu/') || path.includes('/auto-reply') || path.includes('/categories/') || path.includes('/basic-info/')) && options.method && options.method !== 'GET') headers.set('X-Workspace-Request', '1')
   return fetch(`/api/v1${path}`, {
     ...options,
     credentials: 'same-origin',
