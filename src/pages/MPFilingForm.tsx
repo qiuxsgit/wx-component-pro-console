@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Modal, Select, Space, Steps, Tag, Typography } from 'antd'
 import { ArrowLeftOutlined, ArrowRightOutlined, FolderOpenOutlined, PlusOutlined } from '@ant-design/icons'
 import { api, ApiError, errorText, type ApiPath } from '../lib/api'
-import { combinedCustomerType, hintStep, invoices, kinds, label, materialQuery, missingStep, profiles, requiresAuthorization, stamp, states, type Category, type Dictionaries, type Draft, type Overview, type Progress } from '../lib/mpFiling'
+import { clearLegalPersonRefs, combinedCustomerType, hintStep, invoices, kinds, label, materialQuery, missingStep, profiles, requiresAuthorization, stamp, states, type Category, type Dictionaries, type Draft, type Overview, type Progress } from '../lib/mpFiling'
 import { appFields, authFields, profileFields, type Field } from '../lib/mpFilingFields'
 import { useRequest } from '../lib/useRequest'
 import { Loading, RequestError } from '../ui'
@@ -124,7 +124,8 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
   }
   function fields(list: Field[], slot?: string) {
     return <Fields fields={list} validate={validate} changed={() => {
-        if (slot) delete refs[slot]
+        if (slot === 'legal_person') clearLegalPersonRefs(refs)
+        else if (slot) delete refs[slot]
         change(next)
       }} />
   }
@@ -191,6 +192,7 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
       <span role="status" className="subtle">{status}{status !== '材料已入库' && <> · {draft.updated_by} · {stamp(draft.updated_at)}</>}</span>
     </div>
     <Steps responsive={false} size="small" current={step - 1} items={titles.map(title => ({ title }))} />
+    {kind === 'combined' && draft.state === 'refill' && current?.auth_passed && <Alert type="info" title="认证已通过，本次仅补交备案资料。修改认证资料不会影响已通过的认证。" />}
     {current?.reason && <Alert type="warning" title={current.reason} />}
     {current?.hints?.map((h, i) => <Alert key={i} type="error" title={h.key_name + ' · ' + h.error} description={h.suggest}
       action={<Button disabled={locked} onClick={() => go(hintStep(h.key_name))}>前往修改</Button>} />)}
@@ -223,7 +225,8 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
               {!personal && <>
                 <Checkbox checked={!!sub.legal_person_info} onChange={e => {
                   if (e.target.checked) sub.legal_person_info = {}
-                  else { delete sub.legal_person_info; delete refs.legal_person }
+                  else delete sub.legal_person_info
+                  clearLegalPersonRefs(refs)
                   change(next)
                 }}>法定代表人与主体负责人不同</Checkbox>
                 {sub.legal_person_info && profile('legal_person')}
@@ -272,8 +275,9 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
         slot={picker} refs={refs} combined={kind === 'combined'} choose={m => { closePicker(); void update({ reuse: { [picker]: m.id } }) }} />}
     </Modal>
     <Modal centered open={blocker.state === 'blocked'} title="离开当前申请？" onCancel={stay}
+      closable={!busy} mask={{ closable: !busy }} keyboard={!busy}
       footer={<Space>
-        <Button onClick={stay}>继续编辑</Button>
+        <Button disabled={busy} onClick={stay}>继续编辑</Button>
         <Button danger disabled={busy} onClick={blocker.proceed}>放弃并离开</Button>
         {!stale && <Button type="primary" loading={busy} onClick={() => void retry(blocker.proceed)}>保存并离开</Button>}
       </Space>}>

@@ -103,6 +103,7 @@ export function editPerson(f: CombinedData, refs: Refs, slot: PersonSlot, key: k
   const old = person(f, slot)
   const prefix = slot.split('_')[0]
   const proof = [prefix + '_front', prefix + '_back', prefix + '_authorization', 'holding_photo']
+  if (slot === 'subject_principal' && !f.icp_subject.legal_person_info) proof.push('applet_authorization')
   if (['name', 'certificate_type', 'certificate_number'].includes(key) && old[key] !== value) {
     if (old.certificate_number || old[key] || proof.some(k => refs[k])) {
       const target = slot === 'subject_principal' ? f.icp_subject : f.icp_applets
@@ -114,12 +115,18 @@ export function editPerson(f: CombinedData, refs: Refs, slot: PersonSlot, key: k
   Object.assign(person(f, slot), { [key]: value })
 }
 
+export function clearLegalPersonRefs(refs: Refs) {
+  delete refs.legal_person
+  delete refs.subject_authorization
+  delete refs.applet_authorization
+}
+
 export function clearSubject(f: CombinedData, refs: Refs) {
   f.auth_data.contact_info = {}
   f.icp_subject.principal_info = {}
   f.icp_applets.principal_info = {}
   delete f.icp_subject.legal_person_info
-  for (const key of [...Object.keys(profiles), 'license', 'holding_photo', 'subject_front', 'subject_back', 'subject_authorization',
+  for (const key of [...Object.keys(profiles), 'license', 'residence_permit', 'holding_photo', 'subject_front', 'subject_back', 'subject_authorization',
     'applet_front', 'applet_back', 'applet_authorization']) delete refs[key]
 }
 

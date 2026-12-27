@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { AccountDetail } from './Accounts'
-import { emptyForm, editPerson, type Draft, type Overview } from '../lib/mpFiling'
+import { clearSubject, emptyForm, editPerson, type Draft, type Overview } from '../lib/mpFiling'
 
 const options: Record<string, unknown[]> = {
   subjects: [{ type: 4, name: '企业' }, { type: 17, name: '个体工商户' }],
@@ -21,6 +21,9 @@ const request = vi.fn(async (url: string, init: RequestInit) => {
   if (url.endsWith('/draft')) {
     const body = JSON.parse(String(init.body))
     draft = { ...draft, form: body.form, step: body.step, revision: draft.revision + 1 }
+    const principal = draft.form.icp_subject.principal_info
+    if (principal.mobile) principal.mobile = '****' + principal.mobile.slice(-4)
+    for (const slot of body.remove ?? []) delete draft.refs[slot]
     return ok(draft)
   }
   if (url.endsWith('/upload-token')) return ok({ provider: 'oss', fields: { key: 'private' }, url: 'https://storage.test', ticket: 'ticket' })
@@ -190,6 +193,7 @@ it('补件只按微信提供的动作提交原申请和当前修订号', async (
   Object.assign(overview.current!, { kind: 'combined', state: 'refill', paid: true, auth_passed: true, actions: ['refill'], verification: 'verified' })
   await open()
   await click('修改并重提')
+  expect(container.textContent).toContain('修改认证资料不会影响已通过的认证')
   await click('确认补件并重提')
   const calls = request.mock.calls.filter(([url]) => url.endsWith('/actions'))
   expect(calls).toHaveLength(1)
@@ -328,7 +332,12 @@ it('站内切页拦下防抖中的输入，确认保存后才离开', async () =
   await type(container.querySelector<HTMLInputElement>('input[aria-label="姓名"]')!, '李四')
   await act(async () => { await router.navigate('/other') })
   expect(router.state.location.pathname).toBe(path)
+  let release!: (r: Response) => void
+  request.mockImplementationOnce(() => new Promise<Response>(r => { release = r }))
   await click('保存并离开')
+  expect([...document.querySelectorAll('button')].find(b => b.textContent === '继续编辑')?.disabled).toBe(true)
+  expect(document.querySelector('.ant-modal-close')).toBeNull()
+  await act(async () => { release(ok({ ...draft, revision: 8 })) })
   const writes = request.mock.calls.filter(([url]) => url.endsWith('/draft'))
   expect(writes).toHaveLength(1)
   expect(JSON.parse(String(writes[0][1].body))).toMatchObject({ form: { auth_data: { contact_info: { name: '李四' } } } })
@@ -406,4 +415,55 @@ it('二合一跨端接续旧草稿，按单位性质修正认证类型并保留�
 it('二合一尚未选择单位性质时不默认企业，单独认证保留主体选择', () => {
   expect(emptyForm('combined', overview.wechat).auth_data.customer_type).toBeUndefined()
   expect(emptyForm('auth', overview.wechat).auth_data.customer_type).toBe(1)
+})
+
+it('更换兼任法人的主体负责人解除两份授权书，更换主体时解除居住证', () => {
+  const f = emptyForm('combined', overview.wechat)
+  f.icp_subject.principal_info = { name: '甲', certificate_number: '****5678' }
+  const refs = { subject_authorization: '1', applet_authorization: '2', applet_front: '3', residence_permit: '4' }
+  editPerson(f, refs, 'subject_principal', 'name', '乙')
+  expect(refs).toEqual({ applet_front: '3', residence_permit: '4' })
+  clearSubject(f, refs)
+  expect(refs).toEqual({})
+})
+
+it.each(['姓名', '证件号码', '改为主体负责人'])('更改法人%s后立即解除两份授权书，保留其他证件', async field => {
+  Object.assign(draft, { kind: 'icp', step: 2 })
+  draft.form.icp_subject.legal_person_info = { name: '甲', certificate_number: '****5678' }
+  draft.refs = { legal_person: '1', subject_authorization: '2', applet_authorization: '3', subject_front: '4' }
+  overview.current!.kind = 'icp'
+  await open()
+  await click('继续填写')
+  expect(container.textContent.match(/解除关联/g)).toHaveLength(3)
+  if (field === '改为主体负责人') await act(async () => container.querySelector<HTMLInputElement>('input[type=checkbox]')!.click())
+  else await type(container.querySelector<HTMLInputElement>(`input[aria-label="${field}"]`)!, field === '姓名' ? '乙' : '987654')
+  expect(container.textContent.match(/解除关联/g)).toHaveLength(1)
+  if (field === '姓名') expect(container.querySelector<HTMLInputElement>('input[aria-label="证件号码"]')?.value).toBe('')
+})
+
+it('取消失败操作后继续防抖保存本地输入', async () => {
+  draft.step = 2
+  draft.form.auth_data.contact_info = { name: '甲', email: 'old@example.org' }
+  await open()
+  await click('继续填写')
+  await type(container.querySelector<HTMLInputElement>('input[aria-label="电子邮箱"]')!, 'next@example.org')
+  request.mockResolvedValueOnce(Response.json({ code: 502, message: '保存中断' }))
+  await click('下一步')
+  await click('取消本次操作')
+  await act(async () => { await new Promise(r => setTimeout(r, 750)) })
+  const writes = request.mock.calls.filter(([url]) => url.endsWith('/draft'))
+  expect(writes).toHaveLength(2)
+  expect(JSON.parse(String(writes[1][1].body))).toMatchObject({ step: 2, revision: 7, form: { auth_data: { contact_info: { email: 'next@example.org' } } } })
+})
+
+it('先保存新手机号再解除证件关联，采用服务端掩码和清理后的引用', async () => {
+  Object.assign(draft, { kind: 'icp', step: 2, refs: { subject_front: 'bound' } })
+  overview.current!.kind = 'icp'
+  await open()
+  await click('继续填写')
+  const mobile = () => container.querySelector<HTMLInputElement>('input[aria-label="联系电话"]')!
+  await type(mobile(), '13800005678')
+  await click('解除关联')
+  expect(mobile().value).toBe('****5678')
+  expect(container.textContent).not.toContain('解除关联')
 })

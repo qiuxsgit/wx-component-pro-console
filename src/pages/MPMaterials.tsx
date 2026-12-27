@@ -118,7 +118,7 @@ function MaterialDetail({ path, item, remove, close, done }: {
   path: ApiPath; item: Material; remove: boolean; close: () => void; done: (error: string) => void
 }) {
   const url: ApiPath = `${path}/${item.id}`
-  const [result, retry] = useRequest<Material>(url)
+  const [result, retry] = useRequest<Material>(remove ? `${url}?impact=1` : url)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const m = result.status === 'success' ? result.data : undefined

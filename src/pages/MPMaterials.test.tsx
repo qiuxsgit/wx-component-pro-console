@@ -9,7 +9,8 @@ const item = { id: '9007199254740995', category: 'file', state: 'active', purpos
 let root: Root
 const request = vi.fn(async (url: string, init: RequestInit) => {
   if (init.method === 'DELETE') return Response.json({ code: 409, message: '资料已停用，原件待清理' })
-  const data = url.endsWith('/' + item.id) ? { ...item, applications: ['wxshown'], hidden: 3 } : { items: [item], total: 21, delete: true }
+  if (url.endsWith('/' + item.id)) return Response.json({ code: 200, data: item })
+  const data = url.endsWith('/' + item.id + '?impact=1') ? { ...item, applications: ['wxshown'], hidden: 3 } : { items: [item], total: 21, delete: true }
   return Response.json({ code: 200, data })
 })
 beforeEach(() => {
@@ -48,6 +49,7 @@ it('仅查看隐藏删除，详情关闭后焦点回到查看按钮', async () =
 it('删除前核对影响，包括不可见账号，待清理不显示成功', async () => {
   await open()
   await click('删除')
+  expect(request.mock.calls.at(-1)![0]).toBe('/api/v1/tenants/7/filing-materials/9007199254740995?impact=1')
   const dialog = document.querySelector('[role=dialog]')!
   expect(dialog.textContent).toContain('wxshown')
   expect(dialog.textContent).toContain('另有 3 个')

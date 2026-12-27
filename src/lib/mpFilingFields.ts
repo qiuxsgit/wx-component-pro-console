@@ -46,6 +46,7 @@ export function profileFields(slot: string, f: CombinedData, refs: Refs, dict?: 
       (kind !== 'combined' || combinedCustomerType(o.name) !== undefined))
     return [
       field(b, 'name', '主体名称', { readOnly: !!wx?.subject && b.name === wx.subject,
+        write: v => { b.name = String(v); delete org.certificate_number; clearSubject(f, refs) },
         check: s => wx?.subject && s !== wx.subject ? '请使用与微信主体一致的名称' : undefined }),
       field(b, 'type', '单位性质', {
         ...(dict ? { choices: available.map(o => ({ label: o.name, value: o.type })) } : { numeric: true, hint: '微信单位性质代码' }),

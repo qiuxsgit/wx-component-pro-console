@@ -107,7 +107,8 @@ export function useFilingDraft(path: ApiPath, initial: Draft) {
   function cancelUpdate() {
     setFailedUpdate(undefined)
     setError('')
-    setStatus(dirty.current ? '待保存' : '草稿已保存')
+    if (dirty.current) change(latest.current)
+    else setStatus('草稿已保存')
   }
   async function attach(slot: string, file: File) {
     let failure: unknown
