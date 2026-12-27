@@ -6,13 +6,18 @@ import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { AccountDetail } from './Accounts'
 import { emptyForm, editPerson, type Draft, type Overview } from '../lib/mpFiling'
 
+const options: Record<string, unknown[]> = {
+  subjects: [{ type: 4, name: '企业' }, { type: 17, name: '个体工商户' }],
+  certificates: [{ type: 8, name: '测试证照', subject_type: 17 }],
+  districts: [{ code: 10, name: '测试省', sub_list: [{ code: 11, name: '测试市', sub_list: [{ code: 12, name: '测试区' }] }] }],
+}
 const path = '/tenants/7/authorizers/wxmini/filing'
 let router: ReturnType<typeof createMemoryRouter>
 let root: Root, container: HTMLElement, overview: Overview, draft: Draft
 const ok = (data: unknown) => Response.json({ code: 200, data })
 const request = vi.fn(async (url: string, init: RequestInit) => {
   if (url.endsWith('/filing')) return ok(overview)
-  if (url.includes('/options?')) return ok([])
+  if (url.includes('/options?')) return ok(options[url.split('=')[1]] ?? [])
   if (url.endsWith('/draft')) {
     const body = JSON.parse(String(init.body))
     draft = { ...draft, form: body.form, step: body.step, revision: draft.revision + 1 }
@@ -179,6 +184,7 @@ it('当前申请不可改时查看脱敏进度，不能进入申请或提取微�
 it('补件只按微信提供的动作提交原申请和当前修订号', async () => {
   Object.assign(draft, { step: 4, kind: 'combined', state: 'refill' })
   draft.form.auth_data.contact_info = { name: '张三', email: 'test@example.org' }
+  draft.form.icp_subject.base_info.type = 4
   draft.refs = { license: 'bound', subject: 'bound', subject_principal: 'bound', applet_principal: 'bound',
     subject_front: 'bound', subject_back: 'bound', applet_front: 'bound', applet_back: 'bound' }
   Object.assign(overview.current!, { kind: 'combined', state: 'refill', paid: true, auth_passed: true, actions: ['refill'], verification: 'verified' })
@@ -372,4 +378,32 @@ it('仅有备案权限时，依据微信单位性质字典在核对页检查负�
   await click('继续填写')
   expect(container.textContent).toContain('补充资料')
   expect(container.textContent).not.toContain('发起管理员核验')
+})
+
+it('二合一跨端接续旧草稿，按单位性质修正认证类型并保留已复用材料', async () => {
+  Object.assign(draft, { kind: 'combined', step: 4 })
+  draft.form.auth_data.customer_type = 1
+  draft.form.auth_data.contact_info = { name: '张三', email: 'test@example.org' }
+  draft.form.icp_subject.base_info = { name: '示例公司', type: 17, province: '10', city: '11', district: '12', address: '地址' }
+  draft.form.icp_subject.organize_info = { certificate_type: 8, certificate_address: '地址', certificate_number: '****1234' }
+  draft.refs = { license: '42', subject: '2', subject_principal: '3', applet_principal: '4',
+    subject_front: '5', subject_back: '6', applet_front: '7', applet_back: '8' }
+  Object.assign(overview.current!, { kind: 'combined', actions: ['verify'] })
+
+  await open()
+  await click('继续填写')
+  await click('核对主体')
+  expect(container.textContent).toContain('认证主体类型随单位性质确定 · 个体工商户')
+  expect(container.querySelector('[aria-label="认证主体类型"]')).toBeNull()
+  await click('下一步')
+  const [, init] = request.mock.calls.filter(([url]) => url.endsWith('/draft')).at(-1)!
+  expect(JSON.parse(String(init.body))).toMatchObject({ step: 2, form: {
+    auth_data: { customer_type: 12 }, icp_subject: { organize_info: { certificate_number: '****1234' } },
+  } })
+  expect(container.textContent.match(/已入库 · 已关联材料/g)).toHaveLength(4)
+})
+
+it('二合一尚未选择单位性质时不默认企业，单独认证保留主体选择', () => {
+  expect(emptyForm('combined', overview.wechat).auth_data.customer_type).toBeUndefined()
+  expect(emptyForm('auth', overview.wechat).auth_data.customer_type).toBe(1)
 })

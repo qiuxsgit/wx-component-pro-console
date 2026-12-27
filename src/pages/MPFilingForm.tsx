@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Modal, Select, Space, Steps, Tag, Typography } from 'antd'
 import { ArrowLeftOutlined, ArrowRightOutlined, FolderOpenOutlined, PlusOutlined } from '@ant-design/icons'
 import { api, ApiError, errorText, type ApiPath } from '../lib/api'
-import { hintStep, invoices, kinds, label, materialQuery, missingStep, profiles, requiresAuthorization, stamp, states, type Category, type Dictionaries, type Draft, type Overview, type Progress } from '../lib/mpFiling'
+import { combinedCustomerType, hintStep, invoices, kinds, label, materialQuery, missingStep, profiles, requiresAuthorization, stamp, states, type Category, type Dictionaries, type Draft, type Overview, type Progress } from '../lib/mpFiling'
 import { appFields, authFields, profileFields, type Field } from '../lib/mpFilingFields'
 import { useRequest } from '../lib/useRequest'
 import { Loading, RequestError } from '../ui'
@@ -22,6 +22,10 @@ function Review({ path, appid, draft, submit, busy, go, subjects }: {
   const { current, wechat, blocked } = result.data
   if (current?.id !== draft.id || current.revision !== draft.revision || !current.draft)
     return <Alert type="warning" title="申请状态或版本已变化，请返回办理首页核对最新进度。" />
+  const subject = subjects?.find(o => o.type === current.draft?.form.icp_subject.base_info.type)
+  if (draft.kind === 'combined' && (!subject || combinedCustomerType(subject.name) !== current.draft.form.auth_data.customer_type))
+    return <Alert type="warning" title="认证主体类型与单位性质不符" description="请核对主体资料，点击下一步即可同步认证类型。"
+      action={<Button onClick={() => go(1)}>核对主体</Button>} />
   const missing = missingStep(draft, wechat, subjects)
   if (missing) return <Alert type="warning" title={'需要补充' + ['', '主体资料', '联系人或负责人信息和证件', '办理材料'][missing]}
     description="部分资料尚未提供或已从资料库删除，请重新填写或上传。" action={<Button onClick={() => go(missing)}>补充资料</Button>} />
@@ -65,7 +69,7 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
   const auth = kind !== 'icp'
   const filing = kind === 'combined' || kind === 'icp'
   const keys: (keyof Dictionaries)[] = []
-  if (filing && (step < 4 || wx.principal_type === undefined)) keys.push('subjects')
+  if (filing && (kind === 'combined' || step < 4 || wx.principal_type === undefined)) keys.push('subjects')
   if (filing && step <= 2) keys.push('certificates')
   if (filing && step === 1) keys.push('districts')
   if (filing && step === 3) keys.push('services', 'approvals')
@@ -74,7 +78,8 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
   const next = structuredClone(draft)
   const { refs, form: f } = next
   const { icp_subject: sub, icp_applets: app, auth_data: authData } = f
-  const personal = wx.principal_type === 0 || dict.subjects?.some(o => o.type === sub.base_info.type && o.name === '个人')
+  const subjectName = dict.subjects?.find(o => o.type === sub.base_info.type)?.name
+  const personal = wx.principal_type === 0 || subjectName === '个人'
   const titles = ['主体资料', filing ? '负责人信息' : '认证联系人', filing ? auth ? '认证与备案信息' : '备案信息' : '认证信息', '核对提交']
   const rename = kind === 'auth' && !!wx.verified && draft.state !== 'refill'
   const approvals = app.base_info.nrlx_details ?? []
@@ -98,6 +103,13 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
       setValidate(true)
       requestAnimationFrame(() => firstError(area.current))
       return
+    }
+    // 旧草稿可能保留另一种认证类型。只修正认证字段，不触发主体变更和材料解绑。
+    const customerType = combinedCustomerType(subjectName)
+    if (kind === 'combined' && step === 1 && customerType && customerType !== authData.customer_type) {
+      const corrected = structuredClone(draft)
+      corrected.form.auth_data.customer_type = customerType
+      change(corrected)
     }
     setValidate(false)
     void update({ step: target })
@@ -193,7 +205,8 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
       <fieldset disabled={locked} inert={locked}>
         <div ref={area}>
           {step === 1 && <div className="filing-section">
-            {auth && <><h2>微信认证主体</h2><p>{wx.subject || '微信暂未返回主体名称'}</p>{fields(authFields(1, f, dict, wx, rename))}</>}
+            {kind === 'combined' && <p>认证主体类型随单位性质确定 · {subjectName || '请选择单位性质'}</p>}
+            {auth && !filing && <><h2>微信认证主体</h2><p>{wx.subject || '微信暂未返回主体名称'}</p>{fields(authFields(1, f, dict, wx, rename))}</>}
             {filing && <>
               <p className="subtle">更换主体资料、证件类型或号码，将解除原人员、相关证件和核验关联。</p>
               {profile('subject')}

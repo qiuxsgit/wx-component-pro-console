@@ -1,4 +1,4 @@
-import { clearSubject, editPerson, invoices, person, type CombinedData, type Dictionaries, type District, type Identity, type Kind, type PersonSlot, type Refs, type Wechat } from './mpFiling'
+import { clearSubject, combinedCustomerType, editPerson, invoices, person, type CombinedData, type Dictionaries, type District, type Identity, type Kind, type PersonSlot, type Refs, type Wechat } from './mpFiling'
 
 type Value = string | number | number[]
 export interface Field {
@@ -43,7 +43,7 @@ export function profileFields(slot: string, f: CombinedData, refs: Refs, dict?: 
     const cities = dict?.districts?.find(o => String(o.code) === b.province)?.sub_list
     const areas = cities?.find(o => String(o.code) === b.city)?.sub_list
     const available = subjects.filter(o => (wx?.principal_type === undefined || (wx.principal_type === 0) === (o.type === personal)) &&
-      (kind !== 'combined' || ['企业', '个体工商户', '个人'].includes(o.name)))
+      (kind !== 'combined' || combinedCustomerType(o.name) !== undefined))
     return [
       field(b, 'name', '主体名称', { readOnly: !!wx?.subject && b.name === wx.subject,
         check: s => wx?.subject && s !== wx.subject ? '请使用与微信主体一致的名称' : undefined }),
@@ -55,7 +55,7 @@ export function profileFields(slot: string, f: CombinedData, refs: Refs, dict?: 
           delete org.certificate_number
           clearSubject(f, refs)
           const name = subjects.find(o => o.type === b.type)?.name
-          if (kind === 'combined') f.auth_data.customer_type = name === '个人' ? 15 : name === '个体工商户' ? 12 : 1
+          if (kind === 'combined') f.auth_data.customer_type = combinedCustomerType(name)
         },
       }),
       field(org, 'certificate_type', '主体证件类型', { ...certs(b.type), write: v => {
