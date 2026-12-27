@@ -157,7 +157,7 @@ function Add({ category, tid, accounts, close, done }: {
     const c = controller.current
     return () => c.abort()
   }, [])
-  const [appid, setAppid] = useState(accounts[0]?.appid)
+  const [appid, setAppid] = useState<string | undefined>(accounts[0]?.appid)
   const [form, setForm] = useState(() => emptyForm())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -191,9 +191,12 @@ function Add({ category, tid, accounts, close, done }: {
       {category !== 'subject' && <Select aria-label="资料类型" style={{ width: '100%', marginBottom: 14 }} disabled={busy} value={slot}
         options={Object.entries(category === 'file' ? files : profiles).filter(([v]) => v !== 'subject').map(([value, label]) => ({ label, value }))}
         onChange={v => { setSlot(v); setForm(emptyForm()); setValidate(false); setError('') }} />}
-      {dictionary && accounts.length > 0 && <Select aria-label="微信字典来源" style={{ width: '100%', marginBottom: 14 }}
-        value={appid} options={accounts.map(a => ({ value: a.appid, label: '从小程序读取微信选项 · ' + (a.nick_name || a.appid) }))}
-        onChange={setAppid} />}
+      {dictionary && accounts.length > 0 && <div className="filing-bar">
+        <Select aria-label="微信字典来源" placeholder="请选择小程序读取微信选项"
+          value={appid} options={accounts.map(a => ({ value: a.appid, label: '从小程序读取微信选项 · ' + (a.nick_name || a.appid) }))}
+          onChange={setAppid} />
+        {appid && <Button onClick={() => setAppid(undefined)}>手填代码</Button>}
+      </div>}
       {dictionary && !appid && <p>请按微信备案资料填写单位性质、证件类型及地区代码。也可由办理人在申请中从微信选项选择后自动入库。</p>}
       {feedback}
       {category === 'file' ? <FileSlot key={slot} slot={slot} onUpload={add} /> :

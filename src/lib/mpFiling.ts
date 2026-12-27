@@ -136,14 +136,31 @@ export function materialQuery(slot: string, refs: Refs) {
   return params
 }
 
+export function requiresAuthorization(f: CombinedData, prefix: 'subject' | 'applet') {
+  const legal = f.icp_subject.legal_person_info ?? f.icp_subject.principal_info
+  const principal = person(f, `${prefix}_principal`)
+  const a = legal.certificate_number ?? ''
+  const b = principal.certificate_number ?? ''
+  // 部分号码只能核对尾号，提交时服务端会核对完整证件。
+  return legal.name !== principal.name || (a.startsWith('****') || b.startsWith('****') ? a.slice(-4) !== b.slice(-4) : a !== b)
+}
+
 // 已经进入核对页的草稿仍可能因资料库删除而缺项。完整备案资料保存后服务端会自动建立对应引用。
-export function missingStep(d: Draft, wx: Wechat) {
+export function missingStep(d: Draft, wx: Wechat, subjects?: Option[]) {
   const { refs, kind, form: { auth_data: auth } } = d
   const filing = kind === 'icp' || kind === 'combined'
-  const organization = wx.principal_type !== undefined ? wx.principal_type !== 0 : kind !== 'icp' && auth.customer_type !== 15
+  const subject = subjects?.find(o => o.type === d.form.icp_subject.base_info.type)
+  const organization = wx.principal_type !== undefined ? wx.principal_type !== 0
+    : kind === 'icp' ? subject && subject.name !== '个人' : auth.customer_type !== 15
   if (organization && !refs.license || filing && !refs.subject) return 1
   if (kind !== 'icp' && (!auth.contact_info.name || !auth.contact_info.email)) return 2
   if (filing && ['subject_principal', 'applet_principal', 'subject_front', 'subject_back', 'applet_front', 'applet_back'].some(k => !refs[k])) return 2
+  if (filing && organization) {
+    const legal = d.form.icp_subject.legal_person_info
+    if (legal && (!legal.name || !legal.certificate_number)) return 2
+    if (requiresAuthorization(d.form, 'subject') && !refs.subject_authorization ||
+        requiresAuthorization(d.form, 'applet') && !refs.applet_authorization) return 2
+  }
   if (auth.auth_identification && !Object.keys(refs).some(k => k.startsWith('auth_ident_material:'))) return 3
   if (filing && d.form.icp_applets.base_info.nrlx_details?.some((a, i) => a.code && !refs['approval:' + i])) return 3
 }

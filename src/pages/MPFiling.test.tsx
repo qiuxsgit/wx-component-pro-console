@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { AccountDetail } from './Accounts'
 import { emptyForm, editPerson, type Draft, type Overview } from '../lib/mpFiling'
 
 const path = '/tenants/7/authorizers/wxmini/filing'
+let router: ReturnType<typeof createMemoryRouter>
 let root: Root, container: HTMLElement, overview: Overview, draft: Draft
 const ok = (data: unknown) => Response.json({ code: 200, data })
 const request = vi.fn(async (url: string, init: RequestInit) => {
@@ -44,11 +45,11 @@ afterEach(async () => {
 })
 async function open(auth = 1) {
   const row = { appid: 'wxmini', nick_name: '小店', account_type: 2, auth_status: auth, head_img: '' }
-  await act(async () => root.render(<MemoryRouter initialEntries={[path]}><Routes>
-    <Route path="/tenants/:tid/authorizers/:appid/:detail" element={<AccountDetail
+  router = createMemoryRouter([{ path: '/tenants/:tid/authorizers/:appid/:detail', element: <AccountDetail
       workspace={{ tenant_id: '7', role: 'user', status: 1, name: '示例', permissions: ['authorizer.authorize'] }}
-      profileRequest={[{ status: 'success', data: row }, vi.fn()]} onReauthorize={vi.fn()} onRemoved={vi.fn()} />} />
-  </Routes></MemoryRouter>))
+      profileRequest={[{ status: 'success', data: row }, vi.fn()]} onReauthorize={vi.fn()} onRemoved={vi.fn()} /> },
+    { path: '/other', element: <p>另一个账号</p> }], { initialEntries: [path] })
+  await act(async () => root.render(<RouterProvider router={router} />))
 }
 async function click(label: string) {
   const b = [...document.querySelectorAll('button')].find(b => b.textContent.replaceAll(' ', '') === label || b.getAttribute('aria-label') === label)
@@ -284,4 +285,91 @@ it('核对时资料库已删除主体证明，提示补交并回到对应步骤'
   expect(container.textContent).not.toContain('确认提交')
   await click('补充资料')
   expect(JSON.parse(String(request.mock.calls.at(-1)![1].body))).toMatchObject({ step: 1, revision: 7 })
+})
+
+it.each(['授权书', '独立法人资料'])('核对页及时提示补交已被删除的%s', async deleted => {
+  Object.assign(draft, { step: 4, kind: 'icp' })
+  draft.refs = { license: 'bound', subject: 'bound', subject_principal: 'bound', applet_principal: 'bound',
+    subject_front: 'bound', subject_back: 'bound', applet_front: 'bound', applet_back: 'bound' }
+  const owner = { name: '原负责人', certificate_number: '****1234' }
+  draft.form.icp_subject.principal_info = owner
+  draft.form.icp_applets.principal_info = deleted === '授权书' ? { name: '新负责人', certificate_number: '****1234' } : owner
+  if (deleted === '独立法人资料') draft.form.icp_subject.legal_person_info = {}
+  Object.assign(overview.current!, { kind: 'icp', actions: ['verify'] })
+  await open()
+  await click('继续填写')
+  expect(container.textContent).not.toContain('发起管理员核验')
+  await click('补充资料')
+  const writes = request.mock.calls.filter(([url]) => url.endsWith('/draft'))
+  expect(JSON.parse(String(writes[0][1].body))).toMatchObject({ step: 2 })
+})
+
+it.each(['解除关联', '下一步'])('保存失败重试保留原来的%s操作参数', async operation => {
+  await open()
+  await click('继续填写')
+  request.mockResolvedValueOnce(Response.json({ code: 502, message: '暂时失败' }))
+  await click(operation)
+  await click('重试保存')
+  const writes = request.mock.calls.filter(([url]) => url.endsWith('/draft')).map(([, init]) => JSON.parse(String(init.body)))
+  expect(writes[0]).toMatchObject(operation === '下一步' ? { step: 2 } : { remove: ['license'] })
+  expect(writes[1]).toEqual(writes[0])
+})
+
+it('站内切页拦下防抖中的输入，确认保存后才离开', async () => {
+  draft.step = 2
+  await open()
+  await click('继续填写')
+  await type(container.querySelector<HTMLInputElement>('input[aria-label="姓名"]')!, '李四')
+  await act(async () => { await router.navigate('/other') })
+  expect(router.state.location.pathname).toBe(path)
+  await click('保存并离开')
+  const writes = request.mock.calls.filter(([url]) => url.endsWith('/draft'))
+  expect(writes).toHaveLength(1)
+  expect(JSON.parse(String(writes[0][1].body))).toMatchObject({ form: { auth_data: { contact_info: { name: '李四' } } } })
+  expect(router.state.location.pathname).toBe('/other')
+})
+it('站内切页在保存失败后仍提示，明确放弃后离开', async () => {
+  draft.step = 2
+  await open()
+  await click('继续填写')
+  await type(container.querySelector<HTMLInputElement>('input[aria-label="姓名"]')!, '李四')
+  request.mockResolvedValueOnce(Response.json({ code: 502, message: '保存失败' }))
+  await click('保存并退出')
+  await act(async () => { await router.navigate('/other') })
+  expect(router.state.location.pathname).toBe(path)
+  await click('放弃并离开')
+  expect(router.state.location.pathname).toBe('/other')
+  expect(request.mock.calls.filter(([url]) => url.endsWith('/draft'))).toHaveLength(1)
+})
+
+it('复用失败后重试仍指向所选资料的字符串编号', async () => {
+  overview.view = true
+  draft.refs = {}
+  await open()
+  await click('继续填写')
+  request.mockResolvedValueOnce(ok({ items: [{ id: '9007199254741111', name: '新证照', state: 'active', purpose: 'license',
+    category: 'file', updated_at: draft.updated_at }], total: 1, delete: false }))
+  await click('从资料库选择')
+  request.mockResolvedValueOnce(Response.json({ code: 502, message: '请重试' }))
+  await click('选择')
+  await click('重试保存')
+  const writes = request.mock.calls.filter(([url]) => url.endsWith('/draft')).map(([, init]) => JSON.parse(String(init.body)))
+  expect(writes[0]).toMatchObject({ reuse: { license: '9007199254741111' } })
+  expect(writes[1]).toEqual(writes[0])
+})
+
+it('仅有备案权限时，依据微信单位性质字典在核对页检查负责人授权书', async () => {
+  overview.wechat.principal_type = undefined
+  Object.assign(draft, { step: 4, kind: 'icp' })
+  draft.refs = { license: 'bound', subject: 'bound', subject_principal: 'bound', applet_principal: 'bound',
+    subject_front: 'bound', subject_back: 'bound', applet_front: 'bound', applet_back: 'bound' }
+  draft.form.icp_subject.base_info.type = 2
+  draft.form.icp_subject.principal_info = { name: '甲', certificate_number: '****1234' }
+  draft.form.icp_applets.principal_info = { name: '乙', certificate_number: '****5678' }
+  Object.assign(overview.current!, { kind: 'icp', actions: ['verify'] })
+  await open()
+  request.mockResolvedValueOnce(ok([{ type: 2, name: '企业' }])).mockResolvedValueOnce(ok(overview))
+  await click('继续填写')
+  expect(container.textContent).toContain('补充资料')
+  expect(container.textContent).not.toContain('发起管理员核验')
 })

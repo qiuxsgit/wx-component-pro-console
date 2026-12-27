@@ -70,3 +70,17 @@ it('从申请筛选同主体、同负责人和用途，复数位去掉序号', (
   expect(materialQuery('applet_front', refs)).toEqual({ category: 'file', purpose: 'applet_front', subject_id: '76', person_id: '42' })
   expect(materialQuery('approval:1', refs)).toEqual({ category: 'file', purpose: 'approval', subject_id: '76' })
 })
+
+it('账号均缺字典权限时仍可选择手填代码录入主体资料', async () => {
+  const mp = { appid: 'wxmini', account_type: 2, nick_name: '小店', head_img: '', auth_status: 1 }
+  await act(async () => root.render(<MemoryRouter><MPMaterials tid="7" accounts={[mp]} manage /></MemoryRouter>))
+  await act(async () => document.querySelector<HTMLElement>('[data-node-key=subject] [role=tab]')!.click())
+  request.mockResolvedValueOnce(Response.json({ code: 403, message: '请补充微信权限集 18 或 156' }))
+  await click('新增主体资料')
+  expect(document.body.textContent).toContain('请补充微信权限集 18 或 156')
+  await click('手填代码')
+  const dialog = document.querySelector('[role=dialog]')!
+  expect(dialog.querySelector('input[placeholder="微信单位性质代码"]')).not.toBeNull()
+  expect(dialog.querySelector('input[placeholder="微信证件类型代码"]')).not.toBeNull()
+  expect(dialog.querySelector('input[placeholder="微信省份代码"]')).not.toBeNull()
+})

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useBeforeUnload } from 'react-router-dom'
+import { useBeforeUnload, useBlocker } from 'react-router-dom'
 import { api, ApiError, errorText, type ApiPath } from '../lib/api'
 import type { Draft, Overview, Refs } from '../lib/mpFiling'
 import { upload } from './MPMaterials'
@@ -12,6 +12,7 @@ export function useFilingDraft(path: ApiPath, initial: Draft) {
   const [error, setError] = useState('')
   const [stale, setStale] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [failedUpdate, setFailedUpdate] = useState<Update>()
   const [status, setStatus] = useState('草稿已保存')
   const timer = useRef<number>(undefined)
   const dirty = useRef(false)
@@ -22,7 +23,16 @@ export function useFilingDraft(path: ApiPath, initial: Draft) {
     controller.current = c
     return () => { clearTimeout(timer.current); c.abort() }
   }, [])
-  useBeforeUnload(e => { if (!stale && (dirty.current || busy)) e.preventDefault() })
+  const unsaved = () => dirty.current || busy || !!failedUpdate || stale
+  useBeforeUnload(e => { if (unsaved()) e.preventDefault() })
+  const blocker = useBlocker(unsaved)
+  useEffect(() => {
+    if (blocker.state === 'blocked') clearTimeout(timer.current)
+  }, [blocker.state])
+  function stay() {
+    blocker.reset?.()
+    if (dirty.current && !busy && !error) change(latest.current)
+  }
 
   function replace(next: Draft) {
     latest.current = next
@@ -74,16 +84,31 @@ export function useFilingDraft(path: ApiPath, initial: Draft) {
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => void flush().catch(report), 550)
   }
-  async function run(operation: (current: Draft) => Promise<void>) {
+  async function run(operation: (current: Draft) => Promise<void>, intent?: Update) {
     if (busy || stale) return
     clearTimeout(timer.current)
     setBusy(true)
     try {
       await flush()
       if (!controller.current.signal.aborted) await operation(latest.current)
-    } catch (cause) { await report(cause) } finally { setBusy(false) }
+    } catch (cause) {
+      setFailedUpdate(intent)
+      await report(cause)
+    } finally { setBusy(false) }
   }
-  function update(options: Update) { return run(() => save(options)) }
+  function update(options: Update) { return run(() => save(options), options) }
+  function retry(done?: () => void) {
+    return run(async () => {
+      if (failedUpdate) await save(failedUpdate)
+      setFailedUpdate(undefined)
+      done?.()
+    }, failedUpdate)
+  }
+  function cancelUpdate() {
+    setFailedUpdate(undefined)
+    setError('')
+    setStatus(dirty.current ? '待保存' : '草稿已保存')
+  }
   async function attach(slot: string, file: File) {
     let failure: unknown
     await run(async current => {
@@ -99,5 +124,5 @@ export function useFilingDraft(path: ApiPath, initial: Draft) {
     })
     if (failure) throw failure
   }
-  return { draft, busy, status, stale, error, change, run, update, attach }
+  return { draft, busy, status, stale, error, change, run, update, attach, failedUpdate, retry, cancelUpdate, blocker, stay }
 }

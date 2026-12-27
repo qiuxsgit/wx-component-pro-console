@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Modal, Select, Space, Steps, Tag, Typography } from 'antd'
 import { ArrowLeftOutlined, ArrowRightOutlined, FolderOpenOutlined, PlusOutlined } from '@ant-design/icons'
 import { api, ApiError, errorText, type ApiPath } from '../lib/api'
-import { hintStep, invoices, kinds, label, materialQuery, missingStep, person, profiles, stamp, states, type Category, type Dictionaries, type Draft, type Overview, type Progress } from '../lib/mpFiling'
+import { hintStep, invoices, kinds, label, materialQuery, missingStep, profiles, requiresAuthorization, stamp, states, type Category, type Dictionaries, type Draft, type Overview, type Progress } from '../lib/mpFiling'
 import { appFields, authFields, profileFields, type Field } from '../lib/mpFilingFields'
 import { useRequest } from '../lib/useRequest'
 import { Loading, RequestError } from '../ui'
@@ -13,8 +13,8 @@ import { useFilingDraft } from './useFilingDraft'
 type Props = { path: ApiPath; tid: string; appid: string; overview: Overview; initial: Draft; exit: (message?: string) => void }
 const actionTitles: Record<string, string> = { verify: '发起管理员核验', submit: '确认提交', refill: '确认补件并重提' }
 
-function Review({ path, appid, draft, submit, busy, go }: {
-  path: ApiPath; appid: string; draft: Draft; submit: (action: string) => void; busy: boolean; go: (step: number) => void
+function Review({ path, appid, draft, submit, busy, go, subjects }: {
+  subjects?: Dictionaries['subjects']; path: ApiPath; appid: string; draft: Draft; submit: (action: string) => void; busy: boolean; go: (step: number) => void
 }) {
   const [result, retry] = useRequest<Overview>(path)
   if (result.status === 'loading') return <Loading />
@@ -22,7 +22,7 @@ function Review({ path, appid, draft, submit, busy, go }: {
   const { current, wechat, blocked } = result.data
   if (current?.id !== draft.id || current.revision !== draft.revision || !current.draft)
     return <Alert type="warning" title="申请状态或版本已变化，请返回办理首页核对最新进度。" />
-  const missing = missingStep(draft, wechat)
+  const missing = missingStep(draft, wechat, subjects)
   if (missing) return <Alert type="warning" title={'需要补充' + ['', '主体资料', '联系人或负责人信息和证件', '办理材料'][missing]}
     description="部分资料尚未提供或已从资料库删除，请重新填写或上传。" action={<Button onClick={() => go(missing)}>补充资料</Button>} />
   const action = current.actions?.find(a => a in actionTitles)
@@ -52,7 +52,8 @@ function Review({ path, appid, draft, submit, busy, go }: {
 }
 
 export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Props) {
-  const { draft, busy, status, stale, error, change, run, update, attach } = useFilingDraft(path, initial)
+  const { draft, busy, status, stale, error, change, run, update, attach, failedUpdate, retry, cancelUpdate, blocker, stay } = useFilingDraft(path, initial)
+  const locked = busy || stale || !!failedUpdate
   const [validate, setValidate] = useState(false)
   const [picker, setPicker] = useState('')
   const [reload, setReload] = useState(false)
@@ -64,7 +65,7 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
   const auth = kind !== 'icp'
   const filing = kind === 'combined' || kind === 'icp'
   const keys: (keyof Dictionaries)[] = []
-  if (filing && step < 4) keys.push('subjects')
+  if (filing && (step < 4 || wx.principal_type === undefined)) keys.push('subjects')
   if (filing && step <= 2) keys.push('certificates')
   if (filing && step === 1) keys.push('districts')
   if (filing && step === 3) keys.push('services', 'approvals')
@@ -83,12 +84,10 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
   const required = new Set<string>()
   if (step === 1 && !personal) required.add('license')
   if (step === 2 && filing) {
-    const legal = sub.legal_person_info ?? sub.principal_info
     for (const prefix of ['subject', 'applet'] as const) {
-      const p = person(f, `${prefix}_principal`)
       required.add(prefix + '_front')
       required.add(prefix + '_back')
-      if (!personal && (legal.name !== p.name || legal.certificate_number?.slice(-4) !== p.certificate_number?.slice(-4))) required.add(prefix + '_authorization')
+      if (!personal && requiresAuthorization(f, prefix)) required.add(prefix + '_authorization')
     }
   }
   if (step === 3 && auth && authData.auth_identification) required.add('auth_ident_material')
@@ -175,20 +174,23 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
   }
   return <div className="filing">
     <div className="filing-bar">
-      <Space><Button type="text" icon={<ArrowLeftOutlined />} aria-label="返回办理首页" disabled={busy} onClick={() => stale ? setReload(true) : void run(async () => exit())} />
+      <Space><Button type="text" icon={<ArrowLeftOutlined />} aria-label="返回办理首页" disabled={busy || (!!failedUpdate && !stale)} onClick={() => stale ? setReload(true) : void run(async () => exit())} />
         <h2>{kinds[kind]}</h2><Tag>{states[draft.state]}</Tag></Space>
       <span role="status" className="subtle">{status}{status !== '材料已入库' && <> · {draft.updated_by} · {stamp(draft.updated_at)}</>}</span>
     </div>
     <Steps responsive={false} size="small" current={step - 1} items={titles.map(title => ({ title }))} />
     {current?.reason && <Alert type="warning" title={current.reason} />}
     {current?.hints?.map((h, i) => <Alert key={i} type="error" title={h.key_name + ' · ' + h.error} description={h.suggest}
-      action={<Button disabled={busy || stale} onClick={() => go(hintStep(h.key_name))}>前往修改</Button>} />)}
+      action={<Button disabled={locked} onClick={() => go(hintStep(h.key_name))}>前往修改</Button>} />)}
     {!view && <Alert type="info" title="可上传并沿用已关联材料。查看原件或复用其他资料，请联系工作空间所有者授权。" />}
     {error && <Alert type="error" title={error} description={stale && '已保留当前输入供核对。重新加载会放弃本地修改。'}
-      action={<Button disabled={busy} onClick={() => stale ? setReload(true) : void update({})}>{stale ? '重新加载' : '重试保存'}</Button>} />}
+      action={<Space>
+        {failedUpdate && !stale && <Button disabled={busy} onClick={cancelUpdate}>取消本次操作</Button>}
+        <Button disabled={busy} onClick={() => stale ? setReload(true) : void retry()}>{stale ? '重新加载' : '重试保存'}</Button>
+      </Space>} />}
     {feedback}
     <section className="panel filing-editor">
-      <fieldset disabled={busy || stale} inert={busy || stale}>
+      <fieldset disabled={locked} inert={locked}>
         <div ref={area}>
           {step === 1 && <div className="filing-section">
             {auth && <><h2>微信认证主体</h2><p>{wx.subject || '微信暂未返回主体名称'}</p>{fields(authFields(1, f, dict, wx, rename))}</>}
@@ -240,14 +242,14 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
               {other.filter(k => extra || proof(k)).map(multiple)}
             </>}
           </div>}
-          {step === 4 && <Review path={path} appid={appid} draft={draft} submit={submit} busy={busy} go={go} />}
+          {step === 4 && !feedback && <Review subjects={dict.subjects} path={path} appid={appid} draft={draft} submit={submit} busy={busy} go={go} />}
         </div>
       </fieldset>
       <div className="filing-bar filing-footer">
-        <Button type="link" disabled={busy || stale} onClick={() => void run(async () => exit())}>保存并退出</Button>
+        <Button type="link" disabled={locked} onClick={() => void run(async () => exit())}>保存并退出</Button>
         <Space>
-          {step > 1 && <Button disabled={busy || stale} onClick={() => go(step - 1)}>上一步</Button>}
-          {step < 4 && <Button type="primary" loading={busy} disabled={stale} onClick={() => go(step + 1, true)}>下一步<ArrowRightOutlined /></Button>}
+          {step > 1 && <Button disabled={locked} onClick={() => go(step - 1)}>上一步</Button>}
+          {step < 4 && <Button type="primary" loading={busy} disabled={locked} onClick={() => go(step + 1, true)}>下一步<ArrowRightOutlined /></Button>}
         </Space>
       </div>
     </section>
@@ -255,6 +257,15 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
       <p>仅显示当前工作空间中用途匹配的资料。更换主体或负责人时需要重新提供相符的证件并核验。</p>
       {picker && <MaterialList key={picker} tid={tid} category={materialQuery(picker, refs).category as Category}
         slot={picker} refs={refs} combined={kind === 'combined'} choose={m => { closePicker(); void update({ reuse: { [picker]: m.id } }) }} />}
+    </Modal>
+    <Modal centered open={blocker.state === 'blocked'} title="离开当前申请？" onCancel={stay}
+      footer={<Space>
+        <Button onClick={stay}>继续编辑</Button>
+        <Button danger disabled={busy} onClick={blocker.proceed}>放弃并离开</Button>
+        {!stale && <Button type="primary" loading={busy} onClick={() => void retry(blocker.proceed)}>保存并离开</Button>}
+      </Space>}>
+      <p>申请有尚未确认保存的修改。放弃后，未保存的输入将丢失。</p>
+      {error && <Alert type="error" title={error} />}
     </Modal>
     <Modal centered open={reload} title="重新加载申请" cancelText="取消" okText="重新加载" onCancel={() => setReload(false)} onOk={() => exit()}>
       将放弃未保存的本地输入，返回办理首页核对最新进度。
