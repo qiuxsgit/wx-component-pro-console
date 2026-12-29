@@ -289,11 +289,13 @@ it('公众号阅读来源按期累计人次，账号对比保留日均阅读人�
   expect(document.body.textContent).toContain('日均阅读人数')
 })
 
-async function workspace() {
+async function workspace(feed?: ReturnType<typeof syncEvents>) {
   const member = { permissions: [mp, ads], rows: accounts.slice(0, 2), denied: false }
-  const space = { tenant_id: '10', name: '测试空间', status: 1, role: 'user' }
+  const space = { tenant_id: '10', name: '测试空间', status: 1, role: feed ? 'owner' : 'user' }
   const respond = (data: unknown) => Response.json({ code: 200, data })
   send.mockImplementation(async url => {
+    if (feed && url.includes('/analytics/sync?')) return feed.response()
+    if (feed && url.includes('/tenants/10/projects')) return respond({ items: [] })
     if (url === '/api/v1/auth/me') return respond({ account_id: '1', phone: '13800000000' })
     if (url === '/api/v1/tenants') return respond([space])
     if (url === '/api/v1/tenants/10') return respond({ ...space, permissions: member.permissions })
@@ -313,6 +315,23 @@ async function workspace() {
   send.mockClear()
   return member
 }
+
+it('切回工作台复查权限时保持手动同步流，权限未变时继续显示日期', async () => {
+  const feed = syncEvents()
+  await workspace(feed)
+  await click('同步状态')
+  await click('重新同步')
+  await feed.send({type:'started',completed:0,total:2})
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  expect(reviews()).toBe(1)
+  const writes = send.mock.calls.filter(([, options]) => options.method === 'POST')
+  expect(writes).toHaveLength(1)
+  expect(writes[0][1].signal?.aborted).toBe(false)
+  await feed.send({type:'progress',name:'甲账号',kind:'sources',begin:'2026-12-23',end:'2026-12-23',completed:1,total:2})
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain('2026-12-23')
+  await feed.send({type:'done',completed:2,total:2})
+  await feed.end()
+})
 
 const reviews = () => send.mock.calls.filter(([url]) => url === '/api/v1/tenants/10').length
 

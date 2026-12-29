@@ -78,7 +78,6 @@ function Dashboard({ workspace, accounts, projects, showAgencyAds, checking, rev
   const performance = tab !== 'sources' && !(ad && section !== '收益表现')
   const insights = useRequest<Report>(!checking && performance && (mp || oa) ? analyticsPath(scope, ad ? 'ads/insights' : 'insights',
     all ? { page, limit: pageSize } : { limit: 3 }) : null, scope)
-  if (checking) return <Loading />
   const count = performance && insights[0].status === 'success' ? insights[0].data.total : undefined
 
   function go(next: Tab, id = appid) {
@@ -116,7 +115,7 @@ function Dashboard({ workspace, accounts, projects, showAgencyAds, checking, rev
     showAll={all ? undefined : () => { setPage(1); setAllFrom(tab); setTab('insights') }} />
 
   return <div className="analytics">
-    <PageHeading title={<>数据分析 <Button type="text" aria-label="查看统计口径" icon={<QuestionCircleOutlined />} onClick={() => setHelp(true)} /></>}
+    {checking ? <Loading /> : <PageHeading title={<>数据分析 <Button type="text" aria-label="查看统计口径" icon={<QuestionCircleOutlined />} onClick={() => setHelp(true)} /></>}
       action={<Space size={8}>
         {access.projects && <Select aria-label="选择项目" style={{ width: 150 }} value={project}
           options={[{ value: '', label: '全部项目' }, ...projects.map(p => ({ value: p.id, label: p.name }))]}
@@ -137,9 +136,9 @@ function Dashboard({ workspace, accounts, projects, showAgencyAds, checking, rev
         <Select aria-label="统计周期" prefix={<CalendarOutlined />} style={{ width: 124 }} value={days}
           options={[7,14,30].map(n => ({ value: n, label: '近 ' + n + ' 天' }))} onChange={n => { setDays(n); setPage(1) }} />
         <Button icon={<SyncOutlined />} onClick={review ?? refresh}>刷新</Button>
-      </Space>} />
-    <div className="an-tabs">
-      {(Object.keys(tabs) as Tab[]).map(key => {
+      </Space>} />}
+    <div className={checking ? undefined : "an-tabs"}>
+      {!checking && (Object.keys(tabs) as Tab[]).map(key => {
         const visible = key === 'agency' ? showAgencyAds && access.ads :
           key === 'mp' || key === 'oa' || key === 'ads' ? access[key] : regular
         if (!visible) return null
@@ -149,9 +148,9 @@ function Dashboard({ workspace, accounts, projects, showAgencyAds, checking, rev
           {tabs[key]}{key === 'insights' && !ad && !!count && <span>{count}</span>}
         </button>
       })}
-      {(mp || oa) && <Sync key={scopeKey} scope={scope} owner={access.owner} refresh={refresh} />}
+      {(mp || oa) && <Sync key={scopeKey} scope={scope} checking={checking} owner={access.owner} refresh={refresh} />}
     </div>
-    {!mp && !oa ? <div className="an-panel an-state">当前范围没有可查看的已授权账号</div> : <>
+    {checking ? null : !mp && !oa ? <div className="an-panel an-state">当前范围没有可查看的已授权账号</div> : <>
       {ad && !all && <div className="an-between">
         <Segmented value={section} options={agency ? ['收益表现', '结算记录'] : ['收益表现', '每日明细', '广告位清单', '结算记录']} onChange={setSection} />
         <button className="an-link" onClick={() => setHelp(true)}>收益口径 <QuestionCircleOutlined /></button>
@@ -178,7 +177,7 @@ function Dashboard({ workspace, accounts, projects, showAgencyAds, checking, rev
         {tab === 'oa' && <OfficialReports accounts={names} scope={scope} />}
       </>}
     </>}
-    {help && <Dialog title={ad ? '广告收益口径' : '统计口径与洞察规则'} close={() => setHelp(false)}>
+    {!checking && help && <Dialog title={ad ? '广告收益口径' : '统计口径与洞察规则'} close={() => setHelp(false)}>
       <p>按北京时间统计至 {end}。本期 {period(scope)} 与此前等长的 {period(scope, true)} 对比。</p>
       {ad ? <>
         <p>{agency ? '代运营收入按广告发生日汇总，展示小程序一方的分账份额。' : '自营广告收入按微信流量主接口返回的日期和广告位汇总。没有记录的日期在趋势图中留空。'}结算按微信账期展示，不能与日报相加。</p>

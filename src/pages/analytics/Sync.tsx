@@ -47,7 +47,7 @@ async function consume(path: ReturnType<typeof analyticsPath>, method: 'POST' | 
   if (!finished) throw new Error('incomplete stream')
 }
 
-export function Sync({ scope, owner, refresh }: { scope: Scope; owner: boolean; refresh: () => void }) {
+export function Sync({ scope, owner, refresh, checking }: { scope: Scope; checking?: boolean; owner: boolean; refresh: () => void }) {
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
@@ -55,7 +55,7 @@ export function Sync({ scope, owner, refresh }: { scope: Scope; owner: boolean; 
   const [results, setResults] = useState<Record<string, string>>({})
   const active = useRef<AbortController | null>(null)
   const path = analyticsPath(scope, 'sync/status')
-  const [status, retry] = useRequest<Report>(path, scope)
+  const [status, retry] = useRequest<Report>(checking ? null : path, scope)
   const data = status.status === 'success' ? status.data : undefined
   const watching = data?.running && !sending && !failure && status.status === 'success' && !status.refreshing
 
@@ -101,6 +101,8 @@ export function Sync({ scope, owner, refresh }: { scope: Scope; owner: boolean; 
     }
   }
 
+  // 复核权限时隐藏数据，保留原同步连接；权限或范围变化时由外层 key 卸载。
+  if (checking) return null
   const failed = status.status === 'error' || data?.state === 'error'
   const running = sending || (!!data?.running && !failure)
   const total = progress?.total ?? 0
