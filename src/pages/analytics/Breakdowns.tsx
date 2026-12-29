@@ -20,7 +20,7 @@ function Distribution({ scope, details }: { scope: Scope; details?: () => void }
       {details && <button className="an-link" onClick={details}>查看详情 <RightOutlined /></button>}
     </div>
     <Query endpoint="sources/distribution" scope={scope} params={{ limit: 100 }}>{({ value, items }) => {
-      if (!items?.length) return <div className="an-state">暂无来源数据</div>
+      if (!items?.length) return <div className="an-state">{value === 0 ? (oa ? '阅读人次 0' : '打开次数 0') : '暂无来源数据'}</div>
       let offset = 0
       const stops = items.map((item, i) => {
         const start = offset

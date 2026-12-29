@@ -108,12 +108,11 @@ export function Sync({ scope, owner, refresh, checking }: { scope: Scope; checki
   const total = progress?.total ?? 0
   const completed = progress?.completed ?? 0
   const restricted = !!data?.blocked && data.blocked === data.total
-  const queried = !!data?.total && data.queried === data.total && data.covered !== data.total
-  const state = running ? '同步中' : restricted ? '暂无可同步账号' : queried ? '已查询，有空记录' : data ? states[data.state] : '正在读取…'
+  const state = running ? '同步中' : restricted ? '暂无可同步账号' : data ? states[data.state] : '正在读取…'
   const label = running ? (total ? '同步中 ' + completed + '/' + total : '同步中') :
     data?.state === 'ok' ? '数据截至 ' + (data.end || scope.end).slice(5).replace('-', '/') : state
-  const count = running || restricted || !data || data.covered == null || !data.total ? '' :
-    ' · 数据齐全 ' + data.covered + '/' + data.total + ' 个账号'
+  const count = running || restricted || !data?.total || data.queried == null ? '' :
+    ' · 已查询 ' + data.queried + '/' + data.total + ' 个账号'
   return <>
     {failed && !sending ? <button className="an-link an-sync an-down" onClick={retry}>同步状态读取失败，重试</button> :
       <button className="an-sync" onClick={() => setOpen(true)} aria-label="同步状态">{label}{count} <InfoCircleOutlined /></button>}

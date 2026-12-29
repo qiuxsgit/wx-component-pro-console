@@ -37,7 +37,7 @@ export function Analytics(props: Props) {
 function Dashboard({ workspace, accounts, projects, showAgencyAds, checking, review, scopeRevision = 0 }: Props) {
   const access = analyticsAccess(workspace)
   const regular = access.mp || access.oa
-  const [end] = useState(yesterday)
+  const end = yesterday()
   const [tab, setTab] = useState<Tab>(regular ? 'overview' : 'ads')
   const [project, setProject] = useState('')
   const [appid, setAppid] = useState('')
@@ -183,6 +183,7 @@ function Dashboard({ workspace, accounts, projects, showAgencyAds, checking, rev
         <p>{agency ? '代运营收入按广告发生日汇总，展示小程序一方的分账份额。' : '自营广告收入按微信流量主接口返回的日期和广告位汇总。没有记录的日期在趋势图中留空。'}结算按微信账期展示，不能与日报相加。</p>
         <p>千次曝光收益按曝光量加权。点击率为总点击量除以总曝光量。贡献占比以当前范围内同一来源的广告收入为分母。</p>
       </> : <>
+        <p>访问、来源和公众号统计中，微信成功查询后无记录的日期按 0 统计。尚未查询或拉取失败的日期不补零。</p>
         <p>日均人数按各账号每天的人数之和除以天数，跨账号未去重。次数和关注增减按期累计。</p>
         {access.mp && <p>小程序按打开次数区分入口，同一人多次打开会分别计数。</p>}
         {access.oa && <p>公众号来源按期累计阅读人次，同一人可能出现在多个场景。</p>}

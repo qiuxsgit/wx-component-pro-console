@@ -209,6 +209,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const { message } = App.useApp()
   const [scopeRevision, setScopeRevision] = useState(0)
   const [analyticsBlocked, setAnalyticsBlocked] = useState(false)
+  const [focusReview, setFocusReview] = useState(false)
   const lastDenied = useRef('')
   const analyticsActive = !!useMatch('/tenants/:tid/analytics')
   const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid), { keepData: analyticsActive, revision: scopeRevision })
@@ -255,35 +256,45 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const active = profileActive ? profileRoute : route.split('/')[0] || 'workbench'
   const checking = !!(detail.status === 'success' && detail.refreshing || accounts.status === 'success' && accounts.refreshing ||
     readProjects && projects.status === 'success' && projects.refreshing)
+  const analyticsScope = analyticsActive && detail.status === 'success' ? JSON.stringify([
+    analyticsAccess(detail.data), accountRows.map(a => [a.appid, a.auth_status]).sort(),
+    projects.status === 'success' ? projects.data.items.map(p => [p.id, p.appids?.slice().sort()]).sort() : [],
+  ]) : ''
   function reviewAnalytics() {
+    setFocusReview(false)
     lastDenied.current = ''
     setAnalyticsBlocked(false)
     setScopeRevision(n => n + 1)
   }
   useEffect(() => {
     if (!analyticsActive || checking || detail.status !== 'success' || accounts.status !== 'success') return
-    const access = analyticsAccess(detail.data)
-    const rows = accounts.data.items
+    function onFocus() {
+      // 切回窗口只核验工作空间范围，范围未变时保留看板和所有打开的弹窗。
+      setFocusReview(true)
+      lastDenied.current = ''
+      refresh()
+      refreshAccounts()
+      if (readProjects) reloadProjects()
+    }
     let pending = false
     function denied(event: Event) {
       if (pending || (event as CustomEvent<string>).detail !== tid) return
       pending = true
       // Retry once for this scope. An unchanged scope that still fails needs an explicit retry.
-      const scope = JSON.stringify([access, rows.map(a => [a.appid, a.auth_status]),
-        projects.status === 'success' && projects.data.items.map(p => [p.id, p.appids])])
-      if (lastDenied.current === scope) setAnalyticsBlocked(true)
+      setFocusReview(false)
+      if (lastDenied.current === analyticsScope) setAnalyticsBlocked(true)
       else {
-        lastDenied.current = scope
+        lastDenied.current = analyticsScope
         setScopeRevision(n => n + 1)
       }
     }
     window.addEventListener('workspace-analytics-forbidden', denied)
-    window.addEventListener('focus', reviewAnalytics)
+    window.addEventListener('focus', onFocus)
     return () => {
       window.removeEventListener('workspace-analytics-forbidden', denied)
-      window.removeEventListener('focus', reviewAnalytics)
+      window.removeEventListener('focus', onFocus)
     }
-  }, [analyticsActive, checking, detail, accounts, projects, tid])
+  }, [analyticsActive, checking, detail, accounts, analyticsScope, tid, refresh, refreshAccounts, readProjects, reloadProjects])
   const label = ({workbench: '工作台', analytics: '数据分析', team: '团队', projects: '项目', 'filing-materials': '认证与备案资料库', notifications: '通知中心',
     [profileRoute]: '个人设置', authorizers: '微信账号'} as Record<string,string>)[active] ?? names.find(([key]) => key === active)?.[1]
   const changed = () => { refresh(); reload() }
@@ -384,8 +395,8 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route path="analytics" element={readAnalytics ? <Suspense fallback={<Loading />}>
           {accounts.status === 'loading' ? <Loading /> : accounts.status === 'error' ? <RequestError error={accounts.error} retry={refreshAccounts} /> :
             analyticsBlocked ? <Alert type="warning" title="当前分析范围不可用" action={<Button onClick={reviewAnalytics}>重新核验权限</Button>} /> :
-            <Analytics showAgencyAds={showAgencyAds} workspace={detail.data} accounts={accountRows} projects={projects.status === 'success' ? projects.data.items : []}
-              checking={checking} review={reviewAnalytics} scopeRevision={scopeRevision} />}
+            <Analytics key={analyticsScope} showAgencyAds={showAgencyAds} workspace={detail.data} accounts={accountRows} projects={projects.status === 'success' ? projects.data.items : []}
+              checking={checking && !focusReview} review={reviewAnalytics} scopeRevision={scopeRevision} />}
         </Suspense> : <Alert type="warning" showIcon title="你没有查看数据分析的权限" />} />
         <Route path="authorizers" element={<Navigate to={workspaceHome(tid)} replace />} />
         <Route path="filing-materials" element={readMaterials

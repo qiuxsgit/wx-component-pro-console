@@ -316,6 +316,35 @@ async function workspace(feed?: ReturnType<typeof syncEvents>) {
   return member
 }
 
+it('切回窗口只在后台核对权限，原卡片和明细保留，范围改变后清除旧金额', async () => {
+  const member = await workspace()
+  const card = document.querySelector('.an-card strong')!
+  expect(card).toBeTruthy()
+  const respond = send.getMockImplementation()!
+  let finish!: () => void
+  send.mockImplementation((url, init) => url === '/api/v1/tenants/10'
+    ? new Promise<Response>(resolve => { finish = () => resolve(respond(url, init)) }) : respond(url,init))
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  expect(document.querySelector('.an-card strong')).toBe(card)
+  expect(document.body.textContent).toContain('¥124.00')
+  await act(async () => finish())
+  expect(document.querySelector('.an-card strong')).toBe(card)
+  expect(paths().filter(p => p.startsWith('publisher/'))).toEqual([])
+  member.rows = []
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  await act(async () => finish())
+  expect(document.body.textContent).not.toContain('¥124.00')
+})
+
+it('无记录已查询，分母排除无权限账号，状态不报未完成', async () => {
+  send.mockImplementation(async url => url.includes('/sync/status') ? reply({queried:7,covered:1,total:7}) : reply({value:0}))
+  await mount([mp])
+  const status = document.querySelector('.an-sync')!
+  expect(status.textContent).toContain('已查询 7/7')
+  expect(document.body.textContent).toContain('打开次数 0')
+  expect(status.textContent).not.toMatch(/部分完成|数据齐全 1|空记录/)
+})
+
 it('切回工作台复查权限时保持手动同步流，权限未变时继续显示日期', async () => {
   const feed = syncEvents()
   await workspace(feed)
