@@ -108,10 +108,12 @@ it('访问权限撤销后收益明细关闭，重新读取纯收益结果', asyn
   expect(document.body.textContent).not.toContain('人均收入')
 })
 
-it('账号结算累计卡不传日期，单位待核实的金额保留提示，按账号和单号读取明细', async () => {
+it('结算累计卡不传日期，金额区分零和缺失，按账号和单号读取明细', async () => {
   send.mockImplementation(async url => {
-    if (url.includes('settlement-totals')) return reply({ state: 'partial', message: '结算金额单位待核实', value: null })
-    if (url.includes('settlements?')) return reply({ items: [{ id: '0909', appid: 'wx1', name: '小程序甲', labels: { status: '已结算' } }] })
+    if (url.includes('settlement-totals/settled')) return reply({ state: 'empty', value: null })
+    if (url.includes('settlement-totals')) return reply({ value: url.includes('penalty') ? 0 : 12.34 })
+    if (url.includes('settlements?')) return reply({ items: [{ id: '0909', appid: 'wx1', name: '小程序甲', values: { amount: 6.78 }, labels: { status: '已结算' } }] })
+    if (url.includes('settlements/0909')) return reply({ items: [{ name: '横幅广告', values: { amount: 3.21 } }] })
     return reply()
   })
   await mount([ads])
@@ -120,10 +122,12 @@ it('账号结算累计卡不传日期，单位待核实的金额保留提示，�
   const totals = urls().filter(u => u.pathname.includes('settlement-totals'))
   expect(totals).toHaveLength(3)
   expect(totals.every(u => !u.searchParams.has('days') && !u.searchParams.has('end'))).toBe(true)
-  expect(document.body.textContent).toContain('待核实')
-  expect(document.body.textContent).not.toContain('¥')
+  expect(document.body.textContent).not.toMatch(/待核实|待核对/)
+  expect(Array.from(document.querySelectorAll('.an-card strong, .an-card .an-state'), node => node.textContent)).toEqual(['¥12.34','¥0.00','—'])
+  expect(document.body.textContent).toContain('¥6.78')
   await click('查看明细')
   expect(paths().at(-1)).toBe('publisher/settlements/0909')
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain('¥3.21')
   expect(urls().at(-1)?.searchParams.get('appid')).toBe('wx1')
 })
 

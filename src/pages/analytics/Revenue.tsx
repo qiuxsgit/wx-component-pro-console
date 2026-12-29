@@ -1,6 +1,6 @@
 import { Button, Segmented } from 'antd'
 import { useState } from 'react'
-import { money, number, percent, period, type Item, type Scope, type Value } from '../../lib/analytics'
+import { money, number, percent, period, type Item, type Scope } from '../../lib/analytics'
 import { AccountLink } from './Breakdowns'
 import { Change, Dialog, Query, TablePanel } from './Report'
 
@@ -106,27 +106,26 @@ export function Contributions({ scope, group, setGroup, efficiency, drill }: {
 }
 
 const totals = [['revenue','累计收入'], ['penalty','累计扣除'], ['settled','累计已结算']]
-const amount = (v: Value) => v == null ? '待核实' : money(v)
 export function Settlements({ scope }: { scope: Scope }) {
   const [bill, setBill] = useState<Item>()
   return <>
     <div className="an-between"><h2>账号累计金额</h2><small>微信累计值 · 不随上方日期变化</small></div>
     <div className="an-cards">{totals.map(([metric, title]) => <section className="an-panel an-card" key={metric}>
       <small>{title}</small>
-      <Query endpoint={'ads/settlement-totals/' + metric} scope={scope}>{data => <strong>{amount(data.value)}</strong>}</Query>
+      <Query endpoint={'ads/settlement-totals/' + metric} scope={scope} empty="—">{data => <strong>{money(data.value)}</strong>}</Query>
     </section>)}</div>
     <TablePanel title="微信结算记录" extra={<small>仅展示与 {period(scope)} 有重叠的完整账期</small>} scope={scope}
       endpoint="ads/settlements" empty="所选日期暂无结算记录"
       headers={['小程序', '收入账期', '结算金额', '状态', '更新日期', '操作']}
-      cells={item => [item.name, item.labels?.zone, amount(item.values?.amount),
+      cells={item => [item.name, item.labels?.zone, money(item.values?.amount),
         <span className={item.labels?.status === '已付款' ? 'an-up' : undefined}>{item.labels?.status}</span>, item.labels?.date,
         <button className="an-link" onClick={() => setBill(item)}>查看明细</button>]} />
-    <p className="an-foot">微信按半月出账，结算金额不按天拆分。已结算与已付款分开标示。金额单位待核实时暂不展示数值。</p>
+    <p className="an-foot">微信按半月出账，结算金额不按天拆分。已结算与已付款分开标示。</p>
     {bill && <Dialog title={bill.name + ' · 结算明细'} close={() => setBill(undefined)}>
       <p>{bill.labels?.zone} · {bill.labels?.status}</p>
-      <div className="an-stamp"><div>本账期结算金额<b>{amount(bill.values?.amount)}</b></div><div>更新日期<b>{bill.labels?.date}</b></div></div>
+      <div className="an-stamp"><div>本账期结算金额<b>{money(bill.values?.amount)}</b></div><div>更新日期<b>{bill.labels?.date}</b></div></div>
       <TablePanel title="按广告位类型" scope={{ ...scope, appid: bill.appid }} endpoint={'ads/settlements/' + encodeURIComponent(bill.id)}
-        headers={['广告位类型', '结算金额']} cells={item => [item.name, amount(item.values?.amount)]} />
+        headers={['广告位类型', '结算金额']} cells={item => [item.name, money(item.values?.amount)]} />
     </Dialog>}
   </>
 }
