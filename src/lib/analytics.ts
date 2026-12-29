@@ -36,6 +36,7 @@ export interface Report {
   message?: string
   end?: string
   covered?: number
+  blocked?: number
   total?: number
   updated_at?: string
   running?: boolean

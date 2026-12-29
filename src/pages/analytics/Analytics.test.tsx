@@ -127,6 +127,22 @@ it('账号结算累计卡不传日期，单位待核实的金额保留提示，�
   expect(urls().at(-1)?.searchParams.get('appid')).toBe('wx1')
 })
 
+it('授权与签约限制只在对应账号行显示，不将同一条原因重复作整页错误', async () => {
+  const reason = '未完成服务商代运营签约（微信 1735）'
+  send.mockImplementation(async url => url.includes('/sync/') ? reply({ state: 'partial', covered: 0, total: 2, blocked: 2,
+    message: '2 个账号暂不可用', items: [{ name: '示例甲', kind: 'mp', state: 'blocked', message: reason },
+      { name: '示例乙', kind: 'mp', state: 'blocked', message: '未授权流量主代运营（权限集 135）' }] }) : reply())
+  await mount([ads])
+  await click('同步状态')
+  const dialog = document.querySelector('.ant-modal')!
+  expect(dialog.textContent).toContain('示例甲')
+  expect(dialog.textContent).toContain('示例乙')
+  expect(dialog.textContent?.split(reason)).toHaveLength(2)
+  expect(dialog.textContent?.split('2 个账号暂不可用')).toHaveLength(2)
+  expect(dialog.textContent).not.toContain('失败')
+  expect(dialog.textContent).not.toContain('0/2')
+})
+
 it('仅所有者可提交补同步，带工作台写入头并在结束后刷新可见区块', async () => {
   await mount([mp])
   await click('同步状态')
