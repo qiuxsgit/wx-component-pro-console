@@ -42,6 +42,7 @@ it('只读成员只看到已分配绑定，缺权限与只读分开显示', asyn
   expect(document.body.textContent).not.toContain('不可见')
   expect(document.body.textContent).toContain('缺少权限')
   expect(button('解绑')).toBeUndefined()
+  expect(button('删除')).toBeUndefined()
   expect(button('重新授权')).toBeUndefined()
   expect(writes()).toHaveLength(0)
 })
@@ -156,4 +157,47 @@ it('注册成功后清除同一账号先前核实失败提示', async () => {
   await rowAction('注册并绑定')
   await act(async () => document.querySelector<HTMLButtonElement>('.ant-modal .ant-btn-primary')!.click())
   expect(document.body.textContent).not.toContain('微信暂不可用')
+})
+
+it.each(['bound', 'pending'])('关系为 %s 时所有者也不能删除', async state => {
+  request.mockImplementation(async () => ok({ groups: [group], accounts: [{ ...bound, state, actions: [] }] }))
+  await render()
+  expect(button('删除')?.disabled).toBe(true)
+})
+
+it('删除空账号须确认，保留完整 ID，成功后刷新列表和绑定候选', async () => {
+  let deleted = false
+  request.mockImplementation(async (_url: string, init: RequestInit) => {
+    if (init.method === 'DELETE') {
+      deleted = true
+      return ok(null)
+    }
+    return ok({ groups: deleted ? [] : [group], accounts: [free] })
+  })
+  await render()
+  await act(async () => button('删除')!.click())
+  const modal = document.querySelector('[role=dialog]')!.textContent
+  for (const text of ['会员', 'wxOpen', '不会注销']) expect(modal).toContain(text)
+  await act(async () => button('取消')!.click())
+  expect(request).toHaveBeenCalledOnce()
+  await act(async () => button('删除')!.click())
+  await act(async () => button('确认删除')!.click())
+  const calls = request.mock.calls.filter(([, init]) => init.method === 'DELETE')
+  expect(calls).toHaveLength(1)
+  expect(calls[0][0]).toBe('/api/v1/tenants/1/open-accounts/' + group.id)
+  expect(calls[0][1].headers.get('X-Workspace-Request')).toBe('1')
+  expect(document.body.textContent).not.toContain('wxOpen')
+  await rowAction('绑定已有')
+  expect(document.querySelector('[role=dialog]')!.textContent).toContain('仅用于本次绑定')
+})
+
+it('确认时新增绑定，保留错误并刷新删除状态', async () => {
+  request.mockImplementationOnce(async () => ok({ groups: [group], accounts: [] }))
+    .mockImplementationOnce(async () => Response.json({ code: 409, message: '请先核实或解绑' }))
+    .mockImplementation(async () => ok({ groups: [group], accounts: [bound] }))
+  await render()
+  await act(async () => button('删除')!.click())
+  await act(async () => button('确认删除')!.click())
+  expect(document.body.textContent).toContain('请先核实或解绑')
+  expect(button('删除')?.disabled).toBe(true)
 })

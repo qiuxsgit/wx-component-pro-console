@@ -27,6 +27,7 @@ export function Templates({ workspace }: { workspace: WorkspaceDetail }) {
 }
 
 const openAccountActions: Record<string, string> = {
+  'open_account.delete': '删除开放平台账号记录',
   'open_account.rename': '修改开放平台账号名称',
   'open_account.refresh': '核实开放平台绑定',
   'open_account.create': '注册并绑定开放平台账号',

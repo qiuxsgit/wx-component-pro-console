@@ -43,6 +43,10 @@ export function renameOpenAccount(tid: string, id: string, name: string) {
   return api<void>(`${openAccountsPath(tid)}/${encodeURIComponent(id)}`, { method: 'PUT', body: { name } })
 }
 
+export function deleteOpenAccount(tid: string, id: string) {
+  return api<void>(`${openAccountsPath(tid)}/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
 export function useOpenAccounts(tid: string) {
   const [result, reload] = useRequest<OpenAccountsData>(openAccountsPath(tid))
   useEffect(() => watchAuthorization(tid, reload), [tid, reload])

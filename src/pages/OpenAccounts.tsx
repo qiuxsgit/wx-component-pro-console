@@ -6,7 +6,7 @@ import { errorText } from '../lib/api'
 import { notifyAuthorized } from '../lib/authorization'
 import { authorizerPath, workspacePath, type WorkspaceDetail } from '../lib/model'
 import {
-  accountType, asWeChatAccount, changeBinding, checkedTime, members, missingPermission, relationship,
+  accountType, asWeChatAccount, changeBinding, checkedTime, deleteOpenAccount, members, missingPermission, relationship,
   renameOpenAccount, sourceLabels, useOpenAccounts, type BindingAction, type OpenAccountRow, type OpenGroup,
 } from '../lib/openAccounts'
 import { Loading, PageHeading, RequestError } from '../ui'
@@ -87,16 +87,17 @@ export function OpenAccounts({ workspace, checkedApps }: { workspace: WorkspaceD
       notifyAuthorized(tid, appid)
     }
   }
-  async function rename(group: OpenGroup, name: string) {
+  async function saveGroup(request: Promise<void>) {
     setBusy(true)
     try {
-      await renameOpenAccount(tid, group.id, name)
+      await request
       setNotice('')
     } catch (cause) {
       setNotice(errorText(cause))
     } finally {
       show(undefined)
       setBusy(false)
+      reload()
       notifyAuthorized(tid)
     }
   }
@@ -110,6 +111,7 @@ export function OpenAccounts({ workspace, checkedApps }: { workspace: WorkspaceD
   const keyword = query.trim().toLowerCase()
   const rows = accounts.filter(a => (filter === '全部' || relationship(a) === filter) &&
     [a.name, a.principal_name, a.appid, a.open_appid].some(value => value?.toLowerCase().includes(keyword)))
+  const inUse = new Set(accounts.filter(a => a.state === 'bound' || a.state === 'pending').map(a => a.open_appid))
   const details = (g: OpenGroup) => show({ kind: 'detail', openID: g.open_appid })
   return <div className="open-accounts">
     <PageHeading title="开放平台账号" action={<Space>
@@ -138,6 +140,10 @@ export function OpenAccounts({ workspace, checkedApps }: { workspace: WorkspaceD
         { title: '操作', render: (_, g) => <Space>
           <Button type="link" disabled={busy} onClick={() => details(g)}>详情</Button>
           {canBind && <Button type="link" disabled={busy} onClick={() => show({ kind: 'bind', openID: g.open_appid })}>绑定账号</Button>}
+          {workspace.role === 'owner' && <Tooltip title={inUse.has(g.open_appid) && '请先核实或解绑关联的微信账号'}>
+            <Button type="link" danger disabled={busy || inUse.has(g.open_appid)}
+              onClick={() => show({ kind: 'delete', id: g.id, openID: g.open_appid })}>删除</Button>
+          </Tooltip>}
         </Space> },
       ]} />
     <div className="open-toolbar"><h2>微信账号</h2>
@@ -171,6 +177,8 @@ export function OpenAccounts({ workspace, checkedApps }: { workspace: WorkspaceD
       ]} />
     {reauth && <AuthorizationDialog workspace={workspace} account={asWeChatAccount(reauth)} onClose={() => setReauth(undefined)} />}
     {dialog && <OpenAccountModal key={dialog.kind} dialog={dialog} data={{ accounts, groups }} owner={workspace.role === 'owner'}
-      busy={busy} show={show} change={save} rename={rename} />}
+      busy={busy} show={show} change={save}
+      rename={(group, name) => saveGroup(renameOpenAccount(tid, group.id, name))}
+      remove={group => saveGroup(deleteOpenAccount(tid, group.id))} />}
   </div>
 }

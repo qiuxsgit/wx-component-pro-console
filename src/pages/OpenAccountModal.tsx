@@ -6,6 +6,7 @@ import { emailAccounts, OpenAccountEmail } from './OpenAccountEmail'
 export type AccountDialog =
   | { kind: 'create' | 'bind'; appid?: string; openID?: string }
   | { kind: 'detail' | 'rename' | 'email'; openID: string }
+  | { kind: 'delete'; id: string; openID: string }
   | { kind: 'created' | 'unbind'; openID: string; appid: string }
 
 interface Props {
@@ -15,10 +16,11 @@ interface Props {
   busy: boolean
   show: (dialog?: AccountDialog) => void
   change: (appid: string, input: BindingAction) => void
+  remove: (group: OpenGroup) => void
   rename: (group: OpenGroup, name: string) => void
 }
 
-export function OpenAccountModal({ dialog, data, owner, busy, show, change, rename }: Props) {
+export function OpenAccountModal({ dialog, data, owner, busy, show, change, rename, remove }: Props) {
   const { kind } = dialog
   const { groups, accounts } = data
   const group = groups.find(g => g.open_appid === dialog.openID)
@@ -78,6 +80,18 @@ export function OpenAccountModal({ dialog, data, owner, busy, show, change, rena
     if (!owner || !group) return null
     return <Modal {...common} title="修改开放平台账号名称" okText="保存" okButtonProps={{ disabled: !name.trim() }}
       onOk={() => rename(group, name.trim())}>{nameField}</Modal>
+  }
+  if (kind === 'delete') {
+    if (!owner || group?.id !== dialog.id) return null
+    return <Modal {...common} title="确认删除开放平台账号？" okText="确认删除" okButtonProps={{ danger: true }}
+      onOk={() => remove(group)}>
+      <div className="open-stack">
+        <div>账号名称 {group.name || '未命名'}</div>
+        <div>开放平台 AppID <Typography.Text copyable>{group.open_appid}</Typography.Text></div>
+        <Alert type="warning" showIcon title="仅删除当前工作空间的记录和本地名称，不会注销微信侧账号。"
+          description="如果以后同步时发现该账号仍有绑定，它会重新出现在列表中。" />
+      </div>
+    </Modal>
   }
   if (kind === 'unbind') {
     if (!account?.actions.includes('unbind') || account.open_appid !== dialog.openID) return null
