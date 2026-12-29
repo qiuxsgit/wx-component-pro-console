@@ -122,3 +122,8 @@
 .an-dialog .an-table :is(td,th) { padding-inline: 8px; font-size: 12px; }
 .an-stamp { background: var(--wash); padding: 13px; border-radius: 9px; display: flex; justify-content: space-around; gap: 12px; font-size: 13px; color: var(--muted); }
 .an-stamp b { display: block; color: var(--ant-color-text); font-size: 20px; }
+
+.an-sync-summary { min-height: 82px; padding: 10px 12px; border-radius: 8px; background: var(--wash); }
+.an-sync-summary .ant-progress { display: block; margin: 0; line-height: 14px; }
+.an-sync-activity { color: var(--muted); font-size: 13px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.an-sync-summary + .an-list .an-scroll { max-height: 45vh; }

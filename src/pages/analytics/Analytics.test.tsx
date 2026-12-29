@@ -143,7 +143,25 @@ it('授权与签约限制只在对应账号行显示，不将同一条原因重�
   expect(dialog.textContent).not.toContain('0/2')
 })
 
-it('仅所有者可提交补同步，带工作台写入头并在结束后刷新可见区块', async () => {
+function syncEvents() {
+  const encoder = new TextEncoder()
+  let channel!: ReadableStreamDefaultController<Uint8Array>
+  const stream = new ReadableStream<Uint8Array>({ start(c) { channel = c } })
+  return {
+    response: () => new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } }),
+    send: (event: object) => act(async () => channel.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n'))),
+    end: () => act(async () => channel.close()),
+  }
+}
+
+it('仅所有者可提交，SSE 更新当前账号和日期，期间不轮询、不重载，完成后刷新一次', async () => {
+  const feed = syncEvents()
+  let done = false
+  send.mockImplementation(async (url, options) => {
+    if (options.method === 'POST') return feed.response()
+    if (done && url.includes('/metrics/')) return new Promise(() => {})
+    return reply({value: 123})
+  })
   await mount([mp])
   await click('同步状态')
   expect(document.body.textContent).not.toContain('重新同步')
@@ -154,9 +172,39 @@ it('仅所有者可提交补同步，带工作台写入头并在结束后刷新�
   const writes = send.mock.calls.filter(([, options]) => options.method === 'POST')
   expect(writes).toHaveLength(1)
   expect(writes[0][0]).toContain('/analytics/sync?')
-  expect(new Headers(writes[0][1].headers).get('X-Workspace-Request')).toBe('1')
-  expect(paths()[1]).toBe('sync/status')
+  const headers = new Headers(writes[0][1].headers)
+  expect(headers.get('X-Workspace-Request')).toBe('1')
+  expect(headers.get('Accept')).toBe('text/event-stream')
+  await feed.send({type:'started', completed:0,total:2})
+  await feed.send({type:'progress',completed:0,total:2,appid:'wx1',name:'甲账号',kind:'sources',begin:'2026-12-21',end:'2026-12-21',step:2,steps:5})
+  const modal = document.querySelector('[role=dialog]')!
+  expect(modal.textContent).toContain('甲账号')
+  expect(modal.textContent).toContain('访问来源')
+  expect(modal.textContent).toContain('2026-12-21')
+  await feed.send({type:'account_done',completed:1,total:2,appid:'wx1',state:'partial',message:'部分统计待补齐'})
+  await feed.send({type:'account',completed:1,total:2,appid:'wx2',name:'乙账号'})
+  expect(modal.textContent).toContain('乙账号')
+  expect(document.querySelector('[role=dialog]')).toBe(modal)
+  expect(paths()).toEqual(['sync'])
+  done = true
+  await feed.send({type:'done',completed:2,total:2,state:'partial'})
+  await feed.end()
+  expect(paths().filter(p => p === 'sync/status')).toHaveLength(1)
   expect(paths().filter(p => p.startsWith('metrics/'))).toHaveLength(4)
+  expect(document.querySelector('.an-card strong')?.textContent).toContain('123')
+  expect(document.querySelector('.an-card .an-loading')).toBeNull()
+})
+
+it('进度中断不会自动重发写请求或把未完成任务报为成功', async () => {
+  const feed = syncEvents()
+  send.mockImplementation(async (_, options) => options.method === 'POST' ? feed.response() : reply())
+  await mount([],true)
+  await click('同步状态')
+  await click('重新同步')
+  await feed.send({type:'started',completed:0,total:3})
+  await feed.end()
+  expect(document.querySelector('[role=alert]')?.textContent).toContain('中断')
+  expect(send.mock.calls.filter(([,init])=>init.method==='POST')).toHaveLength(1)
 })
 
 it('按原范围读取渠道证据，点关闭后回到触发按钮', async () => {
@@ -320,7 +368,9 @@ it('权限与分配未变但持续拒绝时停止自动复查，允许手动重�
 
 it('同步完成重读洞察时不再保留上一版弹窗标题与描述', async () => {
   let running = true
-  send.mockImplementation(async url => {
+  const feed = syncEvents()
+  send.mockImplementation(async (url,init) => {
+    if (url.includes('/sync/status') && new Headers(init.headers).get('Accept')==='text/event-stream') return feed.response()
     if (url.includes('/sync/status')) return reply({ running })
     if (running && url.includes('insights?')) return reply({ items: [{ kind:'ads', appid: 'wx1', rule:'traffic_income', title:'收入下降', description:'访问量增加' }] })
     return reply()
@@ -331,7 +381,8 @@ it('同步完成重读洞察时不再保留上一版弹窗标题与描述', asyn
     await click('收入下降访问量增加')
     expect(document.querySelector('[role=dialog]')?.textContent).toContain('访问量增加')
     running = false
-    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    await feed.send({type:'done'})
+    await feed.end()
     expect(document.body.textContent).not.toContain('访问量增加')
     expect(document.querySelector('[role=dialog]')).toBeNull()
   } finally { vi.useRealTimers() }

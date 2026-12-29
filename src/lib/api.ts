@@ -34,11 +34,15 @@ function workspaceRequest(path: ApiPath, { body, ...options }: Options = {}) {
 
 export async function api<T>(path: ApiPath, options?: Options): Promise<T> {
   const response = await workspaceRequest(path, options)
+  return readWorkspaceEnvelope<T>(path, response, options?.signal)
+}
+
+async function readWorkspaceEnvelope<T>(path: ApiPath, response: Response, signal?: AbortSignal | null) {
   try {
     return await readEnvelope<T>(response)
   } catch (error) {
     const id = path.match(/^\/tenants\/(\d+)\/analytics\//)?.[1]
-    if (id && !options?.signal?.aborted && typeof window !== 'undefined' && error instanceof ApiError &&
+    if (id && !signal?.aborted && typeof window !== 'undefined' && error instanceof ApiError &&
       (error.code === 403 || error.subCode === 40301 || error.subCode === 40401)) {
       window.dispatchEvent(new CustomEvent('workspace-analytics-forbidden', { detail: id }))
     }
@@ -48,26 +52,36 @@ export async function api<T>(path: ApiPath, options?: Options): Promise<T> {
 
 export async function postEventStream(path: ApiPath, body: object, signal: AbortSignal, onEvent: (value: unknown) => void, headers?: HeadersInit) {
   const response = await workspaceRequest(path, { method: 'POST', body, signal, headers })
+  return readEvents(path, response, signal, onEvent, 'AI')
+}
+
+export async function analyticsEvents(path: ApiPath, method: 'GET' | 'POST', signal: AbortSignal, onEvent: (value: unknown) => void) {
+  const response = await workspaceRequest(path, { method, signal, body: method === 'POST' ? {} : undefined,
+    headers: { Accept: 'text/event-stream' } })
+  return readEvents(path, response, signal, onEvent, '同步进度')
+}
+
+async function readEvents(path: ApiPath, response: Response, signal: AbortSignal, onEvent: (value: unknown) => void, source: string) {
   const contentType = response.headers.get('Content-Type')
   const sse = contentType?.startsWith('text/event-stream')
   if (!response.ok || (!sse && !contentType?.startsWith('application/x-ndjson'))) {
-    await readEnvelope(response)
-    throw new ApiError('AI 返回了无法读取的响应。', 502)
+    await readWorkspaceEnvelope(path, response, signal)
+    throw new ApiError(source + '返回了无法读取的响应。', 502)
   }
   const reader = response.body?.getReader()
-  if (!reader) throw new ApiError('AI 连接已中断，请重试。', 502)
+  if (!reader) throw new ApiError(source + '连接已中断，请重试。', 502)
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let pending = ''
   let data = ''
   const maxLength = 256 * 1024
   function accept(raw: string) {
-    if (raw.length > maxLength) throw new ApiError('AI 返回的内容过长。', 502)
+    if (raw.length > maxLength) throw new ApiError(source + '返回的内容过长。', 502)
     const line = raw.replace(/\r$/, '')
     if (!sse) {
       if (line.trim()) onEvent(JSON.parse(line) as unknown)
     } else if (line.startsWith('data:')) {
       data += line.slice(5).replace(/^ /, '') + '\n'
-      if (data.length > maxLength) throw new ApiError('AI 返回的内容过长。', 502)
+      if (data.length > maxLength) throw new ApiError(source + '返回的内容过长。', 502)
     } else if (!line && data) {
       onEvent(JSON.parse(data) as unknown)
       data = ''
@@ -85,11 +99,11 @@ export async function postEventStream(path: ApiPath, body: object, signal: Abort
       const lines = (pending + decoder.decode(value, { stream: true })).split('\n')
       pending = lines.pop() ?? ''
       for (const line of lines) accept(line)
-      if (pending.length > maxLength) throw new ApiError('AI 返回的内容过长。', 502)
+      if (pending.length > maxLength) throw new ApiError(source + '返回的内容过长。', 502)
     }
   } catch (cause) {
     if (cause instanceof ApiError || signal.aborted) throw cause
-    throw new ApiError('AI 连接已中断，请重试。', 502)
+    throw new ApiError(source + '连接已中断，请重试。', 502)
   } finally {
     void reader.cancel().catch(() => undefined)
     reader.releaseLock()

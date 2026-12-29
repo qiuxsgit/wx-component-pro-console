@@ -69,7 +69,7 @@ function Dashboard({ workspace, accounts, projects, showAgencyAds, checking, rev
   const both = mp && oa
   const type = both ? kind : oa ? 'oa' : 'mp'
   const scope: Scope = {
-    tid: workspace.tenant_id, project_id: project, appid, days, end, revision: revision + scopeRevision,
+    tid: workspace.tenant_id, project_id: project, appid, days, end, keepData: true, revision: revision + scopeRevision,
     kind: both ? undefined : type, scope: agency ? 'ads' : ad ? 'publisher' : undefined,
   }
   const scopeKey = analyticsPath(scope, 'sync/status')
@@ -112,7 +112,7 @@ function Dashboard({ workspace, accounts, projects, showAgencyAds, checking, rev
 
   const segment = both && <Segmented value={type} onChange={setKind}
     options={[{ label: '小程序', value: 'mp' }, { label: '公众号', value: 'oa' }]} />
-  const notes = <Insights key={scopeKey + ':' + scope.revision} scope={scope} request={insights} page={page} setPage={setPage} drill={drill}
+  const notes = <Insights key={scopeKey} scope={scope} request={insights} page={page} setPage={setPage} drill={drill}
     showAll={all ? undefined : () => { setPage(1); setAllFrom(tab); setTab('insights') }} />
 
   return <div className="analytics">

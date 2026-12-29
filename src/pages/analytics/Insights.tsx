@@ -40,7 +40,8 @@ export function Insights({ scope, request, page, setPage, drill, showAll }: {
   scope: Scope; request: ReturnType<typeof useRequest<Report>>; page: number; setPage: (n: number) => void
   drill: (item: Item) => void; showAll?: () => void
 }) {
-  const [item, setItem] = useState<Item>()
+  const [selection, setSelection] = useState<{ item: Item; revision: number }>()
+  const item = selection?.revision === scope.revision ? selection.item : undefined
   const title = scope.scope ? '收益洞察' : '自动洞察'
   return <section className={'an-panel an-insights' + (showAll ? '' : ' an-full')}>
     <div className="an-between"><h2>{title}</h2>{showAll && <button className="an-link" onClick={showAll}>查看全部 <RightOutlined /></button>}</div>
@@ -49,7 +50,7 @@ export function Insights({ scope, request, page, setPage, drill, showAll }: {
       {data.items?.map((note, index) => {
         const down = (note.values?.change ?? 0) < 0
         const risk = note.labels?.metric === 'oa_cancel_user' ? !down : down
-        return <button className="an-note" key={index} onClick={() => setItem(note)}>
+        return <button className="an-note" key={index} onClick={() => setSelection({ item: note, revision: scope.revision })}>
           <span className={'an-tile ' + (risk ? 'an-down' : 'an-up')}>{down ? <FallOutlined /> : <RiseOutlined />}</span>
           <span><strong>{note.title}</strong><small>{note.description}</small></span>
           <RightOutlined />
@@ -57,6 +58,6 @@ export function Insights({ scope, request, page, setPage, drill, showAll }: {
       })}
       {!showAll && <Pager page={page} onChange={setPage} total={data.total} />}
     </>}</Result>
-    {item && <Evidence scope={scope} item={item} close={() => setItem(undefined)} drill={drill} />}
+    {item && <Evidence scope={scope} item={item} close={() => setSelection(undefined)} drill={drill} />}
   </section>
 }

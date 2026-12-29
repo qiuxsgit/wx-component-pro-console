@@ -9,7 +9,7 @@ export function analyticsAccess(workspace: WorkspaceDetail) {
 }
 
 export type Kind = 'mp' | 'oa'
-export type Scope = { tid: string; project_id: string; appid: string; days: number; end: string; revision: number; kind?: Kind; scope?: 'ads' | 'publisher' }
+export type Scope = { tid: string; project_id: string; appid: string; days: number; end: string; revision: number; keepData?: boolean; kind?: Kind; scope?: 'ads' | 'publisher' }
 export type Params = Record<string, number | string | undefined>
 export type Value = number | null | undefined
 export interface Point {
@@ -35,6 +35,7 @@ export interface Report {
   state: 'ok' | 'empty' | 'partial' | 'delayed' | 'blocked' | 'error'
   message?: string
   end?: string
+  queried?: number
   covered?: number
   blocked?: number
   total?: number
