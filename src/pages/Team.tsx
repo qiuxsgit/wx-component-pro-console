@@ -105,6 +105,7 @@ const categories: { title: string; icon: React.ReactNode; groups: Record<string,
     ],
   } },
   { title: '公众号运营', icon: <FileTextOutlined />, groups: {
+    账号资料: [['oa.profile.manage', '公众号基本信息', '修改公众号和服务号的头像与简介。']],
     内容与发布: [
       ['oa.content.manage', '内容管理', '管理素材、编辑草稿、推送到微信和发送手机预览。'],
       ['oa.publish', '图文发布', '从微信草稿立即或定时公开发布，不推送给粉丝。'],

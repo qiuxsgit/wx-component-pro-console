@@ -85,7 +85,7 @@ export function MPProfileEdit({ path, account, edit, close, saved }: {
       <Typography.Text type="secondary">{account.nick_name} · {account.appid}</Typography.Text>
       {edit.field === '搜索' && (edit.searchable ? '开启后，用户可以通过微信搜索找到此小程序。' : '关闭后，用户将无法通过微信搜索找到此小程序。')}
       {edit.field === '简介' && <>
-        <Input.TextArea aria-label="小程序简介" rows={4} disabled={busy} value={text}
+        <Input.TextArea aria-label={account.account_type === 1 ? '公众号简介' : '小程序简介'} rows={4} disabled={busy} value={text}
           onChange={event => { setText(event.target.value); setError('') }} />
         <Typography.Text type="secondary">4 至 120 个字符，至少包含 4 个汉字。当前 {count} 个字符。</Typography.Text>
       </>}

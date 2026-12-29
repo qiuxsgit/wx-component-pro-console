@@ -176,7 +176,7 @@ export function useWeChatAccounts(id: string | null, revision = 0) {
   return [data, refresh] as const
 }
 
-interface AccountProfile extends WeChatAccount { principal_name?: string; alias?: string }
+export interface AccountProfile extends WeChatAccount { principal_name?: string; alias?: string; user_name?: string; verify_type?: number }
 
 export function useWeChatAccount(tid: string, appid?: string) {
   const [profile, retry] = useRequest<AccountProfile>(appid ? authorizerPath(tid, appid) : null, { keepData: true })
@@ -237,9 +237,11 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   const operations = [
     { key: 'content/drafts', label: '内容管理' }, { key: 'menu', label: '自定义菜单' }, { key: 'auto-reply', label: '自动回复' },
   ] as const
+  const official = row.account_type === 1
   const items = [{ key: 'overview', label: '账号概览' },
+    ...(official || row.account_type === 2 ? [{ key: 'basic-info', label: '基本信息' }] : []),
     ...(row.account_type === 2 ? [
-      { key: 'basic-info', label: '基本信息' }, { key: 'filing', label: '认证与备案' }, { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
+      { key: 'filing', label: '认证与备案' }, { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
     ] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
@@ -285,10 +287,10 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
           action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
       : <MPFiling key={path} tid={workspace.tenant_id} appid={appid} onAuthorize={canAuthorize ? () => onReauthorize(row) : undefined} />)}
     {selection === 'basic-info' && (row.auth_status !== 1
-      ? <Alert type="warning" showIcon title={canAuthorize ? '此小程序的授权已失效。' : '此小程序的授权已失效，请联系管理员重新授权。'}
+      ? <Alert type="warning" showIcon title={canAuthorize ? '此账号的微信授权已失效。' : '此账号的微信授权已失效，请联系管理员重新授权。'}
           action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
       : <MPProfile key={path} path={path} tid={workspace.tenant_id} account={row}
-          canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.profile.manage')} />)}
+          canManage={workspace.role === 'owner' || workspace.permissions.includes(official ? 'oa.profile.manage' : 'mp.profile.manage')} />)}
     {selection === 'categories' && (row.auth_status !== 1
       ? <Alert type="warning" showIcon title="此小程序的授权已失效，请重新授权后管理服务类目。"
           action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />

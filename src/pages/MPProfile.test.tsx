@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AccountDetail } from './Accounts'
 
@@ -168,7 +168,7 @@ it.each([[1, 'license'], [0, 'id_card']] as const)('主体 %s 可跳过检测，
   expect([...document.querySelectorAll('button')].find(b => b.textContent === '修改名称')?.disabled).toBe(true)
 })
 
-it('头像仅在保存时上传本地裁剪的正方形图片', async () => {
+it.each([false, true])('头像仅在保存时上传本地裁剪的正方形图片，公众号 %s', async official => {
   const drawImage = vi.fn()
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
   vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(fn => fn(new Blob(['crop'], { type: 'image/png' })))
@@ -178,7 +178,8 @@ it('头像仅在保存时上传本地裁剪的正方形图片', async () => {
     onload?: () => void
     set src(_url: string) { this.onload?.() }
   })
-  await openPage()
+  if (official) await openOfficial()
+  else await openPage()
   await click('设置头像')
   await choose('原图.png')
   expect(drawImage).toHaveBeenCalledWith(expect.anything(), 256, 0, 512, 512, 0, 0, 512, 512)
@@ -186,7 +187,7 @@ it('头像仅在保存时上传本地裁剪的正方形图片', async () => {
   request.mockResolvedValueOnce(Response.json({ code: 200, data: null }))
   await click('保存头像')
   const [url, options] = request.mock.calls.at(-2)!
-  expect(url).toBe('/api/v1' + path + '/avatar')
+  expect(url).toBe((official ? oaBase : '/api/v1' + path) + '/avatar')
   expect(((options.body as FormData).get('file') as File).name).toBe('avatar.png')
 })
 
@@ -234,4 +235,79 @@ it('保存后等待微信资料读回，再通知账号导航一次', async () =
   await act(async () => reply(Response.json({ code: 200, data: info })))
   expect(posted).toHaveBeenCalledTimes(1)
   expect(posted).toHaveBeenCalledWith(expect.objectContaining({ appid: 'wx-mini' }))
+})
+
+const oaBase = '/api/v1/tenants/100/authorizers/wx-oa/oa/basic-info'
+async function openOfficial(service = 0, permissions = ['oa.profile.manage'], auth = 1) {
+  const row = { appid: 'wx-oa', account_type: 1, service_type: service, auth_status: auth, nick_name: '小店',
+    head_img: '', alias: 'ourshop', user_name: 'gh_example', verify_type: 0 }
+  await act(async () => root.render(<MemoryRouter initialEntries={['/tenants/100/authorizers/wx-oa/basic-info']}>
+    <Link to="/tenants/100/authorizers/other/basic-info">切换账号</Link>
+    <Routes><Route path="/tenants/:tid/authorizers/:appid/:detail" element={<AccountDetail
+      workspace={{ tenant_id: '100', role: 'user', status: 1, name: '示例', permissions }}
+      profileRequest={[{ status: 'success', data: row }, vi.fn()]} onReauthorize={vi.fn()} onRemoved={vi.fn()} />} /></Routes>
+  </MemoryRouter>))
+}
+
+it('只有小程序权限时订阅号资料只读，不查询搜索或改名', async () => {
+  await openOfficial(0, ['mp.profile.manage'])
+  expect(request.mock.calls.map(([url]) => url)).toContain(oaBase)
+  expect(request.mock.calls.some(([url]) => url.endsWith('/search'))).toBe(false)
+  for (const text of ['ourshop', 'gh_example', '示例公司', '微信认证']) expect(document.body.textContent).toContain(text)
+  expect(document.body.textContent).not.toMatch(/修改名称|修改简介|设置头像|微信搜索|改名|今年剩余/)
+})
+
+it('服务号额度耗尽禁用头像，简介额度缺失仍可编辑，取消不写入', async () => {
+  request.mockImplementation(async url => Response.json({ code: 200, data: url.endsWith('/oa-entry') ? { enabled: true } :
+    { ...info, head_image_info: { head_image_url: 'photo', modify_quota: 1, modify_used_count: 1 } } }))
+  try {
+    await openOfficial(2)
+    expect([...document.querySelectorAll('button')].find(b => b.textContent === '修改头像')?.disabled).toBe(true)
+    expect(document.body.textContent).not.toMatch(/本月剩余|修改名称|小程序资料/)
+    await click('修改简介')
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('wx-oa')
+    expect(document.querySelector<HTMLButtonElement>('.ant-modal-footer .ant-btn-primary')?.disabled).toBe(true)
+    await click('取消')
+    expect(request.mock.calls.some(([, init]) => init.method === 'POST')).toBe(false)
+  } finally { request.mockReset() }
+})
+
+it('公众号简介失败保留编辑，重试成功后回读失败只允许刷新', async () => {
+  await openOfficial()
+  await click('修改简介')
+  const input = document.querySelector('textarea')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, ' 日常购物服务 ')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await click('保存简介')
+  expect(document.body.textContent).toContain('简介含敏感词')
+  expect(input.value).toBe(' 日常购物服务 ')
+  const [url, init] = request.mock.calls.at(-1)!
+  expect(url).toBe(oaBase + '/signature')
+  expect(new Headers(init.headers).get('X-Workspace-Request')).toBe('1')
+  expect(init.body).toBe(JSON.stringify({ signature: '日常购物服务' }))
+  request.mockClear().mockResolvedValueOnce(Response.json({ code: 200 }))
+    .mockResolvedValueOnce(Response.json({ code: 400, message: '读取失败' }))
+  const save = document.querySelector<HTMLButtonElement>('.ant-modal-footer .ant-btn-primary')!
+  await act(async () => { save.click(); save.click() })
+  expect(document.body.textContent).toContain('简介已提交')
+  expect(document.body.textContent).toContain('读取失败')
+  await click('刷新')
+  expect(request.mock.calls.map(([path]) => path)).toEqual([oaBase + '/signature', oaBase, oaBase])
+})
+
+it('公众号授权失效不请求资料，提示重新授权', async () => {
+  await openOfficial(0, ['authorizer.authorize'], 0)
+  expect(document.body.textContent).toContain('重新授权')
+  expect(document.body.textContent).not.toContain('小程序')
+  expect(request).not.toHaveBeenCalled()
+})
+
+it('切换账号后不沿用原账号的编辑弹窗', async () => {
+  await openOfficial()
+  await click('修改简介')
+  await act(async () => document.querySelector<HTMLAnchorElement>('a[href*="/other/"]')!.click())
+  expect(document.querySelector('[role=dialog]')).toBeNull()
+  expect(request.mock.calls.some(([url]) => url.endsWith('/other/oa/basic-info'))).toBe(true)
 })
