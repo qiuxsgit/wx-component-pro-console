@@ -32,11 +32,12 @@ function Spark({ points }: { points: Point[] }) {
 }
 
 export function Metric({ metric, selected, scope, choose }: { metric: string; selected: boolean; scope: Scope; choose: () => void }) {
-  const ad = scope.scope === 'ads'
-  const label = (ad ? '' : kindName(metricKind(metric))) + metricTitles[metric]
+  const ad = !!scope.scope
+  const name = scope.scope === 'publisher' && metric === 'income' ? '自营广告收入' : metricTitles[metric]
+  const label = (ad ? '' : kindName(metricKind(metric))) + name
   const request = useRequest<Report>(analyticsPath(scope, (ad ? 'ads/' : '') + 'metrics/' + metric, { kind: metricKind(metric) }), scope)
   return <div className="an-panel an-card" data-active={selected}>
-    <button aria-pressed={selected} aria-label={metricTitles[metric]} onClick={choose}>{label}</button>
+    <button aria-pressed={selected} aria-label={name} onClick={choose}>{label}</button>
     <Result request={request} compact>{data => <>
       <strong>{format(metric, data.value)}</strong>
       <div className="an-delta" title={'上期 ' + format(metric, data.previous)}>
@@ -100,9 +101,10 @@ export function Legend() {
 }
 
 export function Trend({ scope, metric, source }: { scope: Scope; metric: string; source?: string }) {
-  const ad = scope.scope === 'ads'
+  const ad = !!scope.scope
   const endpoint = source ? 'sources/' + encodeURIComponent(source) + '/trend' : ad ? 'ads/trend' : 'trend'
-  const title = source ? metric : (ad ? '' : kindName(metricKind(metric))) + metricTitles[metric].replace('日均', '')
+  const title = source ? metric : scope.scope === 'publisher' && metric === 'income' ? '自营广告收入' :
+    (ad ? '' : kindName(metricKind(metric))) + metricTitles[metric].replace('日均', '')
   const unit = metric === 'income' || metric === 'ecpm' ? '（元）' : metric === 'ctr' ? '（%）' : ''
   return <section className="an-panel an-trend">
     <div className="an-between"><h2>{title}趋势{unit}</h2><Legend /></div>

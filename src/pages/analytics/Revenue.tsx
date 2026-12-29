@@ -4,6 +4,31 @@ import { money, number, percent, period, type Item, type Scope, type Value } fro
 import { AccountLink } from './Breakdowns'
 import { Change, Dialog, Query, TablePanel } from './Report'
 
+function incomeLabel(scope: Scope) {
+  return scope.scope === 'publisher' ? '广告收入' : '分账收入'
+}
+
+export function DailyAds({ scope }: { scope: Scope }) {
+  return <TablePanel title="每日广告明细" scope={scope} endpoint="ads/daily"
+    headers={['日期', '小程序', '广告收入', '拉取量', '曝光量', '曝光率', '点击量', '点击率', '千次收益']}
+    cells={({ name, labels, values: v }) => [labels?.date, name, money(v?.income), number(v?.requests),
+      number(v?.exposure), percent(v?.exposure_rate), number(v?.clicks), percent(v?.ctr), money(v?.ecpm)]} />
+}
+
+export function Inventory({ scope }: { scope: Scope }) {
+  return <TablePanel title="广告位清单" extra={<small>微信最近一次同步的广告位，不受统计周期影响</small>}
+    scope={scope} endpoint="ads/inventory" empty="当前范围暂无广告位"
+    headers={['小程序', '广告单元', '广告位 ID', '类型', '状态', '尺寸（像素）', '视频时长（秒）']}
+    cells={({ name, appid, id, labels, values }) => {
+      const status = labels?.status
+      const min = values?.duration_min, max = values?.duration_max
+      return [labels?.account || appid, name || '—', <code>{id}</code>,
+        <span title={labels?.type}>{labels?.slot_name || labels?.slot || '—'}</span>,
+        status === 'AD_UNIT_STATUS_ON' ? '已开启' : status === 'AD_UNIT_STATUS_OFF' ? '已关闭' : status || '—',
+        labels?.size || '—', min != null && max != null ? min + ' – ' + max : max != null ? '最长 ' + max : min != null ? '最短 ' + min : '—']
+    }} />
+}
+
 function RevenueDetail({ scope, item, efficiency }: { scope: Scope; item: Item; efficiency: boolean }) {
   const account = { ...scope, appid: item.appid }
   return <>
@@ -11,7 +36,7 @@ function RevenueDetail({ scope, item, efficiency }: { scope: Scope; item: Item; 
       const v = data.items?.[0]?.values
       return <>
         <div className="an-stamp">
-          <div>广告分账收入<b>{money(v?.income)}</b></div>
+          <div>{incomeLabel(scope)}<b>{money(v?.income)}</b></div>
           <div>曝光量<b>{number(v?.exposure)}</b></div>
           <div>点击量<b>{number(v?.clicks)}</b></div>
         </div>
@@ -43,10 +68,10 @@ function RevenueDetail({ scope, item, efficiency }: { scope: Scope; item: Item; 
 function SlotDetail({ scope, slot }: { scope: Scope; slot: string }) {
   return <>
     <TablePanel scope={scope} title="小程序贡献" endpoint="ads/contributions" params={{ group: 'account', slot }}
-      headers={['小程序', '分账收入', '曝光量', '点击量', '点击率']}
+      headers={['小程序', incomeLabel(scope), '曝光量', '点击量', '点击率']}
       cells={({ name, values: v }) => [name, money(v?.income), number(v?.exposure), number(v?.clicks), percent(v?.ctr)]} />
     <TablePanel scope={scope} title="广告单元" endpoint="ads/units" params={{ slot }}
-      headers={['广告单元', '小程序', '分账收入', '拉取量', '曝光量', '曝光率', '点击量', '点击率']}
+      headers={['广告单元', '小程序', incomeLabel(scope), '拉取量', '曝光量', '曝光率', '点击量', '点击率']}
       cells={({ name, appid, labels, values: v }) => [name, labels?.account || appid, money(v?.income), number(v?.requests),
         number(v?.exposure), percent(v?.exposure_rate), number(v?.clicks), percent(v?.ctr)]} />
     <small>同一笔收入分别按小程序和广告单元展示，两表不可相加。</small>
@@ -62,7 +87,7 @@ export function Contributions({ scope, group, setGroup, efficiency, drill }: {
   return <>
     <TablePanel title="收益贡献" scope={scope} endpoint="ads/contributions" params={{ group }}
       extra={<Segmented value={group} onChange={setGroup} options={[{ label: '按小程序', value: 'account' }, { label: '按广告位类型', value: 'slot' }]} />}
-      headers={[slots ? '广告位类型' : '小程序', '分账收入', '较上期', '收入占比', '曝光量', '千次收益', '点击率']}
+      headers={[slots ? '广告位类型' : '小程序', incomeLabel(scope), '较上期', '收入占比', '曝光量', '千次收益', '点击率']}
       cells={item => {
         const v = item.values
         return [

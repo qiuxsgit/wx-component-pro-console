@@ -205,7 +205,7 @@ function WorkspaceRoute(props: WorkspaceProps) {
 }
 
 function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, onSelect, onCreate, onInvitationAccepted, onLogout, onNicknameChange, onReauthenticate, reload }: WorkspaceProps & { tid: string }) {
-  const { wechat } = useBrand()
+  const { wechat, showAgencyAds } = useBrand()
   const { message } = App.useApp()
   const [scopeRevision, setScopeRevision] = useState(0)
   const [analyticsBlocked, setAnalyticsBlocked] = useState(false)
@@ -384,7 +384,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route path="analytics" element={readAnalytics ? <Suspense fallback={<Loading />}>
           {accounts.status === 'loading' ? <Loading /> : accounts.status === 'error' ? <RequestError error={accounts.error} retry={refreshAccounts} /> :
             analyticsBlocked ? <Alert type="warning" title="当前分析范围不可用" action={<Button onClick={reviewAnalytics}>重新核验权限</Button>} /> :
-            <Analytics workspace={detail.data} accounts={accountRows} projects={projects.status === 'success' ? projects.data.items : []}
+            <Analytics showAgencyAds={showAgencyAds} workspace={detail.data} accounts={accountRows} projects={projects.status === 'success' ? projects.data.items : []}
               checking={checking} review={reviewAnalytics} scopeRevision={scopeRevision} />}
         </Suspense> : <Alert type="warning" showIcon title="你没有查看数据分析的权限" />} />
         <Route path="authorizers" element={<Navigate to={workspaceHome(tid)} replace />} />

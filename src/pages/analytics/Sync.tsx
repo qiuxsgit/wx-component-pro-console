@@ -42,7 +42,7 @@ export function Sync({ scope, owner, refresh }: { scope: Scope; owner: boolean; 
   const restricted = !!data?.blocked && data.blocked === data.total
   const state = data?.running ? '同步中' : restricted ? '暂无可同步账号' : data ? states[data.state] : '正在读取…'
   const label = data?.state === 'ok' && !data.running ? '数据截至 ' + (data.end || scope.end).slice(5).replace('-', '/') : state
-  const count = !data || restricted || data.covered == null || data.total == null ? '' :
+  const count = !data || restricted || data.covered == null || !data.total ? '' :
     ' · 完整 ' + data.covered + '/' + data.total + ' 个账号'
   return <>
     {failed ? <button className="an-link an-sync an-down" onClick={retry}>同步状态读取失败，重试</button> :

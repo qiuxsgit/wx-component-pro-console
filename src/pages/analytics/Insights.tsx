@@ -12,7 +12,7 @@ function Evidence({ scope, item, close, drill }: {
   const ad = item.kind === 'ads'
   const metric = ad ? 'income' : item.labels?.metric || ''
   const source = item.labels?.source
-  const account: Scope = { ...scope, appid: item.appid, kind: item.kind === 'ads' ? 'mp' : item.kind, scope: ad ? 'ads' : undefined }
+  const account: Scope = { ...scope, appid: item.appid, kind: item.kind === 'ads' ? 'mp' : item.kind, scope: ad ? scope.scope ?? 'publisher' : undefined }
   const endpoint = (ad ? 'ads/' : '') + 'insights/' + encodeURIComponent(item.rule) + '/evidence'
   const action = ad ? '查看广告位' : source ? '查看来源分析' : '查看' + kindName(item.kind === 'oa' ? 'oa' : 'mp') + '分析'
   return <Dialog title={item.title} close={close} action={<Button type="primary" onClick={() => { close(); drill(item) }}>{action}</Button>}>
@@ -41,7 +41,7 @@ export function Insights({ scope, request, page, setPage, drill, showAll }: {
   drill: (item: Item) => void; showAll?: () => void
 }) {
   const [item, setItem] = useState<Item>()
-  const title = scope.scope === 'ads' ? '收益洞察' : '自动洞察'
+  const title = scope.scope ? '收益洞察' : '自动洞察'
   return <section className={'an-panel an-insights' + (showAll ? '' : ' an-full')}>
     <div className="an-between"><h2>{title}</h2>{showAll && <button className="an-link" onClick={showAll}>查看全部 <RightOutlined /></button>}</div>
     <Result request={request} empty="当前范围暂无洞察">{data => <>

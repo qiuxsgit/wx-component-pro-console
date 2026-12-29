@@ -9,7 +9,7 @@ export function analyticsAccess(workspace: WorkspaceDetail) {
 }
 
 export type Kind = 'mp' | 'oa'
-export type Scope = { tid: string; project_id: string; appid: string; days: number; end: string; revision: number; kind?: Kind; scope?: 'ads' }
+export type Scope = { tid: string; project_id: string; appid: string; days: number; end: string; revision: number; kind?: Kind; scope?: 'ads' | 'publisher' }
 export type Params = Record<string, number | string | undefined>
 export type Value = number | null | undefined
 export interface Point {
@@ -49,7 +49,8 @@ export interface Report {
 
 export function analyticsPath(scope: Scope, endpoint: string, params?: Params): ApiPath {
   const { tid, project_id, appid, days, end, kind } = scope
-  const period = endpoint.startsWith('ads/settlement-totals/') ? {} : { days, end }
+  const period = endpoint.startsWith('ads/settlement-totals/') || endpoint === 'ads/inventory' ? {} : { days, end }
+  if (scope.scope === 'publisher') endpoint = endpoint.replace(/^ads\//, 'publisher/')
   const query = new URLSearchParams()
   const scopeName = endpoint.startsWith('sync') ? scope.scope : undefined
   for (const [key, value] of Object.entries({ project_id, appid, ...period, kind, scope: scopeName, ...params })) {

@@ -61,15 +61,15 @@ it.each([
 ] as const)('权限独立控制页签和请求 %j', async (permissions, access, revenue) => {
   await mount([...permissions])
   expect(document.body.textContent?.includes('工作空间总览')).toBe(access)
-  expect(document.body.textContent?.includes('广告收益')).toBe(revenue)
+  expect(document.body.textContent?.includes('自营广告收益')).toBe(revenue)
   expect(paths().some(p => p.startsWith('metrics/mp'))).toBe(access)
   if (!access && revenue) {
-    expect(paths().every(p => p.startsWith('ads/') || p === 'sync/status')).toBe(true)
-    expect(urls().find(u => u.pathname.endsWith('/sync/status'))?.searchParams.get('scope')).toBe('ads')
+    expect(paths().every(p => p.startsWith('publisher/') || p === 'sync/status')).toBe(true)
+    expect(urls().find(u => u.pathname.endsWith('/sync/status'))?.searchParams.get('scope')).toBe('publisher')
     await click('查看全部')
-    expect(paths()).toContain('ads/insights')
+    expect(paths()).toContain('publisher/insights')
     expect(paths()).not.toContain('insights')
-  } else expect(paths().some(p => p.startsWith('ads/'))).toBe(false)
+  } else expect(paths().some(p => p.startsWith('publisher/'))).toBe(false)
 })
 
 it('切换指标仅刷新趋势，进入单账号取消旧请求，忽略迟到结果', async () => {
@@ -95,16 +95,16 @@ it('切换指标仅刷新趋势，进入单账号取消旧请求，忽略迟到�
 it('访问权限撤销后收益明细关闭，重新读取纯收益结果', async () => {
   send.mockImplementation(async () => reply({ items: [{ appid:'wx1', name:'收益账号' }] }))
   await mount([mp, ads])
-  await click('广告收益')
+  await click('自营广告收益')
   await click('收益账号')
-  expect(paths()).toContain('ads/efficiency')
+  expect(paths()).toContain('publisher/efficiency')
   send.mockClear()
   await mount([ads])
   expect(document.querySelector('[role=dialog]')).toBeNull()
-  expect(paths()).toContain('ads/insights')
+  expect(paths()).toContain('publisher/insights')
   await click('收益账号')
-  expect(paths()).toContain('ads/accounts/wx1')
-  expect(paths()).not.toContain('ads/efficiency')
+  expect(paths()).toContain('publisher/accounts/wx1')
+  expect(paths()).not.toContain('publisher/efficiency')
   expect(document.body.textContent).not.toContain('人均收入')
 })
 
@@ -123,7 +123,7 @@ it('账号结算累计卡不传日期，单位待核实的金额保留提示，�
   expect(document.body.textContent).toContain('待核实')
   expect(document.body.textContent).not.toContain('¥')
   await click('查看明细')
-  expect(paths().at(-1)).toBe('ads/settlements/0909')
+  expect(paths().at(-1)).toBe('publisher/settlements/0909')
   expect(urls().at(-1)?.searchParams.get('appid')).toBe('wx1')
 })
 
@@ -219,7 +219,7 @@ it('在结算页调整天数只刷新账期和同步概况', async () => {
   await act(async () => Array.from(document.querySelectorAll('label')).find(n => n.textContent === '结算记录')!.click())
   send.mockClear()
   await select(1, '30')
-  expect(paths().sort()).toEqual(['ads/settlements', 'sync/status'])
+  expect(paths().sort()).toEqual(['publisher/settlements', 'sync/status'])
   expect(urls().every(u => u.searchParams.get('days') === '30')).toBe(true)
 })
 
@@ -251,17 +251,17 @@ async function workspace() {
     if (url === '/api/v1/tenants/10') return respond({ ...space, permissions: member.permissions })
     if (url === '/api/v1/tenants/10/authorizers') return respond({ items: member.rows })
     if (url.includes('/analytics/')) {
-      if (url.includes('/tenants/11/') || !member.permissions.length || member.denied || (url.includes('/ads/') && !member.permissions.includes(ads)))
+      if (url.includes('/tenants/11/') || !member.permissions.length || member.denied || (url.includes('/publisher/') && !member.permissions.includes(ads)))
         return Response.json({ code: 403, subCode: 40301, message: '没有权限' })
-      if (url.includes('/ads/accounts/') && !member.rows.length) return Response.json({ code: 404, subCode: 40401, message: '资源不存在' })
-      if (url.includes('/ads/contributions')) return reply({ items: [{ name: '账号甲', appid: 'wx1', values: { income: 124 } }] })
+      if (url.includes('/publisher/accounts/') && !member.rows.length) return Response.json({ code: 404, subCode: 40401, message: '资源不存在' })
+      if (url.includes('/publisher/contributions')) return reply({ items: [{ name: '账号甲', appid: 'wx1', values: { income: 124 } }] })
       return reply({ value: 111 })
     }
     return new Promise(() => {})
   })
   const router = createMemoryRouter([{ path: '*', element: <WorkspaceApplication /> }], { initialEntries: ['/tenants/10/analytics'] })
   await act(async () => root.render(<RouterProvider router={router} />))
-  await click('广告收益')
+  await click('自营广告收益')
   send.mockClear()
   return member
 }
@@ -271,14 +271,14 @@ const reviews = () => send.mock.calls.filter(([url]) => url === '/api/v1/tenants
 it('工作台按信封撤销广告展示，合并并发失败，隔离其他空间', async () => {
   const member = await workspace()
   expect(document.body.textContent).toContain('¥124.00')
-  await act(async () => { await expect(api('/tenants/11/analytics/ads/metrics/income')).rejects.toMatchObject({ code: 403 }) })
+  await act(async () => { await expect(api('/tenants/11/analytics/publisher/metrics/income')).rejects.toMatchObject({ code: 403 }) })
   expect(reviews()).toBe(0)
   member.permissions = [mp]
   await click('账号甲')
   expect(reviews()).toBe(1)
   expect(document.querySelector('[role=dialog]')).toBeNull()
   expect(document.body.textContent).not.toContain('¥124.00')
-  expect(document.body.textContent).not.toContain('广告收益')
+  expect(document.body.textContent).not.toContain('自营广告收益')
   member.permissions = []
   await act(async () => { await expect(api('/tenants/10/analytics/trend')).rejects.toMatchObject({ code: 403 }) })
   expect(reviews()).toBe(2)
@@ -301,7 +301,7 @@ it.each(['focus', 'refresh'])('在 %s 时重读权限，即便广告接口正常
   else await click('刷新')
   expect(reviews()).toBe(1)
   await click('账号甲')
-  expect(paths()).not.toContain('ads/efficiency')
+  expect(paths()).not.toContain('publisher/efficiency')
   expect(document.body.textContent).not.toContain('访问效率')
 })
 
@@ -335,4 +335,33 @@ it('同步完成重读洞察时不再保留上一版弹窗标题与描述', asyn
     expect(document.body.textContent).not.toContain('访问量增加')
     expect(document.querySelector('[role=dialog]')).toBeNull()
   } finally { vi.useRealTimers() }
+})
+
+it('自营入口始终独立于代运营开关，广告位清单单独读取', async () => {
+  await mount([ads])
+  expect(document.body.textContent).not.toContain('代运营收益')
+  expect(paths()).toContain('publisher/metrics/income')
+  expect(paths()).not.toContain('publisher/inventory')
+  await act(async () => Array.from(document.querySelectorAll('label')).find(n => n.textContent === '广告位清单')!.click())
+  expect(paths()).toContain('publisher/inventory')
+  send.mockClear()
+  await act(async () => Array.from(document.querySelectorAll('label')).find(n => n.textContent === '每日明细')!.click())
+  expect(paths()).toEqual(['publisher/daily'])
+  send.mockClear()
+  await act(async () => root.render(<Analytics showAgencyAds workspace={{tenant_id:'10',role:'user',permissions:[ads],name:'空间',status:1}} accounts={accounts} projects={[]} />))
+  await click('代运营收益')
+  expect(paths()).toContain('ads/metrics/income')
+  expect(paths()).not.toContain('ads/inventory')
+  expect(document.body.textContent).not.toContain('广告位清单')
+  expect(document.body.textContent).toContain('广告分账收入')
+  send.mockClear()
+  await mount([ads])
+  expect(document.body.textContent).not.toContain('代运营收益')
+  expect(paths()).toContain('publisher/metrics/income')
+})
+
+it('无可见账号时看板不显示权限不足或不完整',async()=>{
+  send.mockImplementation(async () => reply({state:'empty',total:0,covered:0}))
+  await mount([ads])
+  expect(document.body.textContent).not.toMatch(/0\/0|未签约|不完整|部分完成/)
 })
