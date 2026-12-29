@@ -167,8 +167,8 @@ export function ReturnPage({ id, callback }: { id: string; callback?: Authorizat
 type Rows = { items: WeChatAccount[] }
 interface Props { workspace: WorkspaceDetail }
 
-export function useWeChatAccounts(id: string | null) {
-  const [data, refresh] = useRequest<Rows>(id === null ? null : `${workspacePath(id)}/authorizers`, { keepData: true })
+export function useWeChatAccounts(id: string | null, revision = 0) {
+  const [data, refresh] = useRequest<Rows>(id === null ? null : `${workspacePath(id)}/authorizers`, { keepData: true, revision })
   useEffect(() => {
     if (id === null) return
     return watchAuthorization(id, refresh)

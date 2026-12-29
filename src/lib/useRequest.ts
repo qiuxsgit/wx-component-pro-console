@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type ApiPath } from './api'
 
-type Result<T> = { status: 'loading' } | { status: 'success'; data: T } | { status: 'error'; error: unknown }
+type Result<T> = { status: 'loading' } | { status: 'success'; data: T; refreshing?: boolean } | { status: 'error'; error: unknown }
 
 export function useRequest<T>(path: ApiPath | null, { keepData = false, revision = 0 } = {}): [Result<T>, () => void] {
   const [version, setVersion] = useState(0)
@@ -21,8 +21,9 @@ export function useRequest<T>(path: ApiPath | null, { keepData = false, revision
     return () => controller.abort()
   }, [path, version, revision])
 
-  const current = loaded?.path === path && (
-    (loaded.version === version && loaded.revision === revision) || (keepData && loaded.result.status === 'success')
-  )
-  return [current ? loaded.result : { status: 'loading' }, retry]
+  if (loaded?.path === path) {
+    if (loaded.version === version && loaded.revision === revision) return [loaded.result, retry]
+    if (keepData && loaded.result.status === 'success') return [{ ...loaded.result, refreshing: true }, retry]
+  }
+  return [{ status: 'loading' }, retry]
 }

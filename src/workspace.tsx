@@ -1,7 +1,8 @@
 import { Alert, App, Button, Dropdown, Menu, Modal } from 'antd'
-import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, CheckOutlined, DownOutlined, MenuFoldOutlined, MenuUnfoldOutlined, RightOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, BarChartOutlined, CheckOutlined, DownOutlined, MenuFoldOutlined, MenuUnfoldOutlined, RightOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
+import { analyticsAccess } from './lib/analytics'
 import { AccountNavigation } from './AccountNavigation'
 import { projectsPath, type Project } from './lib/projects'
 import { ProjectHeading, ProjectNavigation } from './pages/projects/ProjectNavigation'
@@ -27,6 +28,7 @@ import { Team } from './pages/Team'
 import { WorkspaceSettings } from './pages/WorkspaceSettings'
 import { AccountIdentity, Brand, FollowWeChat, Loading, NotificationTrigger, RequestError, useBrand, WeChatAccountHeading } from './ui'
 
+const Analytics = lazy(() => import('./pages/analytics/Analytics').then(module => ({ default: module.Analytics })))
 const Projects = lazy(() => import('./pages/projects/Projects').then(module => ({ default: module.Projects })))
 const ProjectDialog = lazy(() => import('./pages/projects/Projects').then(module => ({ default: module.ProjectDialog })))
 const profileRoute = 'settings/profile'
@@ -205,8 +207,12 @@ function WorkspaceRoute(props: WorkspaceProps) {
 function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, onSelect, onCreate, onInvitationAccepted, onLogout, onNicknameChange, onReauthenticate, reload }: WorkspaceProps & { tid: string }) {
   const { wechat } = useBrand()
   const { message } = App.useApp()
-  const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid))
-  const [accounts, refreshAccounts] = useWeChatAccounts(detail.status === 'success' ? tid : null)
+  const [scopeRevision, setScopeRevision] = useState(0)
+  const [analyticsBlocked, setAnalyticsBlocked] = useState(false)
+  const lastDenied = useRef('')
+  const analyticsActive = !!useMatch('/tenants/:tid/analytics')
+  const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid), { keepData: analyticsActive, revision: scopeRevision })
+  const [accounts, refreshAccounts] = useWeChatAccounts(detail.status === 'success' ? tid : null, scopeRevision)
   const [checkedApps] = useState(() => new Set<string>())
   const [authorization, setAuthorization] = useState<WeChatAccount | null | undefined>()
   const location = useLocation()
@@ -225,10 +231,11 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const can = (key: string) => detail.status === 'success' && detail.data.permissions.includes(key)
   const canAuthorize = can('authorizer.authorize')
   const owner = detail.status === 'success' && detail.data.role === 'owner'
+  const readAnalytics = detail.status === 'success' && analyticsAccess(detail.data).visible
   const readMaterials = owner || can('mp.material.view')
   const readProjects = owner || can('project.read')
   const canOpenProjects = readProjects || can('project.create')
-  const [projects, reloadProjects] = useRequest<{ items: Project[] }>(readProjects ? projectsPath(tid) : null, { keepData: true })
+  const [projects, reloadProjects] = useRequest<{ items: Project[] }>(readProjects ? projectsPath(tid) : null, { keepData: true, revision: scopeRevision })
   const projectMatch = useMatch('/tenants/:tid/projects/:pid')
   const selectedProject = projects.status === 'success' && projects.data.items.find(p => p.id === projectMatch?.params.pid)
   const accountRows = accounts.status === 'success' ? accounts.data.items : []
@@ -246,7 +253,38 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const route = location.pathname.slice(base.length + 1).replace(/\/$/, '')
   const profileActive = route === profileRoute
   const active = profileActive ? profileRoute : route.split('/')[0] || 'workbench'
-  const label = ({workbench: '工作台', team: '团队', projects: '项目', 'filing-materials': '认证与备案资料库', notifications: '通知中心',
+  const checking = !!(detail.status === 'success' && detail.refreshing || accounts.status === 'success' && accounts.refreshing ||
+    readProjects && projects.status === 'success' && projects.refreshing)
+  function reviewAnalytics() {
+    lastDenied.current = ''
+    setAnalyticsBlocked(false)
+    setScopeRevision(n => n + 1)
+  }
+  useEffect(() => {
+    if (!analyticsActive || checking || detail.status !== 'success' || accounts.status !== 'success') return
+    const access = analyticsAccess(detail.data)
+    const rows = accounts.data.items
+    let pending = false
+    function denied(event: Event) {
+      if (pending || (event as CustomEvent<string>).detail !== tid) return
+      pending = true
+      // Retry once for this scope. An unchanged scope that still fails needs an explicit retry.
+      const scope = JSON.stringify([access, rows.map(a => [a.appid, a.auth_status]),
+        projects.status === 'success' && projects.data.items.map(p => [p.id, p.appids])])
+      if (lastDenied.current === scope) setAnalyticsBlocked(true)
+      else {
+        lastDenied.current = scope
+        setScopeRevision(n => n + 1)
+      }
+    }
+    window.addEventListener('workspace-analytics-forbidden', denied)
+    window.addEventListener('focus', reviewAnalytics)
+    return () => {
+      window.removeEventListener('workspace-analytics-forbidden', denied)
+      window.removeEventListener('focus', reviewAnalytics)
+    }
+  }, [analyticsActive, checking, detail, accounts, projects, tid])
+  const label = ({workbench: '工作台', analytics: '数据分析', team: '团队', projects: '项目', 'filing-materials': '认证与备案资料库', notifications: '通知中心',
     [profileRoute]: '个人设置', authorizers: '微信账号'} as Record<string,string>)[active] ?? names.find(([key]) => key === active)?.[1]
   const changed = () => { refresh(); reload() }
   const accountRemoved = () => { refreshAccounts(); void navigate(workspaceHome(tid), { replace: true }) }
@@ -309,6 +347,9 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
       <Link className="workspace-home-link" to={workspaceHome(tid)} aria-current={active === 'workbench' ? 'page' : undefined}>
         <AppstoreOutlined aria-hidden />工作台
       </Link>
+      {readAnalytics && <Link className="workspace-home-link" to={`${base}/analytics`} aria-current={active === 'analytics' ? 'page' : undefined}>
+        <BarChartOutlined aria-hidden />数据分析
+      </Link>}
       <Link className="workspace-home-link" to={`${base}/team`} aria-current={active === 'team' ? 'page' : undefined}>
         <TeamOutlined aria-hidden />团队
       </Link>
@@ -340,6 +381,12 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route index element={<Navigate to={`${base}/workbench`} replace />} />
         <Route path="workbench" element={<Workbench workspace={detail.data} account={account}
           projects={projects} reloadProjects={reloadProjects} onCreate={newProject} accounts={accounts} retry={refreshAccounts} onAuthorize={setAuthorization} />} />
+        <Route path="analytics" element={readAnalytics ? <Suspense fallback={<Loading />}>
+          {accounts.status === 'loading' ? <Loading /> : accounts.status === 'error' ? <RequestError error={accounts.error} retry={refreshAccounts} /> :
+            analyticsBlocked ? <Alert type="warning" title="当前分析范围不可用" action={<Button onClick={reviewAnalytics}>重新核验权限</Button>} /> :
+            <Analytics workspace={detail.data} accounts={accountRows} projects={projects.status === 'success' ? projects.data.items : []}
+              checking={checking} review={reviewAnalytics} scopeRevision={scopeRevision} />}
+        </Suspense> : <Alert type="warning" showIcon title="你没有查看数据分析的权限" />} />
         <Route path="authorizers" element={<Navigate to={workspaceHome(tid)} replace />} />
         <Route path="filing-materials" element={readMaterials
           ? <MPMaterials key={tid} tid={tid} accounts={accountRows} manage={owner || can('mp.filing.manage')} />

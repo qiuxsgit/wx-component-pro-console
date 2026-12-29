@@ -23,7 +23,7 @@ function workspaceRequest(path: ApiPath, { body, ...options }: Options = {}) {
   const form = body instanceof FormData
   if (body !== undefined && !form) headers.set('Content-Type', 'application/json')
   const privacy = path.endsWith('/privacy') || path.endsWith('/privacy/file')
-  if ((privacy || path.includes('/filing') || path.includes('/open-account/') || path.includes('/open-accounts/') || path.includes('/projects') || path.includes('/mcp-tokens') || path.includes('/mcp-confirmations/') || path.includes('/access-keys') || path.includes('/content/') || path.includes('/menu/') || path.includes('/auto-reply') || path.includes('/categories/') || path.includes('/basic-info/')) && options.method && options.method !== 'GET') headers.set('X-Workspace-Request', '1')
+  if ((privacy || path.includes('/analytics/') || path.includes('/filing') || path.includes('/open-account/') || path.includes('/open-accounts/') || path.includes('/projects') || path.includes('/mcp-tokens') || path.includes('/mcp-confirmations/') || path.includes('/access-keys') || path.includes('/content/') || path.includes('/menu/') || path.includes('/auto-reply') || path.includes('/categories/') || path.includes('/basic-info/')) && options.method && options.method !== 'GET') headers.set('X-Workspace-Request', '1')
   return fetch(`/api/v1${path}`, {
     ...options,
     credentials: 'same-origin',
@@ -33,7 +33,17 @@ function workspaceRequest(path: ApiPath, { body, ...options }: Options = {}) {
 }
 
 export async function api<T>(path: ApiPath, options?: Options): Promise<T> {
-  return readEnvelope<T>(await workspaceRequest(path, options))
+  const response = await workspaceRequest(path, options)
+  try {
+    return await readEnvelope<T>(response)
+  } catch (error) {
+    const id = path.match(/^\/tenants\/(\d+)\/analytics\//)?.[1]
+    if (id && !options?.signal?.aborted && typeof window !== 'undefined' && error instanceof ApiError &&
+      (error.code === 403 || error.subCode === 40301 || error.subCode === 40401)) {
+      window.dispatchEvent(new CustomEvent('workspace-analytics-forbidden', { detail: id }))
+    }
+    throw error
+  }
 }
 
 export async function postEventStream(path: ApiPath, body: object, signal: AbortSignal, onEvent: (value: unknown) => void, headers?: HeadersInit) {

@@ -124,6 +124,10 @@ const categories: { title: string; icon: React.ReactNode; groups: Record<string,
     开放接口: [['oa.access_key.manage', '访问密钥', '管理公众号开放接口访问密钥。']],
   } },
   { title: '小程序管理', icon: <AppstoreOutlined />, groups: {
+    数据分析: [
+      ['mp.analytics.view', '查看小程序访问分析', '查看访问趋势、来源、留存、页面表现和用户画像。'],
+      ['mp.ad_revenue.view', '查看小程序广告收益', '查看流量主收益、广告位表现与结算记录。可独立授权。'],
+    ],
     小程序管理: [
       ['mp.code.commit', '提交代码', '向小程序提交模板代码。'],
       ['mp.filing.manage', '办理认证与备案', '填写申请、上传证明、发起核验和提交。查看或复用原件需另行授权。'],
