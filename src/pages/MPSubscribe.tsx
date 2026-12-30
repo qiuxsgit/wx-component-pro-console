@@ -140,7 +140,9 @@ function useWrite() {
     setError('')
     try { await write() }
     catch (cause) {
-      if (!(cause instanceof ApiError) || cause.subCode === 50203 || !cause.subCode && (cause.code >= 500 || cause.code < 400)) {
+      const rejected = cause instanceof ApiError && Number.isInteger(cause.code) && cause.code >= 400 && cause.code < 600 &&
+        cause.subCode !== 50203 && (cause.code < 500 || (typeof cause.subCode === 'number' && Math.floor(cause.subCode / 100) === cause.code))
+      if (!rejected) {
         setUnknown(true)
       } else {
         locked.current = false
@@ -250,7 +252,7 @@ function TestSend({ path, appid, item, close }: EditorProps) {
       touser: recipient.trim(), template_id: item.template_id, miniprogram_state: version, lang: 'zh_CN',
       page: target || undefined, data: Object.fromEntries(fields.map(({ key }) => [key, { value: values[key] }])),
     })
-    if (!result.accepted) throw new Error()
+    if (result.accepted !== true) throw new Error()
     setAccepted(true)
   }
   if (unknown || accepted) return <Modal {...modal} width={480} title="测试发送" onCancel={close} footer={<Button onClick={close}>关闭</Button>}>

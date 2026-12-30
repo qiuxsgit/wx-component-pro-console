@@ -113,7 +113,11 @@ it('按顺序添加 2 至 5 个关键词，校验场景，回读失败保留 ID 
   expect(button('刷新我的模板')).toBeTruthy()
 })
 
-it('单个收件人、枚举、确认和未知结果不重发，切换账号清空', async () => {
+it.each([
+  ['明确结果未知', () => Response.json({ code: 502, subCode: 50203 })],
+  ['HTTP 502 缺少业务码', () => Response.json({}, { status: 502 })],
+  ['accepted 为字符串', () => ok({ accepted: 'false' })],
+] as const)('%s 时不重发或误报受理，切换账号清空', async (_, response) => {
   await render()
   await click('测试发送')
   await input('接收人 OpenID', 'oA')
@@ -121,7 +125,7 @@ it('单个收件人、枚举、确认和未知结果不重发，切换账号清�
   await choose('phrase2', '候补')
   await click('预览确认')
   expect(document.querySelector('[role=dialog]')!.textContent).toContain('oA')
-  request.mockResolvedValueOnce(Response.json({ code: 502, subCode: 50203 }))
+  request.mockResolvedValueOnce(response())
   const send = button('确认发送')!
   await act(async () => { send.click(); send.click() })
   expect(writes()).toHaveLength(1)
@@ -129,6 +133,7 @@ it('单个收件人、枚举、确认和未知结果不重发，切换账号清�
   expect(url).toBe('/api/v1/tenants/7/authorizers/wxA/subscribe-messages/test-send')
   expect(new Headers(init.headers).get('X-Workspace-Request')).toBe('1')
   expect(JSON.parse(String(init.body))).toEqual({ template_id: item.template_id, touser: 'oA', miniprogram_state: 'formal', lang: 'zh_CN', data: { thing1: { value: '会场' }, phrase2: { value: '候补' } } })
+  expect(document.body.textContent).not.toContain('微信已受理')
   expect(document.body.textContent).toContain('结果未知')
   expect(button('确认发送')).toBeUndefined()
   await render('wxB')
