@@ -153,8 +153,12 @@ export function needsTokenAccounts(grants: string[]) {
   return grants.some(grant => grant.startsWith('oa.') || grant.startsWith('mp.') || grant.startsWith('account.') || grant === 'project.link')
 }
 
+export function needsTokenProjects(grants: string[]) {
+  return grants.includes('project.read') || grants.includes('analytics.project_filter')
+}
+
 export function saveToken(tid: string, { name, grants, appids, all_appids, all, project_ids }: TokenFields, token?: Versioned) {
-  const projects = grants.includes('project.read')
+  const projects = needsTokenProjects(grants)
   const accounts = needsTokenAccounts(grants)
   const path = tokensPath(tid)
   return api<{ id: string; secret?: string }>(token ? `${path}/${token.id}` : path, {

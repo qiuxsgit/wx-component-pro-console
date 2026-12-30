@@ -3,13 +3,16 @@ import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Space, Tabl
 import { focusFormError } from '../../lib/accountForms'
 import { api, errorText } from '../../lib/api'
 import { wechatType, type WeChatAccount } from '../../lib/model'
-import { needsTokenAccounts, projectsPath, saveToken, tokensPath, type Project, type ProjectToken, type TokenFields } from '../../lib/projects'
+import { needsTokenAccounts, needsTokenProjects, projectsPath, saveToken, tokensPath, type Project, type ProjectToken, type TokenFields } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { RequestError, useBrand } from '../../ui'
 
 type Action = { kind: 'issue' } | { kind: 'edit' | 'revoke'; token: ProjectToken }
 type Tools = Record<string, string[]>
 const titles = { issue: '签发令牌', edit: '编辑授权', revoke: '吊销令牌' }
+const analytics = {
+  'mp.analytics': '小程序数据分析', 'oa.workspace_analytics': '公众号数据分析', 'mp.ad_revenue': '广告收益查询',
+}
 const groups = {
   工作空间: {
     'team.invite': '邀请成员', 'workspace.read': '工作空间与本人权限', 'team.read': '成员与角色', 'credits.read': '点数与流水', 'logs.read': '操作日志',
@@ -20,6 +23,9 @@ const groups = {
   },
   微信账号: {
     'account.read': '账号、权限与事件转发', 'account.refresh': '同步微信资料', 'account.dispatch': '更新事件转发',
+  },
+  统计查询: {
+    ...analytics, 'analytics.project_filter': '按项目筛选统计数据',
   },
   小程序: {
     'mp.read': '版本、审核与配置', 'mp.qrcode': '获取体验二维码', 'mp.commit': '上传体验版', 'mp.audit': '提交审核',
@@ -50,7 +56,8 @@ const prerequisites: Record<string, string[]> = {
   'oa.jobs': ['oa.records', 'oa.publish', 'oa.wechat'], 'oa.mass_jobs': ['oa.records', 'oa.mass', 'oa.wechat'],
 }
 
-function missingPrerequisite(grants: string[]) {
+function missingPrerequisite(grants: string[], hasAnalytics: boolean) {
+  if (grants.includes('analytics.project_filter') && !hasAnalytics) return '按项目筛选统计数据需至少勾选一项统计查询。'
   const required = grants.flatMap(key => key.startsWith('project.') && key !== 'project.create' ? ['project.read'] : prerequisites[key] ?? [])
   const missing = Array.from(new Set(required.filter(key => !grants.includes(key))))
   if (missing.length) return '请先勾选' + missing.map(key => `「${labels[key]}」`).join('、')
@@ -66,7 +73,8 @@ function TokenDialog({ tid, action, projects, accounts, actions, close, saved }:
   const token = action.kind === 'issue' ? undefined : action.token
   const revoke = action.kind === 'revoke'
   const grants: string[] = Form.useWatch('grants', form) ?? token?.grants ?? []
-  const prerequisite = missingPrerequisite(grants)
+  const hasAnalytics = Object.keys(analytics).some(key => grants.includes(key))
+  const prerequisite = missingPrerequisite(grants, hasAnalytics)
   const tools = prerequisite ? [] : Array.from(new Set(grants.flatMap(grant => actions[grant] ?? [])))
     .filter(tool => tool !== 'import_wechat_draft' || grants.includes('oa.wechat'))
   const accountOptions = accounts.map(account => ({
@@ -93,6 +101,9 @@ function TokenDialog({ tid, action, projects, accounts, actions, close, saved }:
     onCancel={() => !busy && close()} onOk={() => form.submit()}>
     <Form className="mcp-token-form" layout="vertical" form={form} disabled={busy} onFinish={save}
       initialValues={{ grants: [], all: false, all_appids: false, project_ids: [], ...token, appids: token?.appids ?? [] }}
+      onValuesChange={({ grants }) => {
+        if (grants && !needsTokenProjects(grants)) form.setFieldsValue({ all: false, project_ids: [] })
+      }}
       onFinishFailed={({ errorFields }) => focusFormError(form, errorFields[0].name)}>
       {revoke ? <p>吊销「{token?.name}」后，使用此令牌的所有客户端都将立即失去访问权限。此操作无法撤销。</p> : <>
         <Form.Item name="name" label="令牌名称" rules={[{ required: true, whitespace: true, message: '请输入令牌名称' }]}>
@@ -110,8 +121,12 @@ function TokenDialog({ tid, action, projects, accounts, actions, close, saved }:
             })}
           </Checkbox.Group>
         </Form.Item>
-        {grants.includes('project.read') && <>
-          <Form.Item name="all" label="项目范围">
+        {needsTokenProjects(grants) && <>
+          <Form.Item name="all" label="项目范围" extra={grants.includes('analytics.project_filter') && (
+            grants.includes('project.read')
+              ? <Typography.Text type="warning">统计筛选与资料读取共用项目范围。扩大项目范围也会扩大资料读取范围。</Typography.Text>
+              : '可查看项目名称、编号和项目内已授权的微信账号，无法读取项目档案和文件。'
+          )}>
             <Radio.Group options={[{ value: false, label: '指定项目' }, { value: true, label: '全部可访问项目（含未来新增）' }]} />
           </Form.Item>
           <Form.Item noStyle shouldUpdate={(before, after) => before.all !== after.all}>
@@ -124,7 +139,9 @@ function TokenDialog({ tid, action, projects, accounts, actions, close, saved }:
         </>}
         {needsTokenAccounts(grants) && <>
           <Form.Item name="all_appids" label="微信账号范围"
-            extra="所选账号共用这枚令牌的功能权限，实际可用操作还受账号类型和本人权限限制。">
+            extra={hasAnalytics
+              ? '不指定项目时，可查询所有已授权微信账号的统计数据。要限制可查账号，请选择「指定微信账号」。'
+              : '所选账号共用这枚令牌的功能权限，实际可用操作还受账号类型和本人权限限制。'}>
             <Radio.Group options={[
               { value: false, label: '指定微信账号' },
               { value: true, label: '全部可访问微信账号（含未来新增）' },
@@ -139,7 +156,7 @@ function TokenDialog({ tid, action, projects, accounts, actions, close, saved }:
           </Form.Item>
         </>}
         <div className="mcp-tool-preview">
-          {prerequisite ? '请补齐读取权限后核对工具列表。' : tools.length ? <>
+          {prerequisite ? '请补齐所需授权后核对工具列表。' : tools.length ? <>
             <strong>预计授权 {tools.length} 个工具</strong>
             <div>{tools.map(tool => <Typography.Text code key={tool}>{tool}</Typography.Text>)}</div>
           </> : <strong>未授权任何工具，客户端连接后将看到空列表。</strong>}

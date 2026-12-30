@@ -8,6 +8,11 @@ import { api } from '../../lib/api'
 vi.mock('../../lib/api', async original => ({ ...await original<typeof import('../../lib/api')>(), api: vi.fn() }))
 
 const actions = {
+  'mp.analytics': ['get_mp_analytics', 'get_analytics_sync_status'],
+  'oa.workspace_analytics': ['get_oa_analytics', 'get_analytics_sync_status'],
+  'mp.ad_revenue': ['get_ad_revenue', 'get_analytics_sync_status'],
+  'analytics.project_filter': ['get_analytics_sync_status'],
+  'oa.analytics': ['get_analytics_report'],
   'mp.commit': ['commit_mp_code', 'get_mcp_operation_result'], 'mp.release': ['release_mp_version', 'get_mcp_operation_result'], 'project.create': ['create_project'], 'project.link': ['set_project_authorizers'],
   'oa.insert': ['insert_article_image'], 'oa.image': ['create_image_job'], 'oa.menu_publish': ['publish_menu'],
   'oa.reply_edit': ['update_auto_reply'], 'oa.publish': ['publish_article'], 'oa.mass': ['mass_send'],
@@ -130,6 +135,49 @@ it('多个需要确认的操作只预览一次结果查询工具', async () => {
   await click(checkbox('mp.commit'))
   await click(checkbox('mp.release'))
   expect(modal().textContent?.match(/get_mcp_operation_result/g)).toHaveLength(1)
+})
+
+it('项目筛选必须搭配新统计权限，多个统计域只预览一次同步状态', async () => {
+  await open({ ...token, grants: ['mp.read', 'oa.analytics', 'project.read'], appids: [account.appid] })
+  await click(button('编辑授权'))
+  for (const label of ['小程序数据分析', '公众号数据分析', '广告收益查询', '按项目筛选统计数据']) {
+    expect(modal().textContent).toContain(label)
+  }
+  await click(checkbox('analytics.project_filter'))
+  expect(button('保存').disabled).toBe(true)
+  expect(modal().textContent).toContain('至少勾选一项统计查询')
+  for (const grant of ['mp.analytics', 'oa.workspace_analytics', 'mp.ad_revenue']) {
+    await click(checkbox(grant))
+    expect(button('保存').disabled).toBe(false)
+    await click(checkbox(grant))
+    expect(button('保存').disabled).toBe(true)
+  }
+  await click(checkbox('mp.analytics'))
+  await click(checkbox('oa.workspace_analytics'))
+  expect(modal().textContent?.match(/get_analytics_sync_status/g)).toHaveLength(1)
+  expect(modal().textContent).toContain('get_analytics_report')
+  expect(modal().textContent).toContain('get_oa_analytics')
+})
+
+it('切换项目筛选和资料读取时保留项目，两项都取消才清空范围', async () => {
+  await open({ ...token, grants: ['oa.workspace_analytics', 'analytics.project_filter'], appids: [account.appid] })
+  await click(button('编辑授权'))
+  expect(modal().textContent).toContain(project.name)
+  expect(modal().textContent).not.toContain('list_projects')
+  expect(modal().textContent).toContain('不指定项目时')
+  await click(checkbox('project.read'))
+  expect(modal().textContent).toContain('扩大项目范围也会扩大资料读取范围')
+  await click(checkbox('analytics.project_filter'))
+  expect(modal().textContent).toContain(project.name)
+  await click(checkbox('analytics.project_filter'))
+  await click(checkbox('project.read'))
+  expect(modal().textContent).toContain(project.name)
+  await click(checkbox('analytics.project_filter'))
+  expect(modal().textContent).not.toContain(project.name)
+  await click(button('保存'))
+  expect(api).toHaveBeenCalledWith('/tenants/12/mcp-tokens/7', { method: 'PUT', body: {
+    name: token.name, grants: ['oa.workspace_analytics'], appids: [account.appid], all_appids: false, project_ids: [], all: false, version: 2,
+  } })
 })
 
 it('仅创建项目无需授权读取已有项目', async () => {

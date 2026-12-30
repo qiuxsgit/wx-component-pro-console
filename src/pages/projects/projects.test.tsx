@@ -437,6 +437,20 @@ it.each([{ grants: ['oa.read', 'oa.edit'] }, { grants: ['account.read'] }, { gra
   }))
 })
 
+it.each([
+  { grants: ['mp.analytics', 'analytics.project_filter'], all: false, ids: [pid] },
+  { grants: ['mp.ad_revenue', 'analytics.project_filter'], all: true, ids: [] },
+  { grants: ['oa.workspace_analytics', 'analytics.project_filter', 'project.read'], all: false, ids: [pid] },
+  { grants: ['oa.workspace_analytics', 'project.read'], all: false, ids: [pid] },
+  { grants: ['mp.analytics'], all: false, ids: [] },
+])('统计查询授权 $grants 按项目筛选与资料读取共用项目范围', async ({ grants, all, ids }) => {
+  const fetcher = mockApi({ id: '3' })
+  await saveToken('12', { name: '统计', grants, appids: ['wx_a'], all, project_ids: [pid] })
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/mcp-tokens', expect.objectContaining({
+    body: JSON.stringify({ name: '统计', grants, appids: ['wx_a'], all_appids: false, all, project_ids: ids }),
+  }))
+})
+
 it('个人令牌深链直接进入令牌页签', () => {
   const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/tenants/12/settings/profile?tab=tokens']}>
     <PersonalSettings workspace={workspace} account={{ account_id: '1', phone: '13800138026', has_password: true }}
