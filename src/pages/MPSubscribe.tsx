@@ -140,8 +140,8 @@ function useWrite() {
     setError('')
     try { await write() }
     catch (cause) {
-      const rejected = cause instanceof ApiError && Number.isInteger(cause.code) && cause.code >= 400 && cause.code < 600 &&
-        cause.subCode !== 50203 && (cause.code < 500 || (typeof cause.subCode === 'number' && Math.floor(cause.subCode / 100) === cause.code))
+      const rejected = cause instanceof ApiError && cause.subCode !== 50203 &&
+        ([400, 401, 403, 404, 413, 429].includes(cause.code) || (cause.code === 502 && cause.subCode === 50200))
       if (!rejected) {
         setUnknown(true)
       } else {

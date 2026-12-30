@@ -21,5 +21,5 @@ export function parseTemplateFields(content: string) {
 }
 
 export function postSubscription<T>(path: ApiPath, body: object) {
-  return api<T>(path, { method: 'POST', body, headers: { 'X-Workspace-Request': '1' } })
+  return api<T>(path, { method: 'POST', redirect: 'error', body, headers: { 'X-Workspace-Request': '1' } })
 }

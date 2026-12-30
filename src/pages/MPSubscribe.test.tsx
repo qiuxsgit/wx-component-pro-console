@@ -109,11 +109,14 @@ it('按顺序添加 2 至 5 个关键词，校验场景，回读失败保留 ID 
   expect(writes()).toHaveLength(1)
   expect(JSON.parse(String(writes()[0][1].body))).toEqual({ tid: '123', kid_list: [2, 1, 4, 3], scene_desc: '123456789012345' })
   expect(document.querySelector('[role=dialog] .ant-typography')?.textContent).toContain('new_ID')
+  expect(writes()[0][1].redirect).toBe('error')
   expect(button('添加模板')).toBeUndefined()
   expect(button('刷新我的模板')).toBeTruthy()
 })
 
 it.each([
+  ['408 请求超时', () => Response.json({ code: 408, subCode: 40800 }, { status: 408 })],
+  ['504 网关超时', () => Response.json({ code: 504, subCode: 50400 }, { status: 504 })],
   ['明确结果未知', () => Response.json({ code: 502, subCode: 50203 })],
   ['HTTP 502 缺少业务码', () => Response.json({}, { status: 502 })],
   ['accepted 为字符串', () => ok({ accepted: 'false' })],
