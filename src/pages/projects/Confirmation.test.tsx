@@ -121,11 +121,13 @@ it.each(['patch_key_bindings', 'update_key_policy'])('核对 %s 变更、拒绝�
     ? { key_id: '9007199254740993', version: 4, remove: [{ policy_code: 'Stop', appids: ['wx_a'] }], add: [] }
     : { code: 'Stop', version: 3, name: '新策略', document: { Version: '1', Statement: [{ Effect: 'Deny', Action: ['mp:Code2Session'] }] } }
   const impact = { preview_version: 'internal-version', confirmation_required: true, keys: [
-    { id: '9007199254740993', name: '订单服务', version: 4, accounts: [{ appid: 'wx_a', allowed: ['mp:MessageTarget'],
-      denied_by: { 'mp:Code2Session': ['NoLogin'] }, unavailable: [], added: ['mp:MessageTarget'], removed: [], restored: ['mp:MessageTarget'] }] },
+    { id: '9007199254740993', name: '订单服务', version: 4, accounts: [{ appid: 'wx_a', allowed: [],
+      denied_by: { 'mp:Code2Session': ['NoLogin'] }, unavailable: ['mp:MessageTarget'], added: ['mp:MessageTarget'], removed: [], restored: ['mp:MessageTarget'] }] },
   ] }
   const { writes } = await open(tool, false, undefined, { change, impact })
   for (const label of ['Stop', '订单服务', 'wx_a', '恢复 mp:MessageTarget', '来自 NoLogin']) expect(dialog().textContent).toContain(label)
+  expect(dialog().textContent).not.toContain('立即')
+  expect(dialog().textContent).toContain('暂不可用 mp:MessageTarget')
   expect(dialog().textContent).not.toContain('internal-version')
   expect(writes()).toEqual([])
   await act(async () => button('确认执行').click())

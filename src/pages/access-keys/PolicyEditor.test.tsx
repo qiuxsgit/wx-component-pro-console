@@ -138,6 +138,7 @@ it('预览列出恢复和拒绝来源，确认携带原版本，冲突不丢失�
   await click('保存')
   expect(request).toHaveBeenCalledTimes(1)
   expect(document.body.textContent).toContain('订单服务')
+  expect(document.body.textContent).not.toContain('立即按新策略授权')
   expect(document.body.textContent).toContain('恢复')
   expect(document.body.textContent).toContain('Block')
   await click('确认保存')

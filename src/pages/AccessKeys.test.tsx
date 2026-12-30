@@ -302,12 +302,16 @@ it('吊销前明确风险，取消不提交，确认调用原吊销接口', asyn
 
 it('新增取令牌权限需明确风险，取消确认不写入', async () => {
   const impact = preview(true)
-  impact.keys[0].accounts[0].added = ['wechat:GetAccessToken']
-  impact.keys[0].accounts[0].restored = []
+  Object.assign(impact.keys[0].accounts[0], {
+    allowed: [], added: ['wechat:GetAccessToken'], unavailable: ['wechat:GetAccessToken'], restored: [],
+  })
   const { writes } = await open({ impact: () => ok(impact) })
   await click('编辑')
   await click('保存')
   expect(dialog()?.textContent).toContain('获得微信令牌后')
+  expect(dialog()?.textContent).not.toContain('立即生效')
+  expect(dialog()?.textContent).toContain('新增 wechat:GetAccessToken')
+  expect(dialog()?.textContent).toContain('暂不可用 wechat:GetAccessToken')
   await click('取消')
   await click('取消')
   expect(writes).toEqual([])

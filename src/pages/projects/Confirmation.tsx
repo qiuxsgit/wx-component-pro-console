@@ -17,8 +17,8 @@ type Preview = {
 }
 
 const operations: Record<string, [string, string]> = {
-  patch_key_bindings: ['变更密钥绑定', '变更立即生效。请核对新增或恢复的权限和账号范围。'],
-  update_key_policy: ['变更权限策略', '所有绑定此策略的密钥将立即使用新策略。已签发的微信令牌在到期前仍可能有效。'],
+  patch_key_bindings: ['变更密钥绑定', '请核对新增或恢复的权限和账号范围。'],
+  update_key_policy: ['变更权限策略', '变更将影响所有绑定此策略的密钥。已签发的微信令牌在到期前仍可能有效。'],
   set_project_authorizers: ['关联微信账号', '仅替换令牌范围内的项目关联。未列出的授权范围内账号将解除关联，范围外账号保持不变。'],
   assign_project_members: ['分配项目成员', '将替换项目成员名单。未列出的普通成员会失去对该项目的访问权限。'],
   refresh_authorizer_profile: ['同步微信资料', '将使用微信返回的最新资料和权限集更新工作空间内的账号信息。'],

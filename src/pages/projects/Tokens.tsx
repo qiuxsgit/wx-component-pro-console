@@ -80,7 +80,10 @@ function TokenDialog({ tid, action, projects, accounts, actions, canManageKeys, 
   const revoke = action.kind === 'revoke'
   const grants: string[] = Form.useWatch('grants', form) ?? token?.grants ?? []
   const hasAnalytics = Object.keys(analytics).some(key => grants.includes(key))
-  const prerequisite = missingPrerequisite(grants, hasAnalytics)
+  const canGrant = (key: string) => actions[key]?.length && (!key.startsWith('key.') || canManageKeys)
+  const prerequisite = grants.some(key => key.startsWith('key.') && !canGrant(key))
+    ? '当前无法授予密钥操作权限，请先取消相关勾选。'
+    : missingPrerequisite(grants, hasAnalytics)
   const tools = prerequisite ? [] : Array.from(new Set(grants.flatMap(grant => actions[grant] ?? [])))
     .filter(tool => tool !== 'import_wechat_draft' || grants.includes('oa.wechat'))
   const accountOptions = accounts.map(account => ({
@@ -119,8 +122,7 @@ function TokenDialog({ tid, action, projects, accounts, actions, canManageKeys, 
           help={prerequisite ?? '微信稿导入还需读取微信草稿。提交审核时开启自动发布还需授权设置自动发布。'}>
           <Checkbox.Group className="mcp-grants">
             {Object.entries(groups).map(([group, items]) => {
-              const options = Object.entries(items).filter(([key]) => actions[key]?.length &&
-                (!key.startsWith('key.') || canManageKeys || grants.includes(key)))
+              const options = Object.entries(items).filter(([key]) => canGrant(key) || key.startsWith('key.') && grants.includes(key))
               return options.length > 0 && <section key={group}>
                 <strong>{group}</strong>
                 <div>{options.map(([key, label]) => <Checkbox key={key} value={key}>{label}</Checkbox>)}</div>

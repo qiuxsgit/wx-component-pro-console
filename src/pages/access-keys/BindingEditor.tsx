@@ -232,8 +232,8 @@ export function BindingEditor({ tid, mode, row, catalog, accounts, bindings, onC
       onCancel={() => { if (!busy) { setDetail(undefined); setPending(undefined) } }} styles={{ body: { maxHeight: '65vh', overflow: 'auto' } }}
       footer={pending ? undefined : <Button onClick={() => setDetail(undefined)}>关闭</Button>}
       onOk={() => pending && void save(pending)} cancelText="取消" okText="确认保存" confirmLoading={busy}>
-      {pending && <p>以下权限将立即生效。{full.keys.some(k => k.accounts.some(a => a.added.includes('wechat:GetAccessToken'))) &&
-        '获得微信令牌后，服务可直接调用账号已授权的微信接口。'}</p>}
+      {pending && full.keys.some(k => k.accounts.some(a => a.added.includes('wechat:GetAccessToken'))) &&
+        <p>获得微信令牌后，服务可直接调用账号已授权的微信接口。</p>}
       <ImpactTable items={full.keys} actions={catalog.actions} names={names} />
     </Modal>}
   </>

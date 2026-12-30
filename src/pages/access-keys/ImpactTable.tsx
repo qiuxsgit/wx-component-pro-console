@@ -11,7 +11,7 @@ export function ImpactTable({ items, actions, names, compact }: {
     <div>{row.allowed.length ? '允许 ' + row.allowed.map(label).join('、') : '无可用权限'}</div>
     {Object.entries(row.denied_by).map(([code, from]) => <div key={code}><Typography.Text type="danger">
       拒绝 {label(code)}（来自 {from.join('、')}）</Typography.Text></div>)}
-    {!!row.unavailable.length && <Typography.Text type="secondary">不可用 {row.unavailable.map(label).join('、')}</Typography.Text>}
+    {!!row.unavailable.length && <Typography.Text type="secondary">暂不可用 {row.unavailable.map(label).join('、')}</Typography.Text>}
   </>
   if (compact) return rows.map(row => <div className="key-effective" key={row.key}>
     <span>{[names?.get(row.appid), row.appid].filter(Boolean).join(' · ')}</span><div>{result(row)}</div>
@@ -20,15 +20,15 @@ export function ImpactTable({ items, actions, names, compact }: {
     { title: '序号', width: 56, render: (_, __, index) => index + 1 },
     { title: '密钥', dataIndex: 'name' },
     { title: '微信账号', render: (_, row) => <>{names?.get(row.appid)}<div>{row.appid}</div></> },
-    { title: '权限变化', render: (_, row) => {
+    { title: '授权变化', render: (_, row) => {
       const added = row.added.filter(code => !row.restored.includes(code))
       return <>
         {!!row.restored.length && <div>恢复 {row.restored.map(label).join('、')}</div>}
         {!!added.length && <div>新增 {added.map(label).join('、')}</div>}
         {!!row.removed.length && <div>移除 {row.removed.map(label).join('、')}</div>}
-        {!row.added.length && !row.removed.length && '生效权限不变'}
+        {!row.added.length && !row.removed.length && '授权不变'}
       </>
     } },
-    { title: '生效结果', render: (_, row) => result(row) },
+    { title: '变更后状态', render: (_, row) => result(row) },
   ]} />
 }

@@ -70,7 +70,10 @@ it('微信账号组提供仅管理员可授予的开放平台注册和绑定权�
   try {
     await act(async () => root.render(<MemoryRouter><Team workspace={{ ...workspace, role: 'owner' }} section="roles" /></MemoryRouter>))
     await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('工作空间与团队'))!.click())
-    expect(container.textContent).toContain('权限策略和各策略绑定的微信账号')
+    const keyOption = container.querySelector('.role-options > div')!
+    expect(keyOption.querySelector('label')?.textContent).toContain('管理访问密钥、策略与账号绑定')
+    expect(keyOption.textContent).toContain('仅管理员及以上')
+    expect(keyOption.querySelector('p')).toBeNull()
     expect(container.querySelector<HTMLInputElement>('.role-options input')!.disabled).toBe(true)
     await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('微信账号'))!.click())
     expect(container.textContent).toContain('注册和绑定开放平台账号')

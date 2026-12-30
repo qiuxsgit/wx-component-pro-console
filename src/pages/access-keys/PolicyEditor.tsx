@@ -150,7 +150,7 @@ function PolicyForm({ tid, catalog, policy, copy, onCopy, onClose, onSaved }: Pr
     </Modal>
     {pending && <Modal open centered width={920} title="确认策略变更" cancelText="取消" okText="确认保存" confirmLoading={busy}
       styles={{ body: { maxHeight: '65vh', overflow: 'auto' } }} onCancel={() => !busy && setPending(undefined)} onOk={() => run(() => commit(pending))}>
-      <p>保存后，以下密钥立即按新策略授权。已有微信令牌在到期前仍可能有效。</p>
+      <p>变更将影响所有绑定此策略的密钥。已签发的微信令牌在到期前仍可能有效。</p>
       <ImpactTable items={pending.impact.keys} actions={catalog.actions} />
     </Modal>}
   </>

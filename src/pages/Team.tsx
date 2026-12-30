@@ -74,12 +74,12 @@ export function TeamDialog({ action, path, owner, close, done }: { action: Actio
 }
 
 type Permission = { key: string; name: string; ceiling: Role }
-type Option = [key: string, label: string, description: string]
+type Option = [key: string, label: string, description?: string]
 const categories: { title: string; icon: React.ReactNode; groups: Record<string, Option[]> }[] = [
   { title: '工作空间与团队', icon: <TeamOutlined />, groups: {
     工作空间: [
       ['tenant.update', '工作空间资料', '修改工作空间资料。'],
-      ['access_key.manage', '访问密钥管理', '管理工作空间访问密钥、权限策略和各策略绑定的微信账号。'],
+      ['access_key.manage', '管理访问密钥、策略与账号绑定'],
       ['oplog.view', '操作日志', '查看工作空间的操作日志。'],
     ],
     团队管理: [
@@ -231,7 +231,7 @@ function RolePanel({ path, owner, onChanged }: { path: ApiPath; owner: boolean; 
                 <b>{name}</b>
                 {locked ? <small>仅管理员及以上</small> : added.includes(key) ? <Tag color="success">将授予</Tag> : removed.includes(key) && <Tag color="warning">将收回</Tag>}
               </Checkbox>
-              <p>{description}</p>
+              {description && <p>{description}</p>}
               {key === 'oa.mass.send' && has(key) && !has('oa.fans.view') && <Typography.Text type="warning">指定粉丝群发还需要「粉丝查看」。</Typography.Text>}
             </div>
           })}</div>

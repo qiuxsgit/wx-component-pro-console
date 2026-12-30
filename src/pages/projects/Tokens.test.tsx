@@ -28,13 +28,13 @@ const token = { id: '7', name: '我的令牌', grants: ['project.read', 'project
   appids: [] as string[], project_ids: [project.id], all: false, version: 2, created_at: '2026-12-20' }
 let dispose: () => void
 
-async function open(item: typeof token & { all_appids?: boolean } = token, canManageKeys = true) {
+async function open(item: typeof token & { all_appids?: boolean } = token, canManageKeys = true, available: Record<string, string[]> = actions) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }))
   const style = window.getComputedStyle
   vi.stubGlobal('getComputedStyle', (element: Element) => style(element))
-  vi.mocked(api).mockImplementation(async url => url.endsWith('mcp-tokens') ? { items: [item], actions } : { items: [project] })
+  vi.mocked(api).mockImplementation(async url => url.endsWith('mcp-tokens') ? { items: [item], actions: available } : { items: [project] })
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   dispose = () => { act(() => root.unmount()); host.remove() }
@@ -245,10 +245,15 @@ it.each(['key.policy', 'key.bind'])('旧令牌不扩权，%s 必须授权查询�
   } })
 })
 
-it('失去管理权后不提供新授权，仍可核对及移除原授权', async () => {
-  await open({ ...token, grants: ['key.read'], project_ids: [], appids: [account.appid] }, false)
+it.each(['失去管理权', '兼容期'])('%s 不提供新授权，仍可核对及移除原授权', async state => {
+  const enabled = state !== '兼容期'
+  const available = enabled ? actions : Object.fromEntries(Object.entries(actions).filter(([key]) => !key.startsWith('key.')))
+  await open({ ...token, grants: ['key.read'], project_ids: [], appids: [account.appid] }, state !== '失去管理权', available)
   await click(button('编辑授权'))
   expect(checkbox('key.read').checked).toBe(true)
+  expect(checkbox('account.read')).not.toBeNull()
+  expect(modal().textContent).toContain('请先取消')
+  expect(button('保存').disabled).toBe(true)
   expect(checkbox('key.policy')).toBeNull()
   expect(checkbox('key.bind')).toBeNull()
   await click(checkbox('key.read'))
