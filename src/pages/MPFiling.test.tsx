@@ -132,6 +132,14 @@ it('材料指引：备案负责人变更时更新对应授权书要求', async (
   expect(materialText('小程序负责人授权书')).toContain('必传')
   expect(materialText('主体负责人授权书')).toContain('按需提供')
 })
+it('材料指引：代办个人备案时说明居住证所属人', async () => {
+  overview.wechat.principal_type = 0
+  overview.current!.kind = draft.kind = 'icp'
+  draft.refs = {}
+  await open()
+  await click('继续填写')
+  expect(materialText('居住证')).toContain('备案主体本人的有效居住证')
+})
 it('材料指引：二合一分开说明审批文件和地区补件', async () => {
   overview.current!.kind = draft.kind = 'combined'
   draft.step = 3
@@ -141,6 +149,7 @@ it('材料指引：二合一分开说明审批文件和地区补件', async () =
   expect(materialText('前置审批文件')).toMatch(/必传.*审批号/)
   await click('展开')
   expect(materialText('承诺视频')).toMatch(/按需提供.*录制.*MP4/)
+  expect(materialText('手持证件照')).toContain('小程序负责人手持本人证件')
 })
 it('授权失效时只提示重新授权，避免查询或写入', async () => {
   await open(0)
