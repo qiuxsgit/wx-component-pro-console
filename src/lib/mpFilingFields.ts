@@ -106,9 +106,10 @@ export function profileFields(slot: string, f: CombinedData, refs: Refs, dict?: 
 }
 
 
-function leaves(tree: Identity[], path = ''): { value: string; label: string }[] {
-  return tree.flatMap(node => node.node_list?.length ? leaves(node.node_list, path + node.name + ' / ') : [
-    { value: node.name, label: path + node.name + (node.leaf_info?.requirement ? ' · ' + node.leaf_info.requirement : '') },
+export function identityOptions(tree: Identity[], path = ''): { value: string; label: string; requirement?: string }[] {
+  return tree.flatMap(node => node.node_list?.length ? identityOptions(node.node_list, path + node.name + ' / ') : [
+    { value: node.name, requirement: node.leaf_info?.requirement,
+      label: path + node.name + (node.leaf_info?.requirement ? ' · ' + node.leaf_info.requirement : '') },
   ])
 }
 export function authFields(step: number, f: CombinedData, dict: Partial<Dictionaries>, wx: Wechat, rename: boolean): Field[] {
@@ -132,7 +133,7 @@ export function authFields(step: number, f: CombinedData, dict: Partial<Dictiona
   }), field(tax, 'desc', '发票备注', { optional: true }))
   if (inv?.vat) fields.push(field(inv.vat, 'enterprise_address', '企业地址'), field(inv.vat, 'enterprise_phone', '企业电话'),
     field(inv.vat, 'bank_name', '开户行', { optional: true }), field(inv.vat, 'bank_account', '银行账号', { optional: true }))
-  if (personal) fields.push(field(auth, 'auth_identification', '个人认证身份', { optional: true, choices: leaves(dict.identities ?? []) }))
+  if (personal) fields.push(field(auth, 'auth_identification', '个人认证身份', { optional: true, choices: identityOptions(dict.identities ?? []) }))
   return fields
 }
 export function appFields(f: CombinedData, dict: Partial<Dictionaries>) {

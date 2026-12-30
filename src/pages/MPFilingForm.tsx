@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, Modal, Select, Space, Steps, Tag, Typography }
 import { ArrowLeftOutlined, ArrowRightOutlined, FolderOpenOutlined, PlusOutlined } from '@ant-design/icons'
 import { api, ApiError, errorText, type ApiPath } from '../lib/api'
 import { clearLegalPersonRefs, combinedCustomerType, hintStep, invoices, kinds, label, materialQuery, missingStep, profiles, requiresAuthorization, stamp, states, type Category, type Dictionaries, type Draft, type Overview, type Progress } from '../lib/mpFiling'
-import { appFields, authFields, profileFields, type Field } from '../lib/mpFilingFields'
+import { appFields, authFields, identityOptions, profileFields, type Field } from '../lib/mpFilingFields'
 import { useRequest } from '../lib/useRequest'
 import { Loading, RequestError } from '../ui'
 import { Fields, firstError, useDictionaries } from './MPFilingFields'
@@ -12,6 +12,29 @@ import { useFilingDraft } from './useFilingDraft'
 
 type Props = { path: ApiPath; tid: string; appid: string; overview: Overview; initial: Draft; exit: (message?: string) => void }
 const actionTitles: Record<string, string> = { verify: '发起管理员核验', submit: '确认提交', refill: '确认补件并重提' }
+
+const materialHints: Record<string, string> = {
+  account_supplemental: '名称检测命中关键词时，需提供名称使用依据，如商标注册证或授权书。',
+  license: '上传与主体名称一致的有效证照，如营业执照。请确保证照完整、文字清晰。',
+  subject_front: '上传主体负责人的证件正面，姓名和证件号码应与所填信息一致。',
+  subject_back: '上传同一位主体负责人的证件反面，确保证件边角完整、文字清晰。',
+  applet_front: '上传小程序负责人的证件正面，姓名和证件号码应与所填信息一致。',
+  applet_back: '上传同一位小程序负责人的证件反面，确保证件边角完整、文字清晰。',
+  subject_authorization: '主体负责人不是法定代表人时，需上传单位授权其办理备案的授权书。',
+  applet_authorization: '小程序负责人不是法定代表人时，需上传单位授权其办理备案的授权书。',
+  approval: '上传与所选审批类型和所填审批号相符的批复文件或许可证。',
+  residence_permit: '备案地要求提供居住证明时，上传本人有效的居住证。',
+  holding_photo: '按备案地或审核意见要求上传本人手持证件的照片，人脸与证件均需清晰。',
+  commitment_letter: '按备案地要求填写承诺书，上传签署后的完整文件。',
+  business_name_change_letter: '企业更名且需说明名称变化时，上传列明原名称和现名称的更名函。',
+  party_building_confirmation_letter: '备案地要求提供党建确认函时，上传按当地要求填写的确认函。',
+  promise_video: '按备案地或审核意见指定的内容录制承诺视频。',
+  authenticity_responsibility_letter: '按备案地要求填写真实性责任书，上传签署后的完整文件。',
+  authenticity_commitment_letter: '按备案地要求填写真实性承诺书，上传签署后的完整文件。',
+  website_construction_proposal: '按备案地要求上传说明建设目的和服务内容的网站建设方案书。',
+  subject_other_materials: '按审核意见上传与备案主体有关的补充文件。',
+  applets_other_materials: '按审核意见上传与小程序服务内容有关的补充文件。',
+}
 
 function Review({ path, appid, draft, submit, busy, go, subjects }: {
   subjects?: Dictionaries['subjects']; path: ApiPath; appid: string; draft: Draft; submit: (action: string) => void; busy: boolean; go: (step: number) => void
@@ -136,9 +159,27 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
       {fields(profileFields(slot, f, refs, dict, wx, kind), slot)}
     </div>
   }
-  function file(slot: string, invalid = required.has(slot) && !refs[slot]) {
+  function materialHint(purpose: string) {
+    if (purpose === 'qualification_other') {
+      if (draft.state === 'refill') return '请按审核意见补充主体资质，未要求补充此项时可跳过。'
+      if (personal && !filing) return '微信未要求补充资质时，可直接点击「下一步」。无需在此上传身份证。'
+      return '如微信要求补充主体资质，请上传对应的证明文件。没有额外要求可跳过此项。'
+    }
+    if (purpose === 'auth_ident_material') {
+      const identity = authData.auth_identification
+      if (!identity) return '选择「个人认证身份」后需提供对应证明。未选择时可跳过。'
+      const option = identityOptions(dict.identities ?? []).find(o => o.value === identity)
+      return option?.requirement || `请上传能证明「${identity}」身份的材料。`
+    }
+    return materialHints[purpose]
+  }
+  function file(slot: string, invalid = required.has(slot) && !refs[slot], first = true) {
+    const purpose = slot.split(':')[0]
+    const status = required.has(slot) || required.has(purpose) ? '必传'
+      : purpose === 'qualification_other' && draft.state !== 'refill' ? '选填' : '按需提供'
     return <div key={slot} data-invalid={invalid}>
       <FileSlot slot={slot} bound={!!refs[slot]} invalid={validate && invalid} combined={kind === 'combined'}
+        guidance={first ? { status, hint: materialHint(purpose) } : undefined}
         onUpload={file => attach(slot, file)} onPick={view ? () => pick(slot) : undefined}
         onRemove={() => void update({ remove: [slot] })} />
     </div>
@@ -148,7 +189,7 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
     let index = 0
     while (refs[purpose + ':' + index]) index++
     if (index < 10 || purpose === 'account_supplemental') slots.push(purpose + ':' + index)
-    return slots.map(slot => file(slot, required.has(purpose) && !proof(purpose)))
+    return slots.map((slot, i) => file(slot, required.has(purpose) && !proof(purpose), i === 0))
   }
   function approval(index: number) {
     const item = approvals[index]
@@ -235,7 +276,7 @@ export function MPFilingForm({ path, appid, tid, overview, initial, exit }: Prop
               {(['subject', 'applet'] as const).map(prefix => <div key={prefix}>
                 {profile(prefix + '_principal')}
                 {file(prefix + '_front')}{file(prefix + '_back')}
-                {!personal && <><p className="subtle">负责人非法定代表人时需提供授权书。</p>{file(prefix + '_authorization')}</>}
+                {!personal && file(prefix + '_authorization')}
               </div>)}
             </>}
           </div>}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Checkbox, Input, Modal, Select, Space, Table, Tabs, Typography } from 'antd'
+import { Alert, Button, Checkbox, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
 import { ArrowLeftOutlined, CloudUploadOutlined, FileDoneOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, directUpload, errorText, type ApiPath, type UploadForm } from '../lib/api'
@@ -28,7 +28,8 @@ export async function upload(path: ApiPath, slot: string, file: File, draft?: Dr
   return api<Material>(`${path}/upload-confirm`, { method: 'POST', signal, body: { ...target, key, ticket: form.ticket } })
 }
 
-export function FileSlot({ slot, bound, onUpload, onPick, onRemove, invalid, combined }: {
+export function FileSlot({ slot, bound, onUpload, onPick, onRemove, invalid, combined, guidance }: {
+  guidance?: { status: string; hint: string }
   slot: string; bound?: boolean; onUpload: (file: File) => Promise<void>; onPick?: () => void; onRemove?: () => void; invalid?: boolean; combined?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -52,6 +53,8 @@ export function FileSlot({ slot, bound, onUpload, onPick, onRemove, invalid, com
     onDrop={e => { e.preventDefault(); void send(e.dataTransfer.files[0]) }}>
     <div className="filing-icon">{bound ? <FileDoneOutlined /> : <CloudUploadOutlined />}</div>
     <div className="filing-slot-label"><strong>{label(slot)}</strong>
+      {guidance && <> <Tag color={guidance.status === '必传' ? 'processing' : undefined}>{guidance.status}</Tag>
+        <div>{guidance.hint}</div></>}
       <div className="subtle" role="status">{busy ? '正在上传并保存到资料库…' : bound ? '已入库 · 已关联材料' : '拖到这里或选择文件 · ' + tip}</div>
       {(error || invalid) && <Typography.Text type="danger" role="alert">{error || '请提供这份材料'}</Typography.Text>}
     </div>

@@ -7,6 +7,8 @@ import { AccountDetail } from './Accounts'
 import { clearSubject, emptyForm, editPerson, type Draft, type Overview } from '../lib/mpFiling'
 
 const options: Record<string, unknown[]> = {
+  identities: [{ name: '职业', node_list: [{ name: '测试职业', leaf_info: { requirement: '请提供测试执业证书' } }] }],
+  approvals: [{ type: 1, name: '示例行业' }, { type: 2, name: '以上都不涉及' }],
   subjects: [{ type: 4, name: '企业' }, { type: 17, name: '个体工商户' }],
   certificates: [{ type: 8, name: '测试证照', subject_type: 17 }],
   districts: [{ code: 10, name: '测试省', sub_list: [{ code: 11, name: '测试市', sub_list: [{ code: 12, name: '测试区' }] }] }],
@@ -70,6 +72,76 @@ async function type(el: HTMLInputElement, value: string) {
     el.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
+function materialText(label: string, index = 0) {
+  return container.querySelectorAll(`input[type=file][aria-label="${label}"]`)[index]?.closest('.filing-slot')?.textContent
+}
+it('材料指引：个人年审无补充资质时可跳过上传', async () => {
+  overview.wechat.principal_type = 0
+  overview.current!.kind = draft.kind = 'annual'
+  draft.refs = {}
+  draft.form = emptyForm('annual', overview.wechat)
+  await open()
+  await click('继续填写')
+  expect(materialText('其他资质证明')).toContain('选填')
+  expect(materialText('其他资质证明')).toContain('可直接点击「下一步」')
+  await click('下一步')
+  expect(container.querySelector('input[aria-label="电子邮箱"]')).not.toBeNull()
+})
+it('材料指引：年审补件时按审核意见提供证明，不直接建议跳过', async () => {
+  overview.wechat.principal_type = 0
+  overview.current!.kind = draft.kind = 'annual'
+  overview.current!.state = draft.state = 'refill'
+  draft.refs = {}
+  draft.form = emptyForm('annual', overview.wechat)
+  await open()
+  await click('修改并重提')
+  expect(materialText('其他资质证明')).toMatch(/按需提供.*审核意见/)
+  expect(materialText('其他资质证明')).not.toContain('直接点击')
+})
+it('材料指引：企业首次认证区分已关联的必传证照与选填资质', async () => {
+  await open()
+  await click('继续填写')
+  expect(materialText('主体证照（营业执照等）')).toMatch(/必传.*已入库 · 已关联材料/)
+  expect(materialText('其他资质证明')).toContain('选填')
+  expect(materialText('其他资质证明')).not.toContain('直接点击')
+})
+it.each([false, true])('材料指引：个人认证身份已选择 %s，按微信要求提示一次', async selected => {
+  overview.wechat.principal_type = 0
+  draft.step = 3
+  draft.form = emptyForm('auth', overview.wechat)
+  if (selected) {
+    draft.form.auth_data.auth_identification = '测试职业'
+    draft.refs = { 'auth_ident_material:2': 'proof' }
+  }
+  await open()
+  await click('继续填写')
+  expect(materialText('命名证明')).toMatch(/按需提供.*关键词/)
+  if (selected) {
+    expect(materialText('认证身份证明')).toMatch(/必传.*请提供测试执业证书/)
+    expect(materialText('认证身份证明', 1)).not.toMatch(/必传|请提供测试执业证书/)
+  } else expect(materialText('认证身份证明')).toMatch(/按需提供.*个人认证身份/)
+})
+it('材料指引：备案负责人变更时更新对应授权书要求', async () => {
+  overview.current!.kind = draft.kind = 'icp'
+  draft.step = 2
+  await open()
+  await click('继续填写')
+  expect(materialText('主体负责人证件正面')).toContain('必传')
+  expect(materialText('主体负责人授权书')).toMatch(/按需提供.*负责人不是法定代表人时/)
+  await type(container.querySelectorAll<HTMLInputElement>('input[aria-label="姓名"]')[1], '乙')
+  expect(materialText('小程序负责人授权书')).toContain('必传')
+  expect(materialText('主体负责人授权书')).toContain('按需提供')
+})
+it('材料指引：二合一分开说明审批文件和地区补件', async () => {
+  overview.current!.kind = draft.kind = 'combined'
+  draft.step = 3
+  draft.form.icp_applets.base_info.nrlx_details = [{ type: 1 }]
+  await open()
+  await click('继续填写')
+  expect(materialText('前置审批文件')).toMatch(/必传.*审批号/)
+  await click('展开')
+  expect(materialText('承诺视频')).toMatch(/按需提供.*录制.*MP4/)
+})
 it('授权失效时只提示重新授权，避免查询或写入', async () => {
   await open(0)
   expect(container.textContent).toContain('重新授权')
