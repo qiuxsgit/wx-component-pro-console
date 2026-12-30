@@ -9,6 +9,7 @@ import { parseDocument, policiesPath, policyPath, previewKeys, serializeDocument
 import { ScriptEditor, type ScriptHandle } from './ScriptEditor'
 import { PermissionTree } from './PermissionTree'
 import { ImpactTable } from './ImpactTable'
+import { useDialogTrigger } from './useDialogTrigger'
 
 type Props = {
   tid: string; catalog: PolicyCatalog; policy?: KeyPolicy; copy?: boolean
@@ -36,6 +37,7 @@ function PolicyForm({ tid, catalog, policy, copy, onCopy, onClose, onSaved }: Pr
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<Pending>()
+  const trigger = useDialogTrigger(!!pending)
   const active = rules[index]
   function choose(i: number) {
     setIndex(i)
@@ -96,7 +98,7 @@ function PolicyForm({ tid, catalog, policy, copy, onCopy, onClose, onSaved }: Pr
   const disabled = busy || !!pending
   return <>
     <Modal open centered width="clamp(920px, 78vw, 1120px)" title={readOnly ? '查看策略' : editing ? '编辑策略' : '创建策略'}
-      onCancel={() => !disabled && onClose()} onOk={() => form.submit()} okText={editing ? '保存' : '创建策略'} cancelText="取消"
+      onCancel={() => !disabled && onClose()} onOk={trigger(() => form.submit())} okText={editing ? '保存' : '创建策略'} cancelText="取消"
       confirmLoading={busy && !pending} okButtonProps={{ disabled }} keyboard={!disabled}
       footer={readOnly ? <Button type="primary" onClick={onCopy}>复制为自定义策略</Button> : undefined}>
       <div className="key-policy-editor" inert={disabled}>

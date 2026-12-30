@@ -19,6 +19,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 const key = { name: '商城', id: '9007199254740993', access_key: 'ak_sample', appids: ['wx1', 'wx2'], expires_at: null, revoked_at: null, version: 1 }
@@ -239,6 +240,7 @@ it('迟到预览和非法脚本不展示旧权限，迁移策略不可增绑', a
 
 it('指定时间切换到永不过期再切回时保留本地时间，编辑成功只发完整绑定', async () => {
   const { writes } = await open()
+  const edit = [...document.querySelectorAll('button')].find(b => b.textContent.replace(/\s/g, '') === '编辑')
   await click('编辑')
   await click('指定过期时间')
   const local = '2099-06-01T12:00:01'
@@ -250,6 +252,7 @@ it('指定时间切换到永不过期再切回时保留本地时间，编辑成�
   expect(writes).toEqual([{ url: base + '/' + key.id, method: 'PUT', body: {
     name: '商城', version: 1, bindings, expires_at: new Date(local).toISOString(), preview_version: 'normal-version',
   } }])
+  expect(document.activeElement === edit).toBe(true)
 })
 
 it('预览失败可单独重试，完整预览保留未追加的既有账号', async () => {
@@ -307,5 +310,30 @@ it('新增取令牌权限需明确风险，取消确认不写入', async () => {
   expect(dialog()?.textContent).toContain('获得微信令牌后')
   await click('取消')
   await click('取消')
+  expect(writes).toEqual([])
+})
+
+it.each(['生效权限', '保存', '创建策略'])('Esc 逐层关闭%s与绑定编辑器，焦点依次回到各层触发按钮', async label => {
+  // rc-util 在 test 模式为所有弹窗返回同一个 ID，无法区分 Esc 所在层。
+  vi.stubEnv('NODE_ENV', 'development')
+  const { writes } = await open({ impact: () => ok(preview(true)) })
+  const button = (text: string) => [...(dialog() ?? document).querySelectorAll('button')].find(b => b.textContent.replace(/\s/g, '') === text)!
+  const escape = () => act(async () => {
+    const inside = dialog()!.querySelector('button')!
+    inside.focus()
+    inside.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  const edit = button('编辑')
+  await act(async () => { edit.focus(); edit.click() })
+  await waitPreview()
+  const trigger = button(label)
+  await act(async () => { trigger.focus(); trigger.click() })
+  expect(document.querySelectorAll('[role=dialog]')).toHaveLength(2)
+  await escape()
+  expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1)
+  expect(document.activeElement === trigger).toBe(true)
+  await escape()
+  expect(dialog()).toBeUndefined()
+  expect(document.activeElement === edit).toBe(true)
   expect(writes).toEqual([])
 })

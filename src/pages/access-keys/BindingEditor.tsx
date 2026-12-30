@@ -12,6 +12,7 @@ import { BindingChoices } from './BindingChoices'
 import { ImpactTable } from './ImpactTable'
 import { PolicyEditor } from './PolicyEditor'
 import { ScriptEditor, type ScriptHandle } from './ScriptEditor'
+import { useDialogTrigger } from './useDialogTrigger'
 
 export type BindingDraft = { bindings: KeyBinding[] } & (
   { mode: 'create'; row?: never } | { mode: 'edit' | 'append'; row: PolicyKey }
@@ -165,13 +166,14 @@ export function BindingEditor({ tid, mode, row, catalog, accounts, bindings, onC
     } finally { setBusy(false) }
   }
   const full = pending?.impact ?? detail
+  const trigger = useDialogTrigger(creating || !!full)
   return <>
     <Modal open centered width="clamp(920px, 78vw, 1120px)" title={titles[mode]} keyboard={!disabled}
-      onCancel={() => !disabled && onClose(!!created.length)} onOk={() => !disabled && form.submit()}
+      onCancel={() => !disabled && onClose(!!created.length)} onOk={trigger(() => !disabled && form.submit())}
       okText={submit[mode]} cancelText="取消" okButtonProps={{ disabled }} confirmLoading={busy && !pending}
       footer={buttons => <div className="key-bind-footer">
         {preview.error ? <Button type="link" disabled={disabled} onClick={() => { setError(''); preview.retry() }}>重试预览</Button> :
-          <Button type="link" disabled={disabled || !preview.impact} onClick={() => setDetail(preview.impact)}>生效权限</Button>}
+          <Button type="link" disabled={disabled || !preview.impact} onClick={trigger(() => setDetail(preview.impact))}>生效权限</Button>}
         <div className="key-bind-status" aria-live="polite">
           {error || preview.error ? <Typography.Text type="danger">{error || preview.error}</Typography.Text> :
             <Space>{!!denied && <Typography.Text type="danger">{denied} 个账号含拒绝</Typography.Text>}
@@ -203,7 +205,7 @@ export function BindingEditor({ tid, mode, row, catalog, accounts, bindings, onC
               onClick={() => { if (text === undefined) { setText(serializeBindings(bindings)); setError('') } }}>脚本</Button>
           </Space.Compact>
           {mode === 'append' ? <Space><strong>{row.name}</strong>已绑定 {row.bindings.length} 条策略</Space> :
-            <Space>{row?.access_key}<Button type="link" icon={<PlusOutlined />} onClick={() => { if (visual()) setCreating(true) }}>创建策略</Button></Space>}
+            <Space>{row?.access_key}<Button type="link" icon={<PlusOutlined />} onClick={trigger(() => { if (visual()) setCreating(true) })}>创建策略</Button></Space>}
         </div>
         {text === undefined ? <BindingChoices key={created.length} catalog={{ ...catalog, items }} scope={scope} accounts={accounts}
           bindings={bindings} active={active} choose={setCurrent} onChange={update} policySearch={policySearch} accountSearch={accountSearch} /> :

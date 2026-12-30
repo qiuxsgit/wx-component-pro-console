@@ -8,6 +8,7 @@ import { useRequest } from '../../lib/useRequest'
 import { PageHeading, RequestError } from '../../ui'
 import { BindingEditor, type BindingDraft } from './BindingEditor'
 import { PolicyEditor } from './PolicyEditor'
+import { useDialogTrigger } from './useDialogTrigger'
 
 const kind = { custom: '自定义', system: '系统', legacy: '迁移' }
 type Related = { id: string; name: string; version: number; appids: string[] }
@@ -43,8 +44,8 @@ function RevokeKey({ tid, row, close, saved }: { tid: string; row: PolicyKey; cl
   </Modal>
 }
 
-export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, accounts, address, docs, onSaved }: {
-  accounts: WeChatAccount[]; onSaved: (credentials?: Credentials) => void
+export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, accounts, address, docs, onSaved, showingCredentials }: {
+  accounts: WeChatAccount[]; showingCredentials: boolean; onSaved: (credentials?: Credentials) => void
   tid: string; keys: PolicyKey[]; refreshingKeys?: boolean; reloadKeys: () => void; address: ReactNode; docs: ReactNode
 }) {
   const [result, reload] = useRequest<PolicyCatalog>(policiesPath(tid), { keepData: true })
@@ -56,6 +57,7 @@ export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, accounts, ad
   const [search, setSearch] = useState('')
   const catalog = result.status === 'success' ? result.data : undefined
   const refreshing = refreshingKeys || result.status === 'loading' || result.status === 'success' && result.refreshing
+  const trigger = useDialogTrigger(!!(draft || editor || revoking || related || showingCredentials || refreshing))
   const labels = new Map(catalog?.actions.map(action => [action.code, action.name]))
   const q = search.trim().toLowerCase()
   const names = new Map(accounts.map(a => [a.appid, a.nick_name]))
@@ -65,8 +67,8 @@ export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, accounts, ad
     <PageHeading title="访问密钥" action={<Space>
       {docs}<Button disabled={refreshing || !!editor || !!draft || !!revoking} onClick={refresh}>刷新</Button>
       {tab === 'keys'
-        ? <Button type="primary" disabled={!catalog || refreshing} onClick={() => setDraft({ mode: 'create', bindings: [] })}>创建密钥</Button>
-        : <Button type="primary" disabled={!catalog || refreshing} onClick={() => setEditor({})}>创建策略</Button>}
+        ? <Button type="primary" disabled={!catalog || refreshing} onClick={trigger(() => setDraft({ mode: 'create', bindings: [] }))}>创建密钥</Button>
+        : <Button type="primary" disabled={!catalog || refreshing} onClick={trigger(() => setEditor({}))}>创建策略</Button>}
     </Space>} />
     <Tabs activeKey={tab} onChange={setTab} items={[{ key: 'keys', label: '密钥管理' }, { key: 'policies', label: '权限策略' }]} />
     {tab === 'keys' ? <section className="table-panel">
@@ -82,9 +84,9 @@ export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, accounts, ad
         { title: '状态', render: (_, row) => row.revoked_at ? <Tag>已吊销</Tag> : row.expires_at && Date.parse(row.expires_at) <= Date.now()
           ? <Tag color="warning">已过期</Tag> : <Tag color="success">有效</Tag> },
         { title: '操作', width: 196, render: (_, row) => !row.revoked_at && <Space size={0}>
-          <Button size="small" type="link" disabled={!catalog || refreshing} onClick={() => setDraft({ mode: 'append', row, bindings: [] })}>绑定策略</Button>
-          <Button size="small" type="link" disabled={!catalog || refreshing} onClick={() => setDraft({ mode: 'edit', row, bindings: row.bindings })}>编辑</Button>
-          <Button size="small" type="link" danger disabled={refreshing} onClick={() => setRevoking(row)}>吊销</Button>
+          <Button size="small" type="link" disabled={!catalog || refreshing} onClick={trigger(() => setDraft({ mode: 'append', row, bindings: [] }))}>绑定策略</Button>
+          <Button size="small" type="link" disabled={!catalog || refreshing} onClick={trigger(() => setDraft({ mode: 'edit', row, bindings: row.bindings }))}>编辑</Button>
+          <Button size="small" type="link" danger disabled={refreshing} onClick={trigger(() => setRevoking(row))}>吊销</Button>
         </Space> },
       ]} />
     </section> : <section className="table-panel">
@@ -101,11 +103,11 @@ export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, accounts, ad
             { title: '包含权限', render: (_, row) => row.document.Statement.map((s, i) => <div key={i}>
               <Typography.Text type={s.Effect === 'Allow' ? 'success' : 'danger'}>{s.Effect === 'Allow' ? '允许' : '拒绝'}</Typography.Text>{' '}
               {s.Action.map(code => labels.get(code) ?? code).join('、')}</div>) },
-            { title: '关联密钥', width: 116, render: (_, row) => <Button type="link" size="small" onClick={() => setRelated(row)}>
+            { title: '关联密钥', width: 116, render: (_, row) => <Button type="link" size="small" onClick={trigger(() => setRelated(row))}>
               关联密钥 {keys.filter(k => k.bindings.some(b => b.policy_code === row.code)).length}</Button> },
             { title: '操作', width: 132, render: (_, row) => <Space>
-              <Button size="small" type="link" disabled={refreshing} onClick={() => setEditor({ policy: row })}>{row.kind === 'custom' ? '编辑' : '查看'}</Button>
-              <Button size="small" type="link" disabled={refreshing} onClick={() => setEditor({ policy: row, copy: true })}>复制</Button>
+              <Button size="small" type="link" disabled={refreshing} onClick={trigger(() => setEditor({ policy: row }))}>{row.kind === 'custom' ? '编辑' : '查看'}</Button>
+              <Button size="small" type="link" disabled={refreshing} onClick={trigger(() => setEditor({ policy: row, copy: true }))}>复制</Button>
             </Space> },
           ]} />}
     </section>}

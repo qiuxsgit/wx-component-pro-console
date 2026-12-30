@@ -29,6 +29,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 function button(label: string) {
@@ -205,4 +206,24 @@ it.each(['/access-keys', '/access-key-policies'])('刷新时等待两份结果�
   if (path === '/access-keys') await act(async () => document.querySelectorAll<HTMLElement>('[role=tab]')[1].click())
   await click('创建策略')
   expect(field('策略名称').readOnly).toBe(false)
+})
+
+it('Esc 关闭策略变更确认，焦点回到保存且保留未提交的编辑内容', async () => {
+  // rc-util 在 test 模式为所有弹窗返回同一个 ID，无法区分 Esc 所在层。
+  vi.stubEnv('NODE_ENV', 'development')
+  await editor(custom)
+  await input(field('备注'), '待核对')
+  request.mockResolvedValueOnce(ok({ confirmation_required: true, preview_version: 'p1', keys: [] }))
+  const save = button('保存')
+  await act(async () => { save.focus(); save.click() })
+  expect(document.querySelectorAll('[role=dialog]')).toHaveLength(2)
+  await act(async () => {
+    const confirm = button('确认保存')
+    confirm.focus()
+    confirm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1)
+  expect(document.activeElement === save).toBe(true)
+  expect(field('备注').value).toBe('待核对')
+  expect(request).toHaveBeenCalledTimes(1)
 })

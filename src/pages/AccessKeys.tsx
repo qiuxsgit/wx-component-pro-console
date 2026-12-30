@@ -141,7 +141,7 @@ export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAcc
   if (result.status === 'success' && result.data.policies_enabled) {
     return <>
       <PolicyPage tid={tid} keys={result.data.items} accounts={accounts} refreshingKeys={result.refreshing} reloadKeys={reload}
-        address={address} docs={docs} onSaved={saved} />
+        address={address} docs={docs} onSaved={saved} showingCredentials={!!pair} />
       {credentials}
     </>
   }
