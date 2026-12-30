@@ -5,7 +5,7 @@ import { workspacePath, type WorkspaceDetail } from '../lib/model'
 import { PageHeading, RequestError } from '../ui'
 
 type Template = { template_id: string; user_version: string; user_desc: string; template_type: number; source_miniprogram: string }
-type Log = { id: string; actor_name: string; actor_id: string; authorizer_appid: string; action: string; result: number; error_code: number; detail: unknown; created_at: string; request_id: string; ip: string }
+type Log = { id: string; actor_name: string; actor_type: number; actor_id: string; authorizer_appid: string; action: string; result: number; error_code: number; detail: unknown; created_at: string; request_id: string; ip: string }
 
 export function Templates({ workspace }: { workspace: WorkspaceDetail }) {
   const [result, retry] = useRequest<{ items: Template[] }>(`${workspacePath(workspace.tenant_id)}/templates`)
@@ -26,7 +26,10 @@ export function Templates({ workspace }: { workspace: WorkspaceDetail }) {
     </section>}</>
 }
 
-const openAccountActions: Record<string, string> = {
+const actionNames: Record<string, string> = {
+  'mp.subscribe.manage': '管理订阅消息模板',
+  'mp.subscribe.send': '测试发送订阅消息',
+  'integration.messages.send': '业务消息代发',
   'open_account.delete': '删除开放平台账号记录',
   'open_account.rename': '修改开放平台账号名称',
   'open_account.refresh': '核实开放平台绑定',
@@ -52,7 +55,7 @@ export function OperationLogs({ workspace, recent = false }: { workspace: Worksp
     <section className="table-panel">{!recent && <Space className="table-tools" wrap>
       <Input aria-label="授权方 AppID" placeholder="授权方 AppID" value={appid} onChange={event => setAppid(event.target.value)} />
       <Input aria-label="操作者 ID" placeholder="操作者 ID" value={actorId} onChange={event => setActorId(event.target.value)} />
-      <Select aria-label="操作者类型" value={actor} onChange={setActor} options={[{ label: '全部操作者', value: '0' }, { label: '平台运营', value: '1' }, { label: '工作空间成员', value: '2' }]} />
+      <Select aria-label="操作者类型" value={actor} onChange={setActor} options={[{ label: '全部操作者', value: '0' }, { label: '平台运营', value: '1' }, { label: '工作空间成员', value: '2' }, { label: '访问密钥', value: '3' }]} />
       <Input aria-label="开始日期" type="date" value={dates.from} onChange={event => setDates({ ...dates, from: event.target.value })} />
       <Input aria-label="结束日期" type="date" value={dates.to} onChange={event => setDates({ ...dates, to: event.target.value })} />
       <Button onClick={() => {
@@ -64,8 +67,8 @@ export function OperationLogs({ workspace, recent = false }: { workspace: Worksp
       {result.status === 'error' ? <RequestError error={result.error} retry={retry} /> : <Table<Log> size="small" rowKey="id" loading={result.status === 'loading'}
         dataSource={result.status === 'success' ? result.data.items : []} pagination={recent ? false : { current: page, pageSize: 50, total: result.status === 'success' ? result.data.total : 0, onChange: setPage, showSizeChanger: false }} columns={[
           { title: '序号', width: 64, render: (_, __, i) => (page - 1) * 50 + i + 1 },
-          { title: '操作', dataIndex: 'action', ellipsis: true, render: (action: string) => openAccountActions[action] ?? action }, { title: '操作者', dataIndex: 'actor_name' }, { title: 'AppID', dataIndex: 'authorizer_appid', ellipsis: true },
-          { title: '结果', dataIndex: 'result', render: (value: number) => <Tag color={value === 1 ? 'success' : 'error'}>{value === 1 ? '成功' : '失败'}</Tag> },
+          { title: '操作', dataIndex: 'action', ellipsis: true, render: (action: string) => actionNames[action] ?? action }, { title: '操作者', render: (_, row) => row.actor_type === 3 ? '访问密钥 · ' + row.actor_id : row.actor_name }, { title: 'AppID', dataIndex: 'authorizer_appid', ellipsis: true },
+          { title: '结果', dataIndex: 'result', render: (value: number, row) => row.error_code === 50203 ? <Tag color="warning">结果未知</Tag> : <Tag color={value === 1 ? 'success' : 'error'}>{value === 1 ? '成功' : '失败'}</Tag> },
           { title: '时间', dataIndex: 'created_at', render: (value: string) => new Date(value).toLocaleString('zh-CN') },
           { title: '详情', key: 'detail', render: (_, row) => <Button type="link" size="small" onClick={() => setSelection(row)}>查看详情</Button> },
         ]} />}

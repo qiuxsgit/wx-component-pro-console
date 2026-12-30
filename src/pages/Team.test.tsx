@@ -14,7 +14,7 @@ vi.mock('../lib/useRequest', () => ({
       account_id: String(i + 1), phone: '138****000' + i, role, created_at: '2026-12-03T08:00:00Z',
     }))
     const data = path?.endsWith('/members') ? members : path?.endsWith('/permissions') ? { permissions: [] } :
-      ['mp.users.view', 'access_key.manage', 'open_account.manage', 'mp.registration.manage', 'oa.menu.manage', 'oa.menu.publish', 'oa.reply.manage'].map(key => ({ key, ceiling: key === 'access_key.manage' || key === 'open_account.manage' || key === 'mp.registration.manage' ? 'admin' : 'user' }))
+      ['mp.subscribe.manage', 'mp.subscribe.send', 'oa.subscribe.manage', 'oa.subscribe.send', 'oa.template.manage', 'oa.template.send', 'mp.users.view', 'access_key.manage', 'open_account.manage', 'mp.registration.manage', 'oa.menu.manage', 'oa.menu.publish', 'oa.reply.manage'].map(key => ({ key, ceiling: key === 'access_key.manage' || key === 'open_account.manage' || key === 'mp.registration.manage' ? 'admin' : 'user' }))
     return [{ status: 'success', data }, () => {}]
   },
 }))
@@ -50,6 +50,7 @@ it('officialMenu 所有者可分别配置菜单草稿和发布权限', () => {
   expect(page).toContain('管理菜单草稿')
   expect(page).toContain('发布和下线菜单')
   expect(page).toContain('管理自动回复')
+  for (const label of ['管理订阅通知模板', '发送订阅通知', '管理模板消息', '发送模板消息']) expect(page).toContain(label)
 })
 
 it('团队表格从序号开始，工作空间设置使用分组行', () => {
@@ -80,6 +81,8 @@ it('微信账号组提供仅管理员可授予的开放平台注册和绑定权�
     expect(checkboxes().map(item => item.checked)).toEqual([false, false])
     await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('小程序管理'))!.click())
     expect(container.textContent).toContain('查看小程序用户')
+    expect(container.textContent).toContain('管理订阅消息模板')
+    expect(container.textContent).toContain('发送订阅消息')
     expect(container.textContent).toContain('UnionID')
   } finally {
     await act(async () => root.unmount())

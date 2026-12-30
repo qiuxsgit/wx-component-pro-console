@@ -58,13 +58,17 @@ it('新旧密钥默认关闭，编辑显式开启沿用已有账号和版本', a
   await act(async () => root.render(<AccessKeys tid="100" accounts={accounts} />))
   await click('创建密钥')
   expect(document.querySelector('[role=switch]')!.getAttribute('aria-checked')).toBe('false')
+  const channels = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label^=允许代发]'))
+  expect(channels().map(b => b.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
   await click('取消')
   await click('编辑')
   const toggle = document.querySelector<HTMLButtonElement>('[aria-label="允许小程序登录换码"]')!
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   await act(async () => toggle.click())
+  await act(async () => channels()[1].click())
   await click('保存')
-  expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ appids: key.appids, version: 1, name: '商城', expires_at: null, allow_code2session: true, allow_unionid: false })
+  expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ appids: key.appids, version: 1, name: '商城', expires_at: null, allow_code2session: true, allow_unionid: false,
+    allow_subscribe_send: false, allow_oa_subscribe_send: true, allow_oa_template_send: false })
   await click('吊销')
   expect(document.querySelector('[role=dialog]')!.textContent).toContain('查询 UnionID')
 })

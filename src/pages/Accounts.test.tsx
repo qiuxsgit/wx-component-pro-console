@@ -376,3 +376,15 @@ it('用户列表只在获准的小程序下显示', () => {
   expect(renderDetail('wx-mini', 'users')).not.toContain('用户列表')
   expect(renderDetail('wx-official', 'users', ['mp.users.view'])).not.toContain('用户列表')
 })
+
+it('小程序订阅消息独立页签，服务号两个通知入口仅在 OA 启用时显示', () => {
+  const normal = read.getMockImplementation()!
+  read.mockImplementation(path => path?.endsWith('/oa-entry')
+    ? [{ status: 'success', data: { enabled: true } }, vi.fn()] : normal(path))
+  expect(renderDetail('wx-mini')).toContain('订阅消息')
+  expect(renderDetail('wx-official')).not.toContain('page=subscription-notices')
+  read.mockReturnValueOnce([{ status: 'success', data: { appid: 'wx-official', account_type: 1, service_type: 2, auth_status: 1 } }, vi.fn()])
+  const page = renderDetail('wx-official')
+  expect(page).toContain('page=subscription-notices')
+  expect(page).toContain('page=template-messages')
+})

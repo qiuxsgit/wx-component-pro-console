@@ -464,3 +464,20 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
 .mp-users-scroll .ant-table-tbody td:nth-child(n+4) { font-size: 13px; }
 .mp-users-footer { border-top: 1px solid var(--line); }
 .mp-users-footer .ant-typography { font-size: 13px; }
+
+.subscribe-summary, .subscribe-id .ant-typography > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subscribe-id .ant-typography { max-width: 100%; display: inline-flex; align-items: center; vertical-align: middle; }
+.subscribe-id .ant-typography-copy { flex: none; }
+.subscribe-dialog .ant-modal-body { overflow-y: auto; max-height: calc(100dvh - 180px); overflow-wrap: anywhere; }
+.subscribe-dialog .ant-alert { margin-block: 10px; }
+.subscribe-dialog h3 { margin: 0 0 8px; font-size: 15px; }
+.subscribe-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; padding: 8px 4px; }
+.subscribe-grid aside { background: var(--wash); padding: 18px; border-radius: 12px; align-self: start; }
+.subscribe-grid p { white-space: pre-wrap; margin-bottom: 12px; }
+.subscribe-grid label:not(.ant-checkbox-wrapper) { display: block; margin-bottom: 10px; }
+.subscribe-grid .ant-select, .subscribe-grid label > :is(.ant-input, .ant-input-affix-wrapper) { display: block; width: 100%; margin-top: 4px; }
+.subscribe-grid .ant-select, .subscribe-grid label > .ant-input-affix-wrapper { display: flex; }
+.subscribe-keywords { display: grid; gap: 10px; max-height: 340px; overflow: auto; padding: 4px 4px 12px; }
+.subscribe-keywords .subtle { display: block; }
+.subscribe-sort { display: block; width: 100%; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); padding: 10px; text-align: left; font: inherit; cursor: grab; overflow-wrap: anywhere; }
+.subscribe-sort:active { cursor: grabbing; }

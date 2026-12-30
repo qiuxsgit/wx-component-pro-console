@@ -1,5 +1,5 @@
 const pages = [
-  'overview', 'access-keys', 'docs', 'menu', 'auto-reply', 'editor', 'fans', 'analytics',
+  'overview', 'access-keys', 'docs', 'menu', 'auto-reply', 'subscription-notices', 'template-messages', 'editor', 'fans', 'analytics',
   'content/drafts', 'content/wechat-drafts', 'content/materials', 'content/records', 'content/settings',
 ] as const
 type Page = typeof pages[number]

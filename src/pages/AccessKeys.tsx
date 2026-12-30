@@ -1,14 +1,20 @@
 import { useState } from 'react'
 import { BookOutlined } from '@ant-design/icons'
 import { Alert, Button, Form, Input, Modal, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd'
-import { createAccessKey, type Credentials } from '../lib/accessKeys'
+import { createAccessKey, type Credentials, type MessageGrants } from '../lib/accessKeys'
 import { focusFormError } from '../lib/accountForms'
 import { api, errorText, type ApiPath } from '../lib/api'
 import { workspacePath, type WeChatAccount } from '../lib/model'
 import { useRequest } from '../lib/useRequest'
 import { PageHeading, RequestError, useBrand } from '../ui'
 
-type KeyRow = {
+const channels = [
+  ['allow_subscribe_send', '小程序订阅消息'],
+  ['allow_oa_subscribe_send', '服务号订阅通知'],
+  ['allow_oa_template_send', '服务号模板消息'],
+] as const
+
+type KeyRow = MessageGrants & {
   id: string
   name: string
   access_key: string
@@ -20,7 +26,7 @@ type KeyRow = {
   version: number
 }
 type Action = { kind: 'create' } | { kind: 'edit' | 'revoke'; row: KeyRow }
-type Fields = { name: string; appids: string[]; allow_unionid: boolean; allow_code2session: boolean; permanent: boolean; expires?: string }
+type Fields = MessageGrants & { name: string; appids: string[]; allow_unionid: boolean; allow_code2session: boolean; permanent: boolean; expires?: string }
 const titles = { create: '创建密钥', edit: '编辑密钥', revoke: '吊销密钥' }
 
 function localTime(iso: string) {
@@ -47,6 +53,8 @@ function KeyDialog({ action, path, accounts, close, saved }: {
         saved()
       } else {
         const body = { name: values.name.trim(), appids: values.appids, version: row?.version, allow_unionid: values.allow_unionid, allow_code2session: values.allow_code2session,
+          allow_subscribe_send: values.allow_subscribe_send, allow_oa_subscribe_send: values.allow_oa_subscribe_send,
+          allow_oa_template_send: values.allow_oa_template_send,
           expires_at: values.permanent ? null : new Date(values.expires!).toISOString() }
         if (row) {
           await api(`${path}/${row.id}`, { method: 'PUT', body })
@@ -57,15 +65,18 @@ function KeyDialog({ action, path, accounts, close, saved }: {
       }
     } catch (cause) { setError(errorText(cause)) } finally { setBusy(false) }
   }
-  return <Modal centered open title={titles[action.kind]} onCancel={() => !busy && close()} onOk={() => form.submit()}
+  return <Modal centered open styles={{ body: { maxHeight: '70vh', overflowY: 'auto' } }} title={titles[action.kind]} onCancel={() => !busy && close()} onOk={() => form.submit()}
     okText={revoke ? '吊销密钥' : row ? '保存' : '创建密钥'} cancelText="取消" confirmLoading={busy}
     okButtonProps={{ danger: revoke, disabled: !revoke && !options.length }}>
     <Form form={form} layout="vertical" onFinish={save} disabled={busy} onFinishFailed={({ errorFields }) => focusFormError(form, errorFields[0].name)}
-      initialValues={{ name: row?.name, appids: row?.appids, allow_unionid: row?.allow_unionid ?? false, allow_code2session: row?.allow_code2session ?? false, permanent: row?.expires_at === null, expires: row?.expires_at && localTime(row.expires_at) }}>
+      initialValues={{ name: row?.name, appids: row?.appids, allow_unionid: row?.allow_unionid ?? false, allow_code2session: row?.allow_code2session ?? false,
+        allow_subscribe_send: row?.allow_subscribe_send ?? false, allow_oa_subscribe_send: row?.allow_oa_subscribe_send ?? false,
+        allow_oa_template_send: row?.allow_oa_template_send ?? false, permanent: row?.expires_at === null, expires: row?.expires_at && localTime(row.expires_at) }}>
       {revoke ? <>
         <div>允许小程序登录换码 {row?.allow_code2session ? '已开启' : '已关闭'}</div>
         <div>允许查询 UnionID {row?.allow_unionid ? '已开启' : '已关闭'}</div>
-        <p>吊销「{row?.name}」后，使用此密钥的服务将无法再获取令牌{row?.allow_code2session && '、进行小程序登录换码'}{row?.allow_unionid && '或查询 UnionID'}。已获取的微信令牌可能在到期前继续有效。此操作无法撤销。</p>
+        {channels.map(([key, name]) => <div key={key}>允许代发{name} {row?.[key] ? '已开启' : '已关闭'}</div>)}
+        <p>吊销「{row?.name}」后，使用此密钥的服务将无法再获取令牌、代发消息{row?.allow_code2session && '、进行小程序登录换码'}{row?.allow_unionid && '或查询 UnionID'}。已获取的微信令牌可能在到期前继续有效。此操作无法撤销。</p>
       </> : <>
         <Form.Item name="name" label="密钥名称" rules={[{ required: true, whitespace: true, message: '请输入密钥名称' }]}>
           <Input maxLength={64} placeholder="例如 订单服务" />
@@ -82,6 +93,10 @@ function KeyDialog({ action, path, accounts, close, saved }: {
           extra="仅适用于所选微信账号。开启后，持有密钥的服务可按 AppID 和 OpenID 查询单个用户的 UnionID。">
           <Switch />
         </Form.Item>
+        <p className="subtle">代发仅限所选账号。关闭代发不影响获取微信令牌。服务号跳转小程序时，密钥也须包含目标小程序。</p>
+        {channels.map(([key, name]) => <Form.Item key={key} name={key} label={'允许代发' + name} valuePropName="checked" layout="horizontal">
+          <Switch aria-label={'允许代发' + name} />
+        </Form.Item>)}
         <Form.Item name="permanent" label="有效期">
           <Radio.Group options={[{ label: '指定过期时间', value: false }, { label: '永不过期', value: true }]} />
         </Form.Item>
@@ -127,6 +142,7 @@ export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAcc
               <div key={id}>{names.get(id) && names.get(id) + ' · '}<Typography.Text copyable>{id}</Typography.Text></div>) : '无可访问账号' },
             { title: '小程序登录换码', render: (_, row) => row.allow_code2session ? '已开启' : '已关闭' },
             { title: '允许查询 UnionID', render: (_, row) => row.allow_unionid ? '已开启' : '已关闭' },
+            { title: '允许代发', render: (_, row) => channels.filter(([key]) => row[key]).map(([, name]) => name).join('、') || '无' },
             { title: '过期时间', render: (_, row) => row.expires_at ? new Date(row.expires_at).toLocaleString('zh-CN') : '永不过期' },
             { title: '状态', render: (_, row) => row.revoked_at ? <Tag>已吊销</Tag> :
               row.expires_at && Date.parse(row.expires_at) <= Date.now() ? <Tag color="warning">已过期</Tag> : <Tag color="success">有效</Tag> },

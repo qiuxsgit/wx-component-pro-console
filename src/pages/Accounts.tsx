@@ -13,6 +13,7 @@ import { oaConfigHint, oaEntryPath } from '../lib/oaEntry'
 import { useRequest } from '../lib/useRequest'
 import { Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools, useAutoRelease } from './AccountTools'
+import { MPSubscribe } from './MPSubscribe'
 import { MPUsers } from './MPUsers'
 import { MPProfile } from './MPProfile'
 import { MPCategories } from './MPCategories'
@@ -239,6 +240,9 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   const canRemove = workspace.permissions.includes('authorizer.unbind')
   const operations = [
     { key: 'content/drafts', label: '内容管理' }, { key: 'menu', label: '自定义菜单' }, { key: 'auto-reply', label: '自动回复' },
+    ...(row.service_type === 2 ? [
+      { key: 'subscription-notices', label: '订阅通知' }, { key: 'template-messages', label: '模板消息' },
+    ] as const : []),
   ] as const
   const official = row.account_type === 1
   const items = [{ key: 'overview', label: '账号概览' },
@@ -246,7 +250,8 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
     ...(row.account_type === 2 ? [
       ...(row.auth_status === 1 && (workspace.role === 'owner' || workspace.permissions.includes('mp.users.view'))
         ? [{ key: 'users', label: '用户列表' }] : []),
-      { key: 'filing', label: '认证与备案' }, { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
+      { key: 'filing', label: '认证与备案' }, { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' },
+      { key: 'subscribe-messages', label: '订阅消息' }, { key: 'privacy', label: '隐私' },
     ] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
   ]
@@ -300,6 +305,12 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
       ? <Alert type="warning" showIcon title="此小程序的授权已失效，请重新授权后管理服务类目。"
           action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
       : <MPCategories key={path} path={path} canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.category.manage')} />)}
+    {selection === 'subscribe-messages' && (row.auth_status !== 1
+      ? <Alert type="warning" showIcon title="此小程序的授权已失效，请重新授权后查看订阅消息。"
+          action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
+      : <MPSubscribe tid={workspace.tenant_id} appid={appid}
+          canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.subscribe.manage')}
+          canSend={workspace.role === 'owner' || workspace.permissions.includes('mp.subscribe.send')} />)}
     {selection === 'privacy' && <PrivacySettings key={path} path={path} account={row}
       canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.privacy.manage')} />}
     {selection === 'users' && <MPUsers key={path} path={path} />}
