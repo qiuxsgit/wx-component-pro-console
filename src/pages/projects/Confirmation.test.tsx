@@ -3,29 +3,35 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { PersonalSettings } from '../Profile'
+import { WorkspaceApplication } from '../../workspace'
 
 const endpoint = '/api/v1/tenants/12/mcp-confirmations/ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-const path = '/tenants/12/settings/profile'
+const profile = '/tenants/12/settings/profile'
+const path = '/tenants/12/mcp-tokens'
+const confirm = 'mcp_confirm=ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const workspace = { tenant_id: '12', name: '工作空间甲', role: 'user' as const, status: 1, permissions: [] }
 const account = { account_id: '15', phone: '13800138000', has_password: true }
 let dispose: () => void
-async function open(tool = 'release_mp_version', expired = false) {
+async function open(tool = 'release_mp_version', expired = false, entry = path + '?' + confirm) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }))
   const style = window.getComputedStyle
   vi.stubGlobal('getComputedStyle', (element: Element) => style(element))
   const request = vi.fn(async (url: string, init: RequestInit) => {
-    const data = url !== endpoint ? { items: [], actions: {} } : init.method === 'POST' ? { result: { operation: '处理完成' }, warning: '结果未能同步，请勿重复操作', dispatch_secret: tool === 'update_dispatch_config' ? 'one-time-secret' : undefined } : {
+    if (url === '/api/v1/auth/me') return Response.json({ code: 200, data: account })
+    if (url === '/api/v1/tenants') return Response.json({ code: 200, data: [workspace] })
+    if (url === '/api/v1/tenants/12') return Response.json({ code: 200, data: workspace })
+    if (url === '/api/v1/tenants/12/mcp-tokens') return Response.json({ code: 200, data: { items: [], actions: {} } })
+    if (url !== endpoint) return new Promise(() => {})
+    const data = init.method === 'POST' ? { result: { operation: '处理完成' }, warning: '结果未能同步，请勿重复操作', dispatch_secret: tool === 'update_dispatch_config' ? 'one-time-secret' : undefined } : {
       tool, token_name: '测试客户端', summary: '核对说明', expires_at: Math.floor(Date.now() / 1000) + (expired ? -60 : 300),
       arguments: { appid: 'wx_a', audit_id: '9007199254740993', version_id: '45', content: '<img src="x">', auto_release: true },
     }
     return Response.json({ code: 200, data })
   })
   vi.stubGlobal('fetch', request)
-  const router = createMemoryRouter([{ path, element: <PersonalSettings workspace={workspace} account={account}
-    onNicknameChange={vi.fn()} onReauthenticate={vi.fn()} /> }], { initialEntries: [path + '?tab=tokens&mcp_confirm=ABCDEFGHIJKLMNOPQRSTUVWXYZ'] })
+  const router = createMemoryRouter([{ path: '*', element: <WorkspaceApplication /> }], { initialEntries: [entry] })
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   dispose = () => { act(() => root.unmount()); host.remove(); router.dispose() }
@@ -43,6 +49,32 @@ function button(label: string) {
   return node!
 }
 
+it('普通成员从管理菜单直达个人令牌页，无需项目或访问密钥权限', async () => {
+  const { router } = await open(undefined, false, profile)
+  const menu = Array.from(document.querySelectorAll<HTMLElement>('nav [role=menuitem]'))
+  expect(menu.map(item => item.textContent)).not.toContain('访问密钥')
+  const tokens = menu.find(item => item.textContent === 'MCP 令牌')
+  expect(tokens).toBeDefined()
+  await act(async () => tokens!.click())
+  expect(router.state.location.pathname).toBe(path)
+  expect(document.querySelector('nav .ant-menu-item-selected')?.textContent).toBe('MCP 令牌')
+  expect(document.querySelector('main')?.textContent).toContain('签发令牌')
+  expect(dialog()).toBeNull()
+})
+
+it.each([
+  ['?tab=tokens', ''],
+  ['?tab=tokens&' + confirm, '?' + confirm],
+  ['?' + confirm + '&tab=tokens', '?' + confirm],
+])('旧令牌链接转到当前空间的独立页面 %s', async (query, search) => {
+  const { router, writes } = await open(undefined, false, profile + query)
+  expect(router.state.historyAction).toBe('REPLACE')
+  expect(router.state.location.pathname).toBe(path)
+  expect(router.state.location.search).toBe(search)
+  expect(!!dialog()).toBe(!!search)
+  expect(writes()).toEqual([])
+})
+
 it.each(['approve', 'cancel'])('展示目标版本与风险，人为选择 %s 才提交决定', async decision => {
   const { router, writes } = await open()
   expect(writes()).toEqual([])
@@ -59,7 +91,8 @@ it.each(['approve', 'cancel'])('展示目标版本与风险，人为选择 %s �
   expect(dialog().textContent).toContain('处理完成')
   expect(dialog().textContent).toContain('结果未能同步，请勿重复操作')
   await act(async () => button('关闭').click())
-  expect(router.state.location.search).toBe('?tab=tokens')
+  expect(router.state.location.pathname).toBe(path)
+  expect(router.state.location.search).toBe('')
 })
 
 it.each([['submit_mp_audit', '自动发布'], ['run_writing_assistant', '点数'], ['mass_send', '群发']])(

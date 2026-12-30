@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Space, Table, Tag, Typography } from 'antd'
 import { focusFormError } from '../../lib/accountForms'
 import { api, errorText } from '../../lib/api'
-import { wechatType, type WeChatAccount } from '../../lib/model'
+import { wechatType, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
 import { needsTokenAccounts, needsTokenProjects, projectsPath, saveToken, tokensPath, type Project, type ProjectToken, type TokenFields } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
-import { RequestError, useBrand } from '../../ui'
+import { PageHeading, RequestError, useBrand } from '../../ui'
+import { MCPConfirmation } from './Confirmation'
 
 type Action = { kind: 'issue' } | { kind: 'edit' | 'revoke'; token: ProjectToken }
 type Tools = Record<string, string[]>
@@ -169,6 +171,18 @@ function TokenDialog({ tid, action, projects, accounts, actions, close, saved }:
       <div className="profile-feedback" aria-live="polite">{error && <Alert type="error" title={error} showIcon />}</div>
     </Form>
   </Modal>
+}
+
+export function TokenPage({ workspace, accounts, canRead }: { workspace: WorkspaceDetail; accounts: WeChatAccount[]; canRead: boolean }) {
+  const [search, setSearch] = useSearchParams()
+  const ticket = search.get('mcp_confirm')
+  return <>
+    <PageHeading title="MCP 令牌" />
+    <Tokens tid={workspace.tenant_id} accounts={accounts} canRead={canRead} />
+    {search.size === 1 && ticket && /^[A-Za-z0-9_-]{26}$/.test(ticket) &&
+      <MCPConfirmation key={ticket} workspace={workspace} ticket={ticket} accounts={accounts}
+        onClose={() => setSearch({}, { replace: true })} />}
+  </>
 }
 
 export function Tokens({ tid, canRead, accounts = [] }: { tid: string; canRead: boolean; accounts?: WeChatAccount[] }) {

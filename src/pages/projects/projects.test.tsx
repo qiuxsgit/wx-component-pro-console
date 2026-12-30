@@ -129,10 +129,9 @@ it('项目列表用有效权限控制创建入口', () => {
   expect(render(['project.create'])).toContain('新建项目')
 })
 
-it('个人设置始终显示本人的 MCP 令牌入口', () => {
-  const html = renderToStaticMarkup(<MemoryRouter><PersonalSettings workspace={{ ...workspace, permissions: [] }}
-    account={{ account_id: '1', phone: '13800138026', has_password: true }} onNicknameChange={vi.fn()} onReauthenticate={vi.fn()} /></MemoryRouter>)
-  expect(html).toContain('MCP 令牌')
+it('个人设置只保留账号与安全', () => {
+  const html = renderToStaticMarkup(<PersonalSettings account={{ account_id: '1', phone: '13800138026', has_password: true }} onNicknameChange={vi.fn()} onReauthenticate={vi.fn()} />)
+  expect(html).not.toContain('MCP 令牌')
   expect(html).toContain('账号与安全')
 })
 
@@ -449,13 +448,6 @@ it.each([
   expect(fetcher).toHaveBeenCalledWith('/api/v1/tenants/12/mcp-tokens', expect.objectContaining({
     body: JSON.stringify({ name: '统计', grants, appids: ['wx_a'], all_appids: false, all, project_ids: ids }),
   }))
-})
-
-it('个人令牌深链直接进入令牌页签', () => {
-  const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/tenants/12/settings/profile?tab=tokens']}>
-    <PersonalSettings workspace={workspace} account={{ account_id: '1', phone: '13800138026', has_password: true }}
-      onNicknameChange={vi.fn()} onReauthenticate={vi.fn()} /></MemoryRouter>)
-  expect(html).toContain('签发令牌')
 })
 
 it.each(['account.refresh', 'mp.commit', 'project.link', 'oa.menu_publish'])('保留 %s 对应的微信账号范围', async grant => {

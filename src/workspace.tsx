@@ -1,5 +1,5 @@
 import { Alert, App, Button, Dropdown, Menu, Modal } from 'antd'
-import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, BarChartOutlined, CheckOutlined, DownOutlined, MenuFoldOutlined, MenuUnfoldOutlined, RightOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, BarChartOutlined, CheckOutlined, CodeOutlined, DownOutlined, MenuFoldOutlined, MenuUnfoldOutlined, RightOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { analyticsAccess } from './lib/analytics'
@@ -22,6 +22,7 @@ import { AccessKeys } from './pages/AccessKeys'
 import { Auth } from './pages/Auth'
 import { MiniProgramRegistrationPage } from './pages/MiniProgramRegistration'
 import { PersonalSettings } from './pages/Profile'
+import { TokenPage } from './pages/projects/Tokens'
 import { OperationLogs, Templates } from './pages/Records'
 import { CreateWorkspace, EntryNotifications, firstWorkspace, NotificationCenter, SpaceSelection } from './pages/Spaces'
 import { Team } from './pages/Team'
@@ -34,12 +35,21 @@ const ProjectDialog = lazy(() => import('./pages/projects/Projects').then(module
 const profileRoute = 'settings/profile'
 const profilePath = `/${profileRoute}`
 
+function legacyTokenSearch(search: string) {
+  const params = new URLSearchParams(search)
+  if (params.get('tab') !== 'tokens') return null
+  if (params.size === 1) return ''
+  const ticket = params.get('mcp_confirm')
+  return params.size === 2 && ticket && /^[A-Za-z0-9_-]{26}$/.test(ticket) ? `?mcp_confirm=${ticket}` : null
+}
+
 function isOAEntry(path: string) {
   return path.startsWith('/oa-entry?') && readOAEntry(path.slice('/oa-entry'.length)) !== null
 }
 
 export function loginReturnPath(pathname: string, search: string) {
-  if (matchPath('/tenants/:tid/settings/profile', pathname) && /^\?tab=tokens(?:&mcp_confirm=[A-Za-z0-9_-]{26})?$/.test(search)) return pathname + search
+  if (matchPath('/tenants/:tid/settings/profile', pathname) && legacyTokenSearch(search) !== null) return pathname + search
+  if (matchPath('/tenants/:tid/mcp-tokens', pathname) && /^\?mcp_confirm=[A-Za-z0-9_-]{26}$/.test(search)) return pathname + search
   if (pathname === '/oa-entry') return isOAEntry(pathname + search) ? pathname + search : '/'
   return pathname.endsWith('/authorizers/return') ? '/' : pathname
 }
@@ -249,10 +259,12 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
     ['templates', '代码模板', <BookOutlined />],
     ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
     ...(can('access_key.manage') ? [['access-keys', '访问密钥', <KeyOutlined />] as [string, string, ReactNode]] : []),
+    ['mcp-tokens', 'MCP 令牌', <CodeOutlined />],
     ['settings', '工作空间设置', <SettingOutlined />],
   ]
   const route = location.pathname.slice(base.length + 1).replace(/\/$/, '')
   const profileActive = route === profileRoute
+  const tokenSearch = profileActive ? legacyTokenSearch(location.search) : null
   const active = profileActive ? profileRoute : route.split('/')[0] || 'workbench'
   const checking = !!(detail.status === 'success' && detail.refreshing || accounts.status === 'success' && accounts.refreshing ||
     readProjects && projects.status === 'success' && projects.refreshing)
@@ -421,7 +433,10 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
           ? <AccessKeys key={tid} tid={tid} accounts={accounts.status === 'success' ? accounts.data.items : []} />
           : <Alert type="warning" showIcon title="你没有管理访问密钥的权限" />} />
         <Route path="oplog" element={<OperationLogs workspace={detail.data} />} />
-        <Route path={profileRoute} element={<PersonalSettings workspace={detail.data} accounts={accountRows} account={account} onNicknameChange={onNicknameChange} onReauthenticate={onReauthenticate} />} />
+        <Route path="mcp-tokens" element={<TokenPage workspace={detail.data} accounts={accountRows} canRead={readProjects} />} />
+        <Route path={profileRoute} element={tokenSearch !== null
+          ? <Navigate replace to={{ pathname: `${base}/mcp-tokens`, search: tokenSearch }} />
+          : <PersonalSettings account={account} onNicknameChange={onNicknameChange} onReauthenticate={onReauthenticate} />} />
         <Route path="settings" element={<WorkspaceSettings workspace={detail.data} onChanged={changed} onExit={() => { reload(); void navigate('/tenants', { replace: true }) }} />} />
         <Route path="*" element={<Navigate to={`${base}/workbench`} replace />} />
       </Routes>}

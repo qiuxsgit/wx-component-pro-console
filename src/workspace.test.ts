@@ -13,17 +13,22 @@ it('登录仅保留有效的公众号交接参数', () => {
   expect(loginReturnPath('/tenants/1/authorizers/return', '?code=secret')).toBe('/')
 })
 
-it('个人令牌登录后恢复页签，拒绝夹带额外参数', () => {
+it('登录后保留旧令牌链接，拒绝夹带额外参数', () => {
   const path = '/tenants/12/settings/profile'
   expect(loginReturnPath(path, '?tab=tokens')).toBe(path + '?tab=tokens')
+  const reversed = '?mcp_confirm=ABCDEFGHIJKLMNOPQRSTUVWXYZ&tab=tokens'
+  expect(loginReturnPath(path, reversed)).toBe(path + reversed)
   expect(loginReturnPath(path, '?tab=tokens&url=other')).toBe(path)
+  expect(loginReturnPath(path, '?tab=tokens&tab=tokens')).toBe(path)
 })
 
-it('工作台登录仅保留令牌页的单个合法确认码', () => {
-  const path = '/tenants/12/settings/profile'
-  const query = '?tab=tokens&mcp_confirm=ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+it.each([
+  ['/tenants/12/settings/profile', '?tab=tokens&'],
+  ['/tenants/12/mcp-tokens', '?'],
+])('登录回跳 %s 仅保留单个合法确认码', (path, prefix) => {
+  const query = prefix + 'mcp_confirm=ABCDEFGHIJKLMNOPQRSTUVWXYZ'
   expect(loginReturnPath(path, query)).toBe(path + query)
-  for (const value of ['?mcp_confirm=x', '?tab=tokens&mcp_confirm=short', query + '&mcp_confirm=y', query + '&url=other', query + '%2F']) {
+  for (const value of [prefix + 'mcp_confirm=short', query + '&mcp_confirm=y', query + '&url=other', query + '%2F']) {
     expect(loginReturnPath(path, value)).toBe(path)
   }
 })
