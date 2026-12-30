@@ -6,7 +6,7 @@ export const roleLabels: Record<Role, string> = { owner: '所有者', admin: '�
 
 export interface Workspace { tenant_id: string; name: string; status: number; role: Role; identifier?: string; remark?: string }
 export interface WorkspaceDetail extends Workspace { permissions: string[] }
-export function canManageAccounts(workspace: WorkspaceDetail, permission: 'mp.registration.manage' | 'open_account.manage') {
+export function canManageAccounts(workspace: WorkspaceDetail, permission: 'mp.registration.manage' | 'open_account.manage' | 'access_key.manage') {
   return workspace.role === 'owner' || (workspace.role === 'admin' && workspace.permissions.includes(permission))
 }
 

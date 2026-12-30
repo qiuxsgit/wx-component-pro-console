@@ -25,6 +25,15 @@ export const policyPath = (tid: string, code: string): ApiPath => `${policiesPat
 export const previewKeys = (tid: string, body: object, signal?: AbortSignal) =>
   api<KeyImpact>(`${workspacePath(tid)}/access-keys/preview`, { method: 'POST', body, signal })
 
+export function searchPolicies(catalog: PolicyCatalog, search: string) {
+  const q = search.trim().toLowerCase()
+  const labels = new Map(catalog.actions.map(action => [action.code, action.name]))
+  const matches = (p: KeyPolicy) => [p.code, p.name, p.remark, ...p.document.Statement.flatMap(s => s.Action.flatMap(code => [code, labels.get(code)]))]
+    .some(value => value?.toLowerCase().includes(q))
+  const exact = (p: KeyPolicy) => Number(p.code.toLowerCase() === q)
+  return catalog.items.filter(matches).sort((a, b) => exact(b) - exact(a))
+}
+
 export const serializeDocument = (value: KeyDocument) => JSON.stringify(value, null, 2)
 export const serializeBindings = (bindings: KeyBinding[]) => JSON.stringify({ bindings }, null, 2)
 

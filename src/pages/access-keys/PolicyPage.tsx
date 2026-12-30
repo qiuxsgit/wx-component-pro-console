@@ -1,8 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { Button, Input, Modal, Space, Table, Tabs, Tag, Typography } from 'antd'
-import { policiesPath, policyPath, type KeyPolicy, type PolicyCatalog, type PolicyKey } from '../../lib/keyPolicies'
+import { api, errorText } from '../../lib/api'
+import type { Credentials } from '../../lib/accessKeys'
+import { workspacePath, type WeChatAccount } from '../../lib/model'
+import { searchPolicies, policiesPath, policyPath, type KeyPolicy, type PolicyCatalog, type PolicyKey } from '../../lib/keyPolicies'
 import { useRequest } from '../../lib/useRequest'
 import { PageHeading, RequestError } from '../../ui'
+import { BindingEditor, type BindingDraft } from './BindingEditor'
 import { PolicyEditor } from './PolicyEditor'
 
 const kind = { custom: '自定义', system: '系统', legacy: '迁移' }
@@ -21,11 +25,32 @@ function RelatedKeys({ tid, policy, close }: { tid: string; policy: KeyPolicy; c
   </Modal>
 }
 
-export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, address, docs }: {
+function RevokeKey({ tid, row, close, saved }: { tid: string; row: PolicyKey; close: () => void; saved: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function revoke() {
+    if (busy) return
+    setBusy(true)
+    try {
+      await api(`${workspacePath(tid)}/access-keys/${row.id}/revoke`, { method: 'POST' })
+      saved()
+    } catch (cause) { setError(errorText(cause)) } finally { setBusy(false) }
+  }
+  return <Modal open centered title="吊销密钥" cancelText="取消" okText="吊销密钥" okButtonProps={{ danger: true }}
+    confirmLoading={busy} onCancel={() => !busy && close()} onOk={revoke}>
+    <p>吊销「{row.name}」后，使用这把密钥的服务将失去全部权限。已签发的微信令牌可能在到期前继续有效。此操作无法撤销。</p>
+    <Typography.Text type="danger">{error}</Typography.Text>
+  </Modal>
+}
+
+export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, accounts, address, docs, onSaved }: {
+  accounts: WeChatAccount[]; onSaved: (credentials?: Credentials) => void
   tid: string; keys: PolicyKey[]; refreshingKeys?: boolean; reloadKeys: () => void; address: ReactNode; docs: ReactNode
 }) {
   const [result, reload] = useRequest<PolicyCatalog>(policiesPath(tid), { keepData: true })
   const [editor, setEditor] = useState<{ policy?: KeyPolicy; copy?: boolean }>()
+  const [draft, setDraft] = useState<BindingDraft>()
+  const [revoking, setRevoking] = useState<PolicyKey>()
   const [related, setRelated] = useState<KeyPolicy>()
   const [tab, setTab] = useState('keys')
   const [search, setSearch] = useState('')
@@ -33,33 +58,41 @@ export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, address, doc
   const refreshing = refreshingKeys || result.status === 'loading' || result.status === 'success' && result.refreshing
   const labels = new Map(catalog?.actions.map(action => [action.code, action.name]))
   const q = search.trim().toLowerCase()
-  const matches = (p: KeyPolicy) => [p.code, p.name, p.remark, ...p.document.Statement.flatMap(s => s.Action.flatMap(code => [code, labels.get(code)]))]
-    .some(value => value?.toLowerCase().includes(q))
-  const exact = (p: KeyPolicy) => Number(p.code.toLowerCase() === q)
+  const names = new Map(accounts.map(a => [a.appid, a.nick_name]))
+  const policyNames = new Map(catalog?.items.map(p => [p.code, p.name]))
   function refresh() { reload(); reloadKeys() }
   return <>
     <PageHeading title="访问密钥" action={<Space>
-      {docs}<Button disabled={refreshing || !!editor} onClick={refresh}>刷新</Button>
-      {tab === 'policies' && <Button type="primary" disabled={!catalog || refreshing} onClick={() => setEditor({})}>创建策略</Button>}
+      {docs}<Button disabled={refreshing || !!editor || !!draft || !!revoking} onClick={refresh}>刷新</Button>
+      {tab === 'keys'
+        ? <Button type="primary" disabled={!catalog || refreshing} onClick={() => setDraft({ mode: 'create', bindings: [] })}>创建密钥</Button>
+        : <Button type="primary" disabled={!catalog || refreshing} onClick={() => setEditor({})}>创建策略</Button>}
     </Space>} />
     <Tabs activeKey={tab} onChange={setTab} items={[{ key: 'keys', label: '密钥管理' }, { key: 'policies', label: '权限策略' }]} />
     {tab === 'keys' ? <section className="table-panel">
       <div className="table-tools">{address}</div>
-      <Table size="small" rowKey="id" pagination={false} dataSource={keys} columns={[
+      {result.status === 'error' && <RequestError error={result.error} retry={reload} />}
+      <Table size="small" rowKey="id" pagination={false} dataSource={keys} loading={refreshingKeys} locale={{ emptyText: '暂无访问密钥' }} columns={[
         { title: '序号', width: 56, render: (_, __, i) => i + 1 },
-        { title: '名称', dataIndex: 'name' },
-        { title: 'AccessKey', dataIndex: 'access_key', render: value => <Typography.Text copyable>{value}</Typography.Text> },
-        { title: '已绑定策略', render: (_, row) => row.bindings.map(binding => binding.policy_code).join('、') || '无' },
-        { title: '微信账号', render: (_, row) => row.accounts.map(account => account.appid).join('、') || '无' },
+        { title: '名称 / AccessKey', render: (_, row) => <>{row.name}<div><Typography.Text code copyable>{row.access_key}</Typography.Text></div></> },
+        { title: '已绑定策略', render: (_, row) => row.bindings.map(b => policyNames.get(b.policy_code) ?? b.policy_code).join('、') || '无' },
+        { title: '微信账号', render: (_, row) => row.accounts.length ? row.accounts.map(a =>
+          <div key={a.appid}>{names.get(a.appid) && names.get(a.appid) + ' · '}<Typography.Text copyable>{a.appid}</Typography.Text></div>) : '无' },
         { title: '过期时间', render: (_, row) => row.expires_at ? new Date(row.expires_at).toLocaleString('zh-CN') : '永不过期' },
-        { title: '状态', render: (_, row) => row.revoked_at ? '已吊销' : row.expires_at && Date.parse(row.expires_at) <= Date.now() ? '已过期' : '有效' },
+        { title: '状态', render: (_, row) => row.revoked_at ? <Tag>已吊销</Tag> : row.expires_at && Date.parse(row.expires_at) <= Date.now()
+          ? <Tag color="warning">已过期</Tag> : <Tag color="success">有效</Tag> },
+        { title: '操作', width: 196, render: (_, row) => !row.revoked_at && <Space size={0}>
+          <Button size="small" type="link" disabled={!catalog || refreshing} onClick={() => setDraft({ mode: 'append', row, bindings: [] })}>绑定策略</Button>
+          <Button size="small" type="link" disabled={!catalog || refreshing} onClick={() => setDraft({ mode: 'edit', row, bindings: row.bindings })}>编辑</Button>
+          <Button size="small" type="link" danger disabled={refreshing} onClick={() => setRevoking(row)}>吊销</Button>
+        </Space> },
       ]} />
     </section> : <section className="table-panel">
       <div className="table-tools"><Input allowClear style={{ width: 320 }} placeholder="搜索策略代码、名称、备注或权限" aria-label="搜索策略"
         value={search} onChange={event => setSearch(event.target.value)} /></div>
       {result.status === 'error' ? <RequestError error={result.error} retry={reload} /> :
         <Table<KeyPolicy> size="small" rowKey="code" pagination={false} loading={refreshing}
-          dataSource={catalog?.items.filter(matches).sort((a, b) => exact(b) - exact(a))} locale={{ emptyText: q ? '无匹配项' : '暂无权限策略' }}
+          dataSource={catalog && searchPolicies(catalog, q)} locale={{ emptyText: q ? '无匹配项' : '暂无权限策略' }}
           columns={[
             { title: '序号', width: 56, render: (_, __, i) => i + 1 },
             { title: '策略名称 / 代码', render: (_, row) => <div>{row.name}<div><Typography.Text code copyable>{row.code}</Typography.Text></div></div> },
@@ -76,6 +109,11 @@ export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, address, doc
             </Space> },
           ]} />}
     </section>}
+    {revoking && <RevokeKey tid={tid} row={revoking} close={() => setRevoking(undefined)} saved={() => { setRevoking(undefined); reloadKeys() }} />}
+    {draft && catalog && <BindingEditor {...draft} tid={tid} accounts={accounts} catalog={catalog}
+      onChange={bindings => setDraft({ ...draft, bindings })}
+      onClose={created => { setDraft(undefined); if (created) reload() }}
+      onSaved={credentials => { setDraft(undefined); reload(); onSaved(credentials) }} />}
     {related && <RelatedKeys tid={tid} policy={related} close={() => setRelated(undefined)} />}
     {editor && catalog && <PolicyEditor tid={tid} catalog={catalog} {...editor} onClose={() => setEditor(undefined)}
       onSaved={() => { setEditor(undefined); refresh() }} />}

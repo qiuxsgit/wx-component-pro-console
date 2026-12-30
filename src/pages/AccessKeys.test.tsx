@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { createECDH, webcrypto } from 'node:crypto'
 import { BrandProvider } from '../ui'
 import { AccessKeys } from './AccessKeys'
 
@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('getComputedStyle', (element: Element) => computed(element))
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal('fetch', vi.fn())
   root = createRoot(document.body.appendChild(document.createElement('div')))
 })
@@ -22,25 +22,25 @@ afterEach(async () => {
 })
 
 const key = { name: '商城', id: '9007199254740993', access_key: 'ak_sample', appids: ['wx1', 'wx2'], expires_at: null, revoked_at: null, version: 1 }
-vi.mock('../lib/useRequest', () => ({ useRequest: () => [{ status: 'success', data: { items: [
-  key, { ...key, id: '2', allow_unionid: true, expires_at: '2020-01-01T00:00:00Z' }, { ...key, id: '3', revoked_at: '2020-02-01T00:00:00Z' },
-] } }, vi.fn()] }))
+const ok = (data: unknown) => Response.json({ code: 200, data })
 
-it('列出可用、过期和吊销的密钥，吊销后不可再编辑', () => {
-  const page = renderToStaticMarkup(<AccessKeys tid="100" accounts={[]} />)
-  for (const label of ['page-heading', '序号', '小程序登录换码', '允许查询 UnionID', 'ak_sample', 'wx1', 'wx2', '永不过期', '已过期', '已吊销', '创建密钥']) expect(page).toContain(label)
-  expect(page.match(/编辑/g)).toHaveLength(2)
-  expect(page).not.toContain('Basic')
+it('兼容期列出可用、过期和吊销的密钥，吊销后不可编辑', async () => {
+  vi.stubGlobal('fetch', async () => ok({ items: [
+    key, { ...key, id: '2', allow_unionid: true, expires_at: '2020-01-01T00:00:00Z' }, { ...key, id: '3', revoked_at: '2020-02-01T00:00:00Z' },
+  ] }))
+  await act(async () => root.render(<AccessKeys tid="100" accounts={[]} />))
+  const page = document.body.textContent
+  for (const label of ['序号', '小程序登录换码', '允许查询 UnionID', 'ak_sample', 'wx1', 'wx2', '永不过期', '已过期', '已吊销', '创建密钥']) expect(page).toContain(label)
+  expect(document.querySelectorAll('tbody td:last-child button')).toHaveLength(4)
+  expect(page).not.toContain('权限策略')
   expect(page).not.toContain('接口文档')
   expect(page).toContain('请联系平台管理员')
-  expect(page).not.toContain('HMAC-SHA256')
-  expect(page).not.toContain('access_secret')
 })
 
 it('服务商接口地址独立于官网文档，支持直接复制根地址', async () => {
   const data = { public_url: 'https://www.example.com', console_url: 'https://console.example.com',
     project_mcp_origin: 'https://mcp.example.com', integration_origin: 'https://api.example.com:8443' }
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ code: 200, data })))
+  vi.stubGlobal('fetch', async (path: string) => ok(path.endsWith('/access-keys') ? { items: [] } : data))
   await act(async () => root.render(<BrandProvider><AccessKeys tid="100" accounts={[]} /></BrandProvider>))
   const origin = Array.from(document.querySelectorAll('.ant-typography')).find(el => el.textContent === data.integration_origin)
   expect(origin?.querySelector('.ant-typography-copy')).toBeTruthy()
@@ -49,26 +49,263 @@ it('服务商接口地址独立于官网文档，支持直接复制根地址', a
   expect(link?.href).toBe('https://www.example.com/docs/api/authorizer-access-token/')
 })
 
-const accounts = ['wx1', 'wx2'].map(appid => ({ appid, nick_name: appid, auth_status: 1, account_type: 2, head_img: '' }))
-const click = (label: string) => act(async () => Array.from(document.querySelectorAll('button')).find(b => b.textContent.replace(/\s/g, '') === label)!.click())
-
-it('新旧密钥默认关闭，编辑显式开启沿用已有账号和版本', async () => {
-  const send = vi.fn().mockResolvedValue(Response.json({ code: 200 }))
-  vi.stubGlobal('fetch', send)
+const accounts = ['wx1', 'wx2', 'wx3'].map((appid, i) => ({ appid, nick_name: '账号' + i, auth_status: i === 2 ? 0 : 1, account_type: 2, head_img: '' }))
+const target = 'mp:MessageTarget'
+const policy = (code: string, name: string, kind = 'system', Effect = 'Allow') => ({
+  code, name, kind, version: 1, remark: '', document: { Version: '1', Statement: [{ Effect, Action: [target] }] },
+})
+const catalog = {
+  items: [policy('Other', 'MessageTarget 扩展'), policy('MessageTarget', '跳转'), policy('Stop', '禁止跳转', 'custom', 'Deny'), policy('Old', '迁移', 'legacy')],
+  actions: [{ code: target, name: '作为消息跳转目标', account_types: [2] }],
+}
+const bindings = [{ policy_code: 'MessageTarget', appids: ['wx1'] }, { policy_code: 'Stop', appids: ['wx1'] }]
+const row = { ...key, bindings, accounts: [] }
+const base = '/api/v1/tenants/100/access-keys'
+const preview = (restore = false) => ({
+  preview_version: restore ? 'restore-version' : 'normal-version', confirmation_required: restore,
+  keys: [{ id: key.id, name: key.name, version: 1, accounts: [{
+    appid: 'wx1', allowed: restore ? [target] : [], denied_by: restore ? {} : { [target]: ['Stop', 'Other'] },
+    unavailable: [], added: restore ? [target] : [], removed: [], restored: restore ? [target] : [],
+  }] }],
+})
+async function open(options: {
+  existing?: typeof bindings; impact?: () => Response | Promise<Response>; save?: () => Response; failReload?: boolean
+} = {}) {
+  const writes: { url: string; method: string; body: unknown }[] = []
+  const previews: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/preview')) {
+      previews.push(JSON.parse(String(init.body)))
+      return options.impact?.() ?? ok(preview())
+    }
+    if (init.method) {
+      writes.push({ url, method: init.method, body: JSON.parse(String(init.body ?? 'null')) })
+      if (url.endsWith('/access-key-policies')) return ok(policy('New', '新增', 'custom'))
+      return options.save?.() ?? ok(null)
+    }
+    if (writes.length && options.failReload) return Response.json({ code: 500, message: '刷新失败' })
+    return ok(url === base ? { policies_enabled: true, items: [
+      { ...row, bindings: options.existing ?? bindings }, { ...row, id: '3', revoked_at: '2020-02-01T00:00:00Z' },
+    ] } : catalog)
+  })
   await act(async () => root.render(<AccessKeys tid="100" accounts={accounts} />))
-  await click('创建密钥')
-  expect(document.querySelector('[role=switch]')!.getAttribute('aria-checked')).toBe('false')
-  const channels = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label^=允许代发]'))
-  expect(channels().map(b => b.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
-  await click('取消')
+  return { writes, previews }
+}
+const dialog = () => [...document.querySelectorAll('[role=dialog]')].at(-1)
+const field = (label: string) => dialog()!.querySelector<HTMLInputElement>('[aria-label="' + label + '"]')!
+const click = (label: string) => act(async () => {
+  const scope = dialog() ?? document
+  const el = [...scope.querySelectorAll<HTMLElement>('button,input,label')].find(e =>
+    e.ariaLabel === label || e.textContent.replace(/\s/g, '') === label)
+  expect(el, label).toBeDefined()
+  el!.click()
+})
+const input = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value)
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+})
+const area = () => document.querySelector('textarea')!
+const waitPreview = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 350)) })
+
+it('编辑加载完整绑定，追加从空开始且排除存量，取消不写密钥，吊销后无变更入口', async () => {
+  const { writes } = await open()
+  expect(document.querySelectorAll('tbody tr[data-row-key="3"] td:last-child button')).toHaveLength(0)
   await click('编辑')
-  const toggle = document.querySelector<HTMLButtonElement>('[aria-label="允许小程序登录换码"]')!
-  expect(toggle.getAttribute('aria-checked')).toBe('false')
-  await act(async () => toggle.click())
-  await act(async () => channels()[1].click())
+  expect(field('密钥名称').value).toBe('商城')
+  await click('脚本')
+  expect(JSON.parse(area().value)).toEqual({ bindings })
+  await click('取消')
+  await click('绑定策略')
+  expect(field('密钥名称')).toBeNull()
+  expect(field('跳转 MessageTarget')).toBeNull()
+  expect(field('迁移 Old')).toBeNull()
+  await click('脚本')
+  expect(JSON.parse(area().value)).toEqual({ bindings: [] })
+  await input(area(), JSON.stringify({ bindings }))
+  for (const label of ['可视化', '确认绑定']) {
+    await click(label)
+    expect(dialog()?.textContent).toContain('策略代码不可用')
+    expect(JSON.parse(area().value)).toEqual({ bindings })
+  }
+  await click('取消')
+  expect(writes).toEqual([])
+})
+
+it('代码优先命中，切换策略保留各自账号，过滤不清空选择，失效账号不可新增', async () => {
+  await open()
+  await click('编辑')
+  await input(field('搜索策略'), 'messagetarget')
+  expect(dialog()!.querySelector('input[type=checkbox]')?.ariaLabel).toBe('跳转 MessageTarget')
+  await click('账号1 wx2')
+  await click('选择策略 Stop')
+  expect(field('账号1 wx2').checked).toBe(false)
+  await input(field('搜索微信账号'), '没有')
+  await click('脚本')
+  expect(JSON.parse(area().value)).toEqual({ bindings: [{ policy_code: 'MessageTarget', appids: ['wx1', 'wx2'] }, bindings[1]] })
+  await input(area(), area().value.replace('wx2', 'wx3'))
   await click('保存')
-  expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ appids: key.appids, version: 1, name: '商城', expires_at: null, allow_code2session: true, allow_unionid: false,
-    allow_subscribe_send: false, allow_oa_subscribe_send: true, allow_oa_template_send: false })
+  expect(dialog()?.textContent).toContain('AppID 不可用')
+  expect(document.activeElement).toBe(area())
+})
+
+it('移除最后拒绝后核对恢复项，确认使用当次预览版本，冲突保留草稿', async () => {
+  const { writes, previews } = await open({ impact: () => ok(preview(true)), save: () => Response.json({ code: 409, message: '版本冲突' }) })
+  await click('编辑')
+  await click('移除禁止跳转')
+  await click('保存')
+  const body = { version: 1, name: key.name, expires_at: null, bindings: [bindings[0]] }
+  expect(previews.at(-1)).toEqual({ mode: 'replace', key_id: key.id, ...body })
+  expect(dialog()?.textContent).toContain('恢复 作为消息跳转目标')
+  expect(dialog()?.textContent).not.toContain('获得微信令牌后')
+  expect(writes).toEqual([])
+  await click('确认保存')
+  expect(writes).toEqual([{ url: base + '/' + key.id, method: 'PUT', body: { ...body, preview_version: 'restore-version' } }])
+  expect(dialog()?.textContent).toContain('重新核对')
+  await click('脚本')
+  expect(JSON.parse(area().value)).toEqual({ bindings: [bindings[0]] })
+})
+
+it('追加只提交新增项，预览列出所有拒绝来源，失败原位保留输入', async () => {
+  const { writes, previews } = await open({ save: () => Response.json({ code: 409, message: '策略已绑定' }) })
+  await click('绑定策略')
+  await click('MessageTarget 扩展 Other')
+  await click('账号0 wx1')
+  await waitPreview()
+  expect(dialog()?.textContent).toContain('来自 Stop、Other')
+  await click('生效权限')
+  expect(dialog()?.textContent).toContain('拒绝 作为消息跳转目标')
+  await click('关闭')
+  await click('确认绑定')
+  const body = { version: 1, bindings: [{ policy_code: 'Other', appids: ['wx1'] }] }
+  expect(previews.at(-1)).toEqual({ mode: 'append', key_id: key.id, ...body })
+  expect(writes).toEqual([{ url: base + '/' + key.id + '/bindings', method: 'POST', body: { ...body, preview_version: 'normal-version' } }])
+  expect(dialog()?.textContent).toContain('策略已绑定')
+  expect(field('账号0 wx1').checked).toBe(true)
+})
+
+it('编辑中独立新建并选中策略，取消编辑只写策略', async () => {
+  const { writes } = await open({ failReload: true })
+  await click('编辑')
+  await input(field('密钥名称'), '草稿')
+  await click('创建策略')
+  await input(field('策略名称'), '新增')
+  await input(field('策略代码'), 'New')
+  await click('作为消息跳转目标')
+  await click('创建策略')
+  expect(field('密钥名称').value).toBe('草稿')
+  await click('账号1 wx2')
+  await click('脚本')
+  expect(JSON.parse(area().value)).toEqual({ bindings: [...bindings, { policy_code: 'New', appids: ['wx2'] }] })
+  await click('取消')
+  expect(writes.map(w => w.url)).toEqual(['/api/v1/tenants/100/access-key-policies'])
+  expect(document.body.textContent).toContain('刷新失败')
+})
+
+it('只授予跳转，客户端派生凭据，刷新失败仍可保存一次性密钥', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  const server = createECDH('prime256v1')
+  const { writes, previews } = await open({ save: () => ok({ access_key: 'ak_new', server_public_key: server.generateKeys('base64') }), failReload: true })
+  await click('创建密钥')
+  await input(field('密钥名称'), '跳转服务')
+  await click('永不过期')
+  await click('跳转 MessageTarget')
+  await click('账号0 wx1')
+  await click('创建密钥')
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain('AccessSecret'))
+  const body = { name: '跳转服务', expires_at: null, bindings: [bindings[0]] }
+  expect(previews.at(-1)).toEqual({ mode: 'create', ...body })
+  expect(writes).toEqual([{ url: base, method: 'POST', body: { ...body, preview_version: 'normal-version', client_public_key: expect.any(String) } }])
+  expect(dialog()?.textContent).toContain('ak_new')
+  await click('我已保存')
+  expect(document.body.textContent).toContain('刷新失败')
+  expect(document.body.textContent).not.toContain('ak_new')
+})
+
+it('迟到预览和非法脚本不展示旧权限，迁移策略不可增绑', async () => {
+  let finish!: (res: Response) => void
+  const first = new Promise<Response>(resolve => { finish = resolve })
+  const { writes } = await open({ existing: [{ policy_code: 'Old', appids: ['wx1'] }], impact: () => first })
+  await click('编辑')
+  expect(field('账号1 wx2')?.checked).toBeFalsy()
+  await waitPreview()
+  await click('脚本')
+  await input(area(), area().value.replace('wx1', 'wx2'))
+  await act(async () => finish(ok(preview())))
+  expect(dialog()?.textContent).not.toContain('来自 Stop')
+  await click('保存')
+  expect(dialog()?.textContent).toContain('AppID 不可用')
+  expect(writes).toEqual([])
+})
+
+it('指定时间切换到永不过期再切回时保留本地时间，编辑成功只发完整绑定', async () => {
+  const { writes } = await open()
+  await click('编辑')
+  await click('指定过期时间')
+  const local = '2099-06-01T12:00:01'
+  await input(field('过期时间'), local)
+  await click('永不过期')
+  await click('指定过期时间')
+  expect(new Date(field('过期时间').value).toISOString()).toBe(new Date(local).toISOString())
+  await click('保存')
+  expect(writes).toEqual([{ url: base + '/' + key.id, method: 'PUT', body: {
+    name: '商城', version: 1, bindings, expires_at: new Date(local).toISOString(), preview_version: 'normal-version',
+  } }])
+})
+
+it('预览失败可单独重试，完整预览保留未追加的既有账号', async () => {
+  let failed = true
+  const { writes } = await open({ impact: () => failed ? Response.json({ code: 500, message: '预览失败' }) : ok(preview()) })
+  await click('绑定策略')
+  await click('MessageTarget 扩展 Other')
+  await click('账号1 wx2')
+  await waitPreview()
+  expect(dialog()?.textContent).toContain('预览失败')
+  failed = false
+  await click('重试预览')
+  await waitPreview()
+  expect(dialog()?.textContent).not.toContain('来自 Stop')
+  await click('生效权限')
+  expect(dialog()?.textContent).toContain('来自 Stop、Other')
+  expect(writes).toEqual([])
+})
+
+it('冲突后立即重试必须取得新预览，禁止重用旧版', async () => {
+  let count = 0
+  const { writes } = await open({
+    impact: () => ok({ ...preview(true), preview_version: 'v' + ++count }),
+    save: () => Response.json({ code: 409, message: '版本冲突' }),
+  })
+  await click('编辑')
+  await waitPreview()
+  await click('保存')
+  await click('确认保存')
+  await click('保存')
+  await click('确认保存')
+  expect(writes.map(w => w.body)).toEqual([
+    expect.objectContaining({ preview_version: 'v1' }), expect.objectContaining({ preview_version: 'v2' }),
+  ])
+})
+
+it('吊销前明确风险，取消不提交，确认调用原吊销接口', async () => {
+  const { writes } = await open()
   await click('吊销')
-  expect(document.querySelector('[role=dialog]')!.textContent).toContain('查询 UnionID')
+  expect(dialog()?.textContent).toContain('失去全部权限')
+  await click('取消')
+  expect(writes).toEqual([])
+  await click('吊销')
+  await click('吊销密钥')
+  expect(writes).toEqual([{ url: base + '/' + key.id + '/revoke', method: 'POST', body: null }])
+})
+
+it('新增取令牌权限需明确风险，取消确认不写入', async () => {
+  const impact = preview(true)
+  impact.keys[0].accounts[0].added = ['wechat:GetAccessToken']
+  impact.keys[0].accounts[0].restored = []
+  const { writes } = await open({ impact: () => ok(impact) })
+  await click('编辑')
+  await click('保存')
+  expect(dialog()?.textContent).toContain('获得微信令牌后')
+  await click('取消')
+  await click('取消')
+  expect(writes).toEqual([])
 })

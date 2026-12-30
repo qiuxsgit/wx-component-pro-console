@@ -1,6 +1,8 @@
 import { Alert, Button, Modal, Space, Typography } from 'antd'
 import { useEffect, useState } from 'react'
 import { api, errorText } from '../../lib/api'
+import type { KeyImpact } from '../../lib/keyPolicies'
+import { ImpactTable } from '../access-keys/ImpactTable'
 import { workspacePath, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
 import { useRequest } from '../../lib/useRequest'
 import { Loading, RequestError } from '../../ui'
@@ -15,6 +17,8 @@ type Preview = {
 }
 
 const operations: Record<string, [string, string]> = {
+  patch_key_bindings: ['变更密钥绑定', '变更立即生效。请核对新增或恢复的权限和账号范围。'],
+  update_key_policy: ['变更权限策略', '所有绑定此策略的密钥将立即使用新策略。已签发的微信令牌在到期前仍可能有效。'],
   set_project_authorizers: ['关联微信账号', '仅替换令牌范围内的项目关联。未列出的授权范围内账号将解除关联，范围外账号保持不变。'],
   assign_project_members: ['分配项目成员', '将替换项目成员名单。未列出的普通成员会失去对该项目的访问权限。'],
   refresh_authorizer_profile: ['同步微信资料', '将使用微信返回的最新资料和权限集更新工作空间内的账号信息。'],
@@ -61,6 +65,8 @@ export function MCPConfirmation({ workspace, accounts, ticket, onClose }: {
   const expires = (data?.expires_at ?? 0) * 1000
   const expired = expires <= now
   const operation = data && operations[data.tool]
+  const keyChange = data?.tool === 'patch_key_bindings' || data?.tool === 'update_key_policy'
+    ? data.arguments as { change: Record<string, unknown>; impact: KeyImpact } : undefined
   const account = accounts.find(row => row.appid === data?.arguments.appid)
   useEffect(() => {
     if (!expires || expired || outcome) return
@@ -78,7 +84,7 @@ export function MCPConfirmation({ workspace, accounts, ticket, onClose }: {
     finally { setBusy(undefined) }
   }
 
-  return <Modal open centered width={760} title={operation?.[0] ?? '确认 MCP 操作'} onCancel={onClose}
+  return <Modal open centered width={keyChange ? 920 : 760} title={operation?.[0] ?? '确认 MCP 操作'} onCancel={onClose}
     mask={{ closable: false }} closable={!busy && !outcome?.dispatch_secret} keyboard={!busy && !outcome?.dispatch_secret} footer={data && !outcome && !error ? <Space>
       {expired ? <Button onClick={onClose}>关闭</Button> :
         <Button disabled={!!busy} loading={busy === 'cancel'} onClick={() => void decide('cancel')}>取消操作</Button>}
@@ -102,7 +108,10 @@ export function MCPConfirmation({ workspace, accounts, ticket, onClose }: {
           <span className="subtle">{data.tool} · {expired ? '请求已过期，请重新发起。' : '确认截止时间 ' + new Date(expires).toLocaleString()}</span>
           {data.summary && <Contents value={data.summary} />}
           {error && <Alert type="error" showIcon title={error} description="请先核对操作结果，再决定是否重新发起请求。" />}
-          <Fields value={data.arguments} />
+          {keyChange ? <>
+            <ImpactTable items={keyChange.impact.keys} actions={[]} names={new Map(accounts.map(a => [a.appid, a.nick_name]))} />
+            <Fields value={keyChange.change} />
+          </> : <Fields value={data.arguments} />}
         </>}
       </>}
     </div>

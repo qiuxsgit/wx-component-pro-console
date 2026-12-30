@@ -1,7 +1,9 @@
+import type { KeyBinding } from './keyPolicies'
 import { api, ApiError, type ApiPath } from './api'
 
 export type Credentials = { access_key: string; access_secret: string }
 export type MessageGrants = { allow_subscribe_send: boolean; allow_oa_subscribe_send: boolean; allow_oa_template_send: boolean }
+type PolicyConfig = { name: string; expires_at: string | null; bindings: KeyBinding[]; preview_version: string }
 type Config = Partial<MessageGrants> & { name: string; appids: string[]; allow_unionid?: boolean; allow_code2session?: boolean; expires_at: string | null }
 
 function base64(bytes: ArrayBuffer) {
@@ -9,7 +11,7 @@ function base64(bytes: ArrayBuffer) {
 }
 
 // 与服务端通过一次性 P-256 公钥协商，私钥不导出，AccessSecret 只在本地展示。
-export async function createAccessKey(path: ApiPath, config: Config): Promise<Credentials> {
+export async function createAccessKey(path: ApiPath, config: Config | PolicyConfig): Promise<Credentials> {
   const subtle = globalThis.crypto?.subtle
   if (!subtle) throw new ApiError('请通过 HTTPS 打开工作台并使用支持 Web Crypto 的浏览器。', 400)
   const algorithm = { name: 'ECDH', namedCurve: 'P-256' }

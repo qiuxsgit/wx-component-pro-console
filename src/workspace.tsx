@@ -251,6 +251,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const canAuthorize = can('authorizer.authorize')
   const owner = detail.status === 'success' && detail.data.role === 'owner'
   const canRegister = detail.status === 'success' && canManageAccounts(detail.data, 'mp.registration.manage')
+  const canManageKeys = detail.status === 'success' && canManageAccounts(detail.data, 'access_key.manage')
   const canOpenAccounts = detail.status === 'success' && canManageAccounts(detail.data, 'open_account.manage')
   const denied = (name: string) => <Alert type="warning" showIcon title={`无权访问「${name}」`}
     description="当前账号没有访问权限，请联系工作空间所有者。" action={<Link to={workspaceHome(tid)}>返回工作台</Link>} />
@@ -270,7 +271,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
     ...(canOpenAccounts ? [['open-accounts', '开放平台账号', <ApartmentOutlined />] as [string, string, ReactNode]] : []),
     ['templates', '代码模板', <BookOutlined />],
     ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
-    ...(can('access_key.manage') ? [['access-keys', '访问密钥', <KeyOutlined />] as [string, string, ReactNode]] : []),
+    ...(canManageKeys ? [['access-keys', '访问密钥', <KeyOutlined />] as [string, string, ReactNode]] : []),
     ['mcp-tokens', 'MCP 令牌', <CodeOutlined />],
     ['settings', '工作空间设置', <SettingOutlined />],
   ]
@@ -442,7 +443,7 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route path="team/roles" element={<Team workspace={detail.data} section="roles" onChanged={changed} />} />
         <Route path="notifications" element={<NotificationCenter onAccepted={onInvitationAccepted} />} />
         <Route path="templates" element={<Templates workspace={detail.data} />} />
-        <Route path="access-keys" element={can('access_key.manage')
+        <Route path="access-keys" element={canManageKeys
           ? <AccessKeys key={tid} tid={tid} accounts={accounts.status === 'success' ? accounts.data.items : []} />
           : <Alert type="warning" showIcon title="你没有管理访问密钥的权限" />} />
         <Route path="oplog" element={<OperationLogs workspace={detail.data} />} />

@@ -70,7 +70,8 @@ it('微信账号组提供仅管理员可授予的开放平台注册和绑定权�
   try {
     await act(async () => root.render(<MemoryRouter><Team workspace={{ ...workspace, role: 'owner' }} section="roles" /></MemoryRouter>))
     await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('工作空间与团队'))!.click())
-    expect(container.textContent).toContain('查询单个用户的 UnionID')
+    expect(container.textContent).toContain('权限策略和各策略绑定的微信账号')
+    expect(container.querySelector<HTMLInputElement>('.role-options input')!.disabled).toBe(true)
     await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('微信账号'))!.click())
     expect(container.textContent).toContain('注册和绑定开放平台账号')
     expect(container.textContent).toContain('注册小程序')

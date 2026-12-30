@@ -12,7 +12,7 @@ const confirm = 'mcp_confirm=ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const workspace = { tenant_id: '12', name: '工作空间甲', role: 'user' as const, status: 1, permissions: [] }
 const account = { account_id: '15', phone: '13800138000', has_password: true }
 let dispose: () => void
-async function open(tool = 'release_mp_version', expired = false, entry = path + '?' + confirm) {
+async function open(tool = 'release_mp_version', expired = false, entry = path + '?' + confirm, args?: object) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }))
@@ -26,7 +26,7 @@ async function open(tool = 'release_mp_version', expired = false, entry = path +
     if (url !== endpoint) return new Promise(() => {})
     const data = init.method === 'POST' ? { result: { operation: '处理完成' }, warning: '结果未能同步，请勿重复操作', dispatch_secret: tool === 'update_dispatch_config' ? 'one-time-secret' : undefined } : {
       tool, token_name: '测试客户端', summary: '核对说明', expires_at: Math.floor(Date.now() / 1000) + (expired ? -60 : 300),
-      arguments: { appid: 'wx_a', audit_id: '9007199254740993', version_id: '45', content: '<img src="x">', auto_release: true },
+      arguments: args ?? { appid: 'wx_a', audit_id: '9007199254740993', version_id: '45', content: '<img src="x">', auto_release: true },
     }
     return Response.json({ code: 200, data })
   })
@@ -114,4 +114,20 @@ it('仅确认后向登录用户展示一次性签名密钥，关闭后清除', a
   await act(async () => button('已保存，关闭').click())
   expect(document.body.textContent).not.toContain('one-time-secret')
   expect(sessionStorage.length).toBe(0)
+})
+
+it.each(['patch_key_bindings', 'update_key_policy'])('核对 %s 变更、拒绝来源和恢复项，仅提交本人决定', async tool => {
+  const change = tool === 'patch_key_bindings'
+    ? { key_id: '9007199254740993', version: 4, remove: [{ policy_code: 'Stop', appids: ['wx_a'] }], add: [] }
+    : { code: 'Stop', version: 3, name: '新策略', document: { Version: '1', Statement: [{ Effect: 'Deny', Action: ['mp:Code2Session'] }] } }
+  const impact = { preview_version: 'internal-version', confirmation_required: true, keys: [
+    { id: '9007199254740993', name: '订单服务', version: 4, accounts: [{ appid: 'wx_a', allowed: ['mp:MessageTarget'],
+      denied_by: { 'mp:Code2Session': ['NoLogin'] }, unavailable: [], added: ['mp:MessageTarget'], removed: [], restored: ['mp:MessageTarget'] }] },
+  ] }
+  const { writes } = await open(tool, false, undefined, { change, impact })
+  for (const label of ['Stop', '订单服务', 'wx_a', '恢复 mp:MessageTarget', '来自 NoLogin']) expect(dialog().textContent).toContain(label)
+  expect(dialog().textContent).not.toContain('internal-version')
+  expect(writes()).toEqual([])
+  await act(async () => button('确认执行').click())
+  expect(writes().map(([, init]) => init.body)).toEqual(['{"decision":"approve"}'])
 })

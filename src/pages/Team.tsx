@@ -79,7 +79,7 @@ const categories: { title: string; icon: React.ReactNode; groups: Record<string,
   { title: '工作空间与团队', icon: <TeamOutlined />, groups: {
     工作空间: [
       ['tenant.update', '工作空间资料', '修改工作空间资料。'],
-      ['access_key.manage', '访问密钥管理', '管理可获取微信令牌的工作空间密钥，可分别授权小程序登录换码、查询单个用户的 UnionID 和三类通知代发。'],
+      ['access_key.manage', '访问密钥管理', '管理工作空间访问密钥、权限策略和各策略绑定的微信账号。'],
       ['oplog.view', '操作日志', '查看工作空间的操作日志。'],
     ],
     团队管理: [

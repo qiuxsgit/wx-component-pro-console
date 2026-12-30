@@ -150,7 +150,7 @@ export async function saveNode(tid: string, pid: string, { id, parent_id, name, 
 }
 
 export function needsTokenAccounts(grants: string[]) {
-  return grants.some(grant => grant.startsWith('oa.') || grant.startsWith('mp.') || grant.startsWith('account.') || grant === 'project.link')
+  return grants.some(grant => grant.startsWith('oa.') || grant.startsWith('mp.') || grant.startsWith('account.') || grant.startsWith('key.') || grant === 'project.link')
 }
 
 export function needsTokenProjects(grants: string[]) {

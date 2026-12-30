@@ -220,3 +220,15 @@ it('个人核验码本地下载，刷新只更新原申请并隐藏失效二维�
     click.mockRestore()
   }
 })
+
+it.each([
+  ['owner', [], true],
+  ['admin', ['access_key.manage'], true],
+  ['admin', [], false],
+  ['user', ['access_key.manage'], false],
+] as const)('访问密钥仅所有者及获授权管理员可见且允许直达（%s %j）', async (role, permissions, allowed) => {
+  const { nav, main, requests } = await workspace('access-keys', [...permissions], role)
+  expect(nav.includes('访问密钥')).toBe(allowed)
+  expect(requests.includes('/tenants/10/access-keys')).toBe(allowed)
+  expect(main.includes('没有管理访问密钥的权限')).toBe(!allowed)
+})

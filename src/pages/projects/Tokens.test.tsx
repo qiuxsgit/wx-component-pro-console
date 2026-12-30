@@ -8,6 +8,7 @@ import { api } from '../../lib/api'
 vi.mock('../../lib/api', async original => ({ ...await original<typeof import('../../lib/api')>(), api: vi.fn() }))
 
 const actions = {
+  'key.read': ['list_access_keys', 'preview_key_change'], 'key.policy': ['update_key_policy'], 'key.bind': ['patch_key_bindings'],
   'mp.analytics': ['get_mp_analytics', 'get_analytics_sync_status'],
   'oa.workspace_analytics': ['get_oa_analytics', 'get_analytics_sync_status'],
   'mp.ad_revenue': ['get_ad_revenue', 'get_analytics_sync_status'],
@@ -27,7 +28,7 @@ const token = { id: '7', name: '我的令牌', grants: ['project.read', 'project
   appids: [] as string[], project_ids: [project.id], all: false, version: 2, created_at: '2026-12-20' }
 let dispose: () => void
 
-async function open(item: typeof token & { all_appids?: boolean } = token) {
+async function open(item: typeof token & { all_appids?: boolean } = token, canManageKeys = true) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }))
@@ -37,7 +38,7 @@ async function open(item: typeof token & { all_appids?: boolean } = token) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   dispose = () => { act(() => root.unmount()); host.remove() }
-  await act(async () => root.render(<Tokens tid="12" canRead accounts={[account]} />))
+  await act(async () => root.render(<Tokens tid="12" canRead canManageKeys={canManageKeys} accounts={[account]} />))
 }
 
 afterEach(() => {
@@ -222,4 +223,38 @@ it('全账号令牌在列表和弹窗回显，改回指定后仍校验必选', a
   await click(button('保存'))
   await vi.waitFor(() => expect(modal().textContent).toContain('请至少选择一个微信账号'))
   expect(vi.mocked(api).mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false)
+})
+
+it.each(['key.policy', 'key.bind'])('旧令牌不扩权，%s 必须授权查询并指定账号范围', async grant => {
+  await open({ ...token, grants: [], project_ids: [] })
+  await click(button('编辑授权'))
+  for (const code of ['key.read', 'key.policy', 'key.bind']) expect(checkbox(code)?.checked).toBe(false)
+  await click(checkbox(grant))
+  expect(button('保存').disabled).toBe(true)
+  expect(modal().textContent).toContain('请先勾选「查询密钥与策略」')
+  await click(checkbox('key.read'))
+  expect(button('保存').disabled).toBe(false)
+  expect(modal().textContent).toContain('preview_key_change')
+  await click(button('保存'))
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })
+  expect(modal().textContent).toContain('请至少选择一个微信账号')
+  await click(radio('全部可访问微信账号（含未来新增）'))
+  await click(button('保存'))
+  expect(api).toHaveBeenCalledWith('/tenants/12/mcp-tokens/7', { method: 'PUT', body: {
+    name: token.name, grants: [grant, 'key.read'], all_appids: true, appids: [], all: false, project_ids: [], version: 2,
+  } })
+})
+
+it('失去管理权后不提供新授权，仍可核对及移除原授权', async () => {
+  await open({ ...token, grants: ['key.read'], project_ids: [], appids: [account.appid] }, false)
+  await click(button('编辑授权'))
+  expect(checkbox('key.read').checked).toBe(true)
+  expect(checkbox('key.policy')).toBeNull()
+  expect(checkbox('key.bind')).toBeNull()
+  await click(checkbox('key.read'))
+  expect(checkbox('key.read')).toBeNull()
+  await click(button('保存'))
+  expect(api).toHaveBeenCalledWith('/tenants/12/mcp-tokens/7', { method: 'PUT', body: {
+    name: token.name, grants: [], all_appids: false, appids: [], all: false, project_ids: [], version: 2,
+  } })
 })

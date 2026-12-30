@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Space, Table, Tag, Typography } from 'antd'
 import { focusFormError } from '../../lib/accountForms'
 import { api, errorText } from '../../lib/api'
-import { wechatType, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
+import { canManageAccounts, wechatType, type WeChatAccount, type WorkspaceDetail } from '../../lib/model'
 import { needsTokenAccounts, needsTokenProjects, projectsPath, saveToken, tokensPath, type Project, type ProjectToken, type TokenFields } from '../../lib/projects'
 import { useRequest } from '../../lib/useRequest'
 import { PageHeading, RequestError, useBrand } from '../../ui'
@@ -25,6 +25,9 @@ const groups = {
   },
   微信账号: {
     'account.read': '账号、权限与事件转发', 'account.refresh': '同步微信资料', 'account.dispatch': '更新事件转发',
+  },
+  访问密钥: {
+    'key.read': '查询密钥与策略', 'key.policy': '维护权限策略', 'key.bind': '维护策略绑定',
   },
   统计查询: {
     ...analytics, 'analytics.project_filter': '按项目筛选统计数据',
@@ -51,6 +54,7 @@ const groups = {
 const labels: Record<string, string> = Object.assign({}, ...Object.values(groups))
 
 const prerequisites: Record<string, string[]> = {
+  'key.policy': ['key.read'], 'key.bind': ['key.read'],
   'oa.create': ['oa.read'], 'oa.add': ['oa.read'], 'oa.edit': ['oa.read'], 'oa.push': ['oa.read'],
   'oa.cover': ['oa.read', 'oa.edit'], 'oa.insert': ['oa.read', 'oa.edit'], 'oa.image': ['oa.read'], 'oa.writing': ['oa.read'],
   'oa.menu_edit': ['oa.menu'], 'oa.menu_publish': ['oa.menu'], 'oa.reply_edit': ['oa.reply'],
@@ -65,8 +69,8 @@ function missingPrerequisite(grants: string[], hasAnalytics: boolean) {
   if (missing.length) return '请先勾选' + missing.map(key => `「${labels[key]}」`).join('、')
 }
 
-function TokenDialog({ tid, action, projects, accounts, actions, close, saved }: {
-  tid: string; action: Action; projects: Project[]; accounts: WeChatAccount[]; actions: Tools
+function TokenDialog({ tid, action, projects, accounts, actions, canManageKeys, close, saved }: {
+  tid: string; action: Action; projects: Project[]; accounts: WeChatAccount[]; actions: Tools; canManageKeys: boolean
   close: () => void; saved: (secret?: string) => void
 }) {
   const [form] = Form.useForm<TokenFields>()
@@ -115,7 +119,8 @@ function TokenDialog({ tid, action, projects, accounts, actions, close, saved }:
           help={prerequisite ?? '微信稿导入还需读取微信草稿。提交审核时开启自动发布还需授权设置自动发布。'}>
           <Checkbox.Group className="mcp-grants">
             {Object.entries(groups).map(([group, items]) => {
-              const options = Object.entries(items).filter(([key]) => actions[key]?.length)
+              const options = Object.entries(items).filter(([key]) => actions[key]?.length &&
+                (!key.startsWith('key.') || canManageKeys || grants.includes(key)))
               return options.length > 0 && <section key={group}>
                 <strong>{group}</strong>
                 <div>{options.map(([key, label]) => <Checkbox key={key} value={key}>{label}</Checkbox>)}</div>
@@ -175,17 +180,18 @@ function TokenDialog({ tid, action, projects, accounts, actions, close, saved }:
 
 export function TokenPage({ workspace, accounts, canRead }: { workspace: WorkspaceDetail; accounts: WeChatAccount[]; canRead: boolean }) {
   const [search, setSearch] = useSearchParams()
+  const canManageKeys = canManageAccounts(workspace, 'access_key.manage')
   const ticket = search.get('mcp_confirm')
   return <>
     <PageHeading title="MCP 令牌" />
-    <Tokens tid={workspace.tenant_id} accounts={accounts} canRead={canRead} />
+    <Tokens tid={workspace.tenant_id} accounts={accounts} canRead={canRead} canManageKeys={canManageKeys} />
     {search.size === 1 && ticket && /^[A-Za-z0-9_-]{26}$/.test(ticket) &&
       <MCPConfirmation key={ticket} workspace={workspace} ticket={ticket} accounts={accounts}
         onClose={() => setSearch({}, { replace: true })} />}
   </>
 }
 
-export function Tokens({ tid, canRead, accounts = [] }: { tid: string; canRead: boolean; accounts?: WeChatAccount[] }) {
+export function Tokens({ tid, canRead, canManageKeys = false, accounts = [] }: { tid: string; canRead: boolean; canManageKeys?: boolean; accounts?: WeChatAccount[] }) {
   const { mcpOrigin } = useBrand()
   const [tokens, reload] = useRequest<{ items: ProjectToken[]; actions: Tools }>(tokensPath(tid))
   const [result, retry] = useRequest<{ items: Project[] }>(canRead ? projectsPath(tid) : null)
@@ -218,7 +224,7 @@ export function Tokens({ tid, canRead, accounts = [] }: { tid: string; canRead: 
             <Button type="link" size="small" danger onClick={() => setAction({ kind: 'revoke', token })}>吊销</Button>
           </Space> },
         ]} />}
-    {action && actions && <TokenDialog tid={tid} projects={projects} accounts={accounts} actions={actions} action={action} close={() => setAction(undefined)}
+    {action && actions && <TokenDialog tid={tid} canManageKeys={canManageKeys} projects={projects} accounts={accounts} actions={actions} action={action} close={() => setAction(undefined)}
       saved={value => { setAction(undefined); setSecret(value); reload() }} />}
     {secret && <Modal centered open title="令牌已签发" closable={false} keyboard={false} mask={{ closable: false }}
       footer={<Button type="primary" onClick={() => setSecret(undefined)}>已保存，关闭</Button>}>

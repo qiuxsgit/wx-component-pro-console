@@ -126,14 +126,30 @@ export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAcc
   const names = new Map(accounts.map(a => [a.appid, a.nick_name]))
   const docs = publicURL && <Button type="link" icon={<BookOutlined />} href={publicURL + '/docs/api/authorizer-access-token/'}
     target="_blank" rel="noopener noreferrer">接口文档</Button>
+  function saved(credentials?: Credentials) {
+    setAction(undefined)
+    if (credentials) setPair(credentials)
+    else reload()
+  }
+  const credentials = pair && <Modal open centered closable={false} keyboard={false} mask={{ closable: false }} title="保存访问密钥"
+      footer={<Button type="primary" onClick={() => { setPair(undefined); reload() }}>我已保存</Button>}>
+      <Alert showIcon type="warning" title="AccessSecret 在本地生成，只显示这一次。请立即复制到服务端的安全存储中，关闭后无法再次查看。" />
+      <div style={{ marginTop: 16 }}>{address}</div>
+      <p>AccessKey</p><Typography.Text code copyable>{pair.access_key}</Typography.Text>
+      <p>AccessSecret</p><Typography.Text code copyable>{pair.access_secret}</Typography.Text>
+    </Modal>
   if (result.status === 'success' && result.data.policies_enabled) {
-    return <PolicyPage tid={tid} keys={result.data.items} refreshingKeys={result.refreshing} reloadKeys={reload} address={address} docs={docs} />
+    return <>
+      <PolicyPage tid={tid} keys={result.data.items} accounts={accounts} refreshingKeys={result.refreshing} reloadKeys={reload}
+        address={address} docs={docs} onSaved={saved} />
+      {credentials}
+    </>
   }
   return <>
     <PageHeading title="访问密钥" action={<Space>
           {docs}
           <Button onClick={reload}>刷新</Button>
-          <Button type="primary" disabled={result.status !== 'success'} onClick={() => setAction({ kind: 'create' })}>创建密钥</Button>
+          <Button type="primary" disabled={result.status !== 'success' || result.refreshing} onClick={() => setAction({ kind: 'create' })}>创建密钥</Button>
       </Space>} />
     <section className="table-panel">
       <div className="table-tools">{address}</div>
@@ -159,13 +175,7 @@ export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAcc
           ]} />}
     </section>
     {action && <KeyDialog action={action} path={path} accounts={accounts} close={() => setAction(undefined)}
-      saved={credentials => { setAction(undefined); setPair(credentials); reload() }} />}
-    {pair && <Modal open centered closable={false} keyboard={false} title="保存访问密钥"
-      footer={<Button type="primary" onClick={() => setPair(undefined)}>我已保存</Button>}>
-      <Alert showIcon type="warning" title="AccessSecret 在本地生成，只显示这一次。请立即复制到服务端的安全存储中，关闭后无法再次查看。" />
-      <div style={{ marginTop: 16 }}>{address}</div>
-      <p>AccessKey</p><Typography.Text code copyable>{pair.access_key}</Typography.Text>
-      <p>AccessSecret</p><Typography.Text code copyable>{pair.access_secret}</Typography.Text>
-    </Modal>}
+      saved={saved} />}
+    {credentials}
   </>
 }
