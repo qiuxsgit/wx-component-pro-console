@@ -21,8 +21,8 @@ function RelatedKeys({ tid, policy, close }: { tid: string; policy: KeyPolicy; c
   </Modal>
 }
 
-export function PolicyPage({ tid, keys, reloadKeys, address, docs }: {
-  tid: string; keys: PolicyKey[]; reloadKeys: () => void; address: ReactNode; docs: ReactNode
+export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, address, docs }: {
+  tid: string; keys: PolicyKey[]; refreshingKeys?: boolean; reloadKeys: () => void; address: ReactNode; docs: ReactNode
 }) {
   const [result, reload] = useRequest<PolicyCatalog>(policiesPath(tid), { keepData: true })
   const [editor, setEditor] = useState<{ policy?: KeyPolicy; copy?: boolean }>()
@@ -30,6 +30,7 @@ export function PolicyPage({ tid, keys, reloadKeys, address, docs }: {
   const [tab, setTab] = useState('keys')
   const [search, setSearch] = useState('')
   const catalog = result.status === 'success' ? result.data : undefined
+  const refreshing = refreshingKeys || result.status === 'loading' || result.status === 'success' && result.refreshing
   const labels = new Map(catalog?.actions.map(action => [action.code, action.name]))
   const q = search.trim().toLowerCase()
   const matches = (p: KeyPolicy) => [p.code, p.name, p.remark, ...p.document.Statement.flatMap(s => s.Action.flatMap(code => [code, labels.get(code)]))]
@@ -38,8 +39,8 @@ export function PolicyPage({ tid, keys, reloadKeys, address, docs }: {
   function refresh() { reload(); reloadKeys() }
   return <>
     <PageHeading title="访问密钥" action={<Space>
-      {docs}<Button onClick={refresh}>刷新</Button>
-      {tab === 'policies' && <Button type="primary" disabled={!catalog} onClick={() => setEditor({})}>创建策略</Button>}
+      {docs}<Button disabled={refreshing || !!editor} onClick={refresh}>刷新</Button>
+      {tab === 'policies' && <Button type="primary" disabled={!catalog || refreshing} onClick={() => setEditor({})}>创建策略</Button>}
     </Space>} />
     <Tabs activeKey={tab} onChange={setTab} items={[{ key: 'keys', label: '密钥管理' }, { key: 'policies', label: '权限策略' }]} />
     {tab === 'keys' ? <section className="table-panel">
@@ -57,7 +58,7 @@ export function PolicyPage({ tid, keys, reloadKeys, address, docs }: {
       <div className="table-tools"><Input allowClear style={{ width: 320 }} placeholder="搜索策略代码、名称、备注或权限" aria-label="搜索策略"
         value={search} onChange={event => setSearch(event.target.value)} /></div>
       {result.status === 'error' ? <RequestError error={result.error} retry={reload} /> :
-        <Table<KeyPolicy> size="small" rowKey="code" pagination={false} loading={result.status === 'loading' || result.refreshing}
+        <Table<KeyPolicy> size="small" rowKey="code" pagination={false} loading={refreshing}
           dataSource={catalog?.items.filter(matches).sort((a, b) => exact(b) - exact(a))} locale={{ emptyText: q ? '无匹配项' : '暂无权限策略' }}
           columns={[
             { title: '序号', width: 56, render: (_, __, i) => i + 1 },
@@ -70,8 +71,8 @@ export function PolicyPage({ tid, keys, reloadKeys, address, docs }: {
             { title: '关联密钥', width: 116, render: (_, row) => <Button type="link" size="small" onClick={() => setRelated(row)}>
               关联密钥 {keys.filter(k => k.bindings.some(b => b.policy_code === row.code)).length}</Button> },
             { title: '操作', width: 132, render: (_, row) => <Space>
-              <Button size="small" type="link" onClick={() => setEditor({ policy: row })}>{row.kind === 'custom' ? '编辑' : '查看'}</Button>
-              <Button size="small" type="link" onClick={() => setEditor({ policy: row, copy: true })}>复制</Button>
+              <Button size="small" type="link" disabled={refreshing} onClick={() => setEditor({ policy: row })}>{row.kind === 'custom' ? '编辑' : '查看'}</Button>
+              <Button size="small" type="link" disabled={refreshing} onClick={() => setEditor({ policy: row, copy: true })}>复制</Button>
             </Space> },
           ]} />}
     </section>}

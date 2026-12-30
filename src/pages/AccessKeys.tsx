@@ -127,7 +127,7 @@ export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAcc
   const docs = publicURL && <Button type="link" icon={<BookOutlined />} href={publicURL + '/docs/api/authorizer-access-token/'}
     target="_blank" rel="noopener noreferrer">接口文档</Button>
   if (result.status === 'success' && result.data.policies_enabled) {
-    return <PolicyPage tid={tid} keys={result.data.items} reloadKeys={reload} address={address} docs={docs} />
+    return <PolicyPage tid={tid} keys={result.data.items} refreshingKeys={result.refreshing} reloadKeys={reload} address={address} docs={docs} />
   }
   return <>
     <PageHeading title="访问密钥" action={<Space>
