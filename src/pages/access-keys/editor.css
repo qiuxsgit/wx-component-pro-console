@@ -1,0 +1,46 @@
+.key-policy-editor { height: clamp(540px, calc(86vh - 120px), 700px); display: flex; gap: 12px; flex-direction: column; }
+.key-policy-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.key-policy-fields .ant-form-item { margin: 0; min-height: 56px; }
+.key-policy-fields .ant-form-item:last-child { grid-column: 1/-1; }
+.key-policy-fields .ant-form-item-label { width: 86px; }
+.key-policy-fields input[readonly] { background: var(--wash); color: var(--muted); }
+.key-statements, .key-statement-list, .key-tree-row, .key-selected { display: flex; align-items: center; gap: 8px; }
+.key-statements > :last-child { margin-left: auto; flex: none; }
+.key-statement-list { min-width: 0; padding: 3px; overflow: auto; scrollbar-width: thin; }
+.key-statement-list .ant-btn[aria-pressed=true] { background: var(--ant-color-primary-bg); color: var(--focus); border-color: var(--focus); }
+.key-statements .key-deny[aria-pressed=true] { background: var(--ant-color-error-bg); color: var(--ant-color-error-text); border-color: var(--ant-color-error); }
+.key-split, .key-script { display: grid; grid-template-columns: 58fr 42fr; gap: 18px; min-height: 0; flex: 1; }
+.key-script { grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; }
+.key-pane { border: 1px solid var(--ant-color-border); border-radius: 10px; min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+.key-pane > header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 15px; height: 50px; white-space: nowrap; font-weight: 550; background: var(--wash); border-bottom: 1px solid var(--line); }
+.key-pane > header .ant-input-affix-wrapper { flex: 1; max-width: 290px; margin-right: auto; height: 30px; }
+.key-pane-scroll, .key-reference { padding: 9px 10px; overflow: auto; flex: 1; }
+.key-tree-row { height: 26px; padding: 0 6px 0 34px; border-radius: 5px; }
+.key-tree-row.branch { height: 28px; padding-left: 0; font-weight: 550; }
+.key-tree-row.branch:not(:first-child), .key-selected-category:not(:first-child) { margin-top: 5px; }
+.key-tree-row small, .key-selected-category { color: var(--muted); font-size: 13px; }
+.key-tree-row .ant-checkbox-wrapper { flex: 1; }
+.key-tree-row.branch .ant-checkbox-wrapper { font-weight: 550; }
+.key-tree-row:has(input:checked) { background: var(--ant-color-primary-bg); }
+.key-tree-row:hover, .key-selected:hover { background: var(--wash); }
+.key-selected-category, .key-selected { padding-inline: 8px; line-height: 28px; }
+.key-selected .ant-btn { margin-left: auto; }
+.key-selected .anticon-check { color: var(--focus); }
+.key-split.deny .key-tree-row:has(input:checked) { background: var(--ant-color-error-bg); }
+.key-split.deny .ant-checkbox-checked .ant-checkbox-inner { background: var(--ant-color-error); border-color: var(--ant-color-error); }
+.key-split.deny .anticon-minus { color: var(--ant-color-error); }
+.key-script header { height: 44px; padding: 6px 12px; font-size: 13px; }
+.key-script header .ant-input-affix-wrapper { max-width: 154px; margin-right: 0; }
+.key-json:focus-within { border-color: var(--focus); box-shadow: 0 0 0 2px var(--ant-control-outline); }
+.key-json > [aria-live] { min-height: 25px; padding-inline: 12px; overflow-wrap: anywhere; max-height: 68px; overflow: auto; }
+.key-code { flex: 1; display: grid; grid-template-columns: 46px 1fr; min-height: 0; position: relative; }
+.key-code pre, .key-code textarea { margin: 0; min-height: 0; min-width: 0; overflow: hidden; padding: 11px 14px; font: 13px/21px Menlo, Consolas, monospace; font-variant-ligatures: none; white-space: pre; tab-size: 2; border: none; }
+.key-code pre:first-child { background: var(--wash); padding-inline: 8px; text-align: right; color: var(--muted); border-right: 1px solid var(--line); }
+.key-code textarea { position: absolute; left: 46px; top: 0; width: calc(100% - 46px); height: 100%; resize: none; overflow: auto; background: transparent; color: transparent; caret-color: var(--ant-color-text); outline: none; }
+.key-code textarea::selection { background: var(--ant-control-outline); }
+.key-code .lit { color: var(--ant-color-primary-text); }
+.key-code .attr { color: var(--ant-color-error-text-active); }
+.key-reference { overflow-wrap: anywhere; }
+.key-reference section > div { padding-block: 6px; border-bottom: 1px solid var(--line); }
+.key-reference section + section { margin-top: 12px; }
+.key-reference small { display: block; color: var(--muted); }

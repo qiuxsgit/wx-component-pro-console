@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { BookOutlined } from '@ant-design/icons'
 import { Alert, Button, Form, Input, Modal, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd'
 import { createAccessKey, type Credentials, type MessageGrants } from '../lib/accessKeys'
+import type { PolicyKey } from '../lib/keyPolicies'
+import { PolicyPage } from './access-keys/PolicyPage'
 import { focusFormError } from '../lib/accountForms'
 import { api, errorText, type ApiPath } from '../lib/api'
 import { workspacePath, type WeChatAccount } from '../lib/model'
@@ -118,23 +120,27 @@ export function AccessKeys({ tid, accounts }: { tid: string; accounts: WeChatAcc
     ? <Typography.Text copyable>{integrationOrigin}</Typography.Text>
     : <Typography.Text type="secondary">暂时无法获取，请联系平台管理员。</Typography.Text>}</Space>
   const path: ApiPath = `${workspacePath(tid)}/access-keys`
-  const [result, reload] = useRequest<{ items: KeyRow[] }>(path)
+  const [result, reload] = useRequest<{ policies_enabled?: false; items: KeyRow[] } | { policies_enabled: true; items: PolicyKey[] }>(path, { keepData: true })
   const [action, setAction] = useState<Action>()
   const [pair, setPair] = useState<Credentials>()
   const names = new Map(accounts.map(a => [a.appid, a.nick_name]))
+  const docs = publicURL && <Button type="link" icon={<BookOutlined />} href={publicURL + '/docs/api/authorizer-access-token/'}
+    target="_blank" rel="noopener noreferrer">接口文档</Button>
+  if (result.status === 'success' && result.data.policies_enabled) {
+    return <PolicyPage tid={tid} keys={result.data.items} reloadKeys={reload} address={address} docs={docs} />
+  }
   return <>
     <PageHeading title="访问密钥" action={<Space>
-          {publicURL && <Button type="link" icon={<BookOutlined />} href={publicURL + '/docs/api/authorizer-access-token/'}
-            target="_blank" rel="noopener noreferrer">接口文档</Button>}
+          {docs}
           <Button onClick={reload}>刷新</Button>
-          <Button type="primary" onClick={() => setAction({ kind: 'create' })}>创建密钥</Button>
+          <Button type="primary" disabled={result.status !== 'success'} onClick={() => setAction({ kind: 'create' })}>创建密钥</Button>
       </Space>} />
     <section className="table-panel">
       <div className="table-tools">{address}</div>
       {result.status === 'error' ? <RequestError error={result.error} retry={reload} /> :
         <Table<KeyRow> size="small" rowKey="id" loading={result.status === 'loading'} pagination={false}
           locale={{ emptyText: '还没有访问密钥。创建后，业务服务就能获取指定微信账号的令牌。' }}
-          dataSource={result.status === 'success' ? result.data.items : []} columns={[
+          dataSource={result.status === 'success' && !result.data.policies_enabled ? result.data.items : []} columns={[
             { title: '序号', width: 56, render: (_, __, index) => index + 1 },
             { title: '名称', dataIndex: 'name' },
             { title: 'AccessKey', dataIndex: 'access_key', render: value => <Typography.Text copyable>{value}</Typography.Text> },
