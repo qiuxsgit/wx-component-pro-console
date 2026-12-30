@@ -23,7 +23,7 @@ function workspaceRequest(path: ApiPath, { body, ...options }: Options = {}) {
   const form = body instanceof FormData
   if (body !== undefined && !form) headers.set('Content-Type', 'application/json')
   const privacy = path.endsWith('/privacy') || path.endsWith('/privacy/file')
-  if ((privacy || path.includes('/analytics/') || path.includes('/filing') || path.includes('/open-account/') || path.includes('/open-accounts/') || path.includes('/projects') || path.includes('/mcp-tokens') || path.includes('/mcp-confirmations/') || path.includes('/access-keys') || path.includes('/content/') || path.includes('/menu/') || path.includes('/auto-reply') || path.includes('/categories/') || path.includes('/basic-info/')) && options.method && options.method !== 'GET') headers.set('X-Workspace-Request', '1')
+  if ((privacy || path.includes('/mini-program-registrations') || path.includes('/analytics/') || path.includes('/filing') || path.includes('/open-account/') || path.includes('/open-accounts/') || path.includes('/projects') || path.includes('/mcp-tokens') || path.includes('/mcp-confirmations/') || path.includes('/access-keys') || path.includes('/content/') || path.includes('/menu/') || path.includes('/auto-reply') || path.includes('/categories/') || path.includes('/basic-info/')) && options.method && options.method !== 'GET') headers.set('X-Workspace-Request', '1')
   return fetch(`/api/v1${path}`, {
     ...options,
     credentials: 'same-origin',
@@ -119,7 +119,7 @@ export async function imageApi(path: ApiPath, options?: Pick<RequestInit, 'signa
 
 export async function getSiteBrand(signal: AbortSignal) {
   const response = await fetch('/api/public/v1/site', { credentials: 'omit', cache: 'no-store', signal })
-  return readEnvelope<{ show_agency_ads?: boolean; public_url?: string; console_url?: string; project_mcp_origin?: string; platform_name: string; icon_url: string | null; wechat_name: string; wechat_guide: string; wechat_qrcode_url: string | null }>(response, false)
+  return readEnvelope<{ show_agency_ads?: boolean; public_url?: string; integration_origin?: string; console_url?: string; project_mcp_origin?: string; platform_name: string; icon_url: string | null; wechat_name: string; wechat_guide: string; wechat_qrcode_url: string | null }>(response, false)
 }
 
 async function readEnvelope<T>(response: Response, notifySession = true): Promise<T> {

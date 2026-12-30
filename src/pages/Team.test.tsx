@@ -14,7 +14,7 @@ vi.mock('../lib/useRequest', () => ({
       account_id: String(i + 1), phone: '138****000' + i, role, created_at: '2026-12-03T08:00:00Z',
     }))
     const data = path?.endsWith('/members') ? members : path?.endsWith('/permissions') ? { permissions: [] } :
-      ['access_key.manage', 'open_account.manage', 'oa.menu.manage', 'oa.menu.publish', 'oa.reply.manage'].map(key => ({ key, ceiling: key === 'access_key.manage' || key === 'open_account.manage' ? 'admin' : 'user' }))
+      ['mp.users.view', 'access_key.manage', 'open_account.manage', 'mp.registration.manage', 'oa.menu.manage', 'oa.menu.publish', 'oa.reply.manage'].map(key => ({ key, ceiling: key === 'access_key.manage' || key === 'open_account.manage' || key === 'mp.registration.manage' ? 'admin' : 'user' }))
     return [{ status: 'success', data }, () => {}]
   },
 }))
@@ -72,11 +72,15 @@ it('微信账号组提供仅管理员可授予的开放平台注册和绑定权�
     expect(container.textContent).toContain('查询单个用户的 UnionID')
     await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('微信账号'))!.click())
     expect(container.textContent).toContain('注册和绑定开放平台账号')
-    const checkbox = () => container.querySelector<HTMLInputElement>('.role-options input')!
-    expect(checkbox().disabled).toBe(true)
+    expect(container.textContent).toContain('注册小程序')
+    const checkboxes = () => Array.from(container.querySelectorAll<HTMLInputElement>('.role-options input'))
+    expect(checkboxes().map(item => item.disabled)).toEqual([true, true])
     await act(async () => container.querySelector<HTMLInputElement>('input[value=admin]')!.click())
-    expect(checkbox().disabled).toBe(false)
-    expect(checkbox().checked).toBe(false)
+    expect(checkboxes().map(item => item.disabled)).toEqual([false, false])
+    expect(checkboxes().map(item => item.checked)).toEqual([false, false])
+    await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('小程序管理'))!.click())
+    expect(container.textContent).toContain('查看小程序用户')
+    expect(container.textContent).toContain('UnionID')
   } finally {
     await act(async () => root.unmount())
     vi.unstubAllGlobals()

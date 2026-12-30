@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import type { RegistrationAttempt } from '../lib/miniProgramRegistration'
 import { RegistrationOutcome, RegistrationSteps } from './MiniProgramRegistration'
 
-const sample: RegistrationAttempt = { id: '9007199254740993', source_name: '示例公众号', source_appid: 'wxsource',
+const sample: RegistrationAttempt = { id: '9007199254740993', kind: 'official', actor_name: '经办人', source_name: '示例公众号', source_appid: 'wxsource',
   status: 'partial', verification: 'unverified', appid: 'wxmini', recovery: 'authorize_existing',
   created_at: '2026-12-06T13:50:00Z', expires_at: '2026-12-06T14:00:00Z' }
 
@@ -48,4 +48,16 @@ it('分步展示扫码确认、微信创建与工作空间归属', () => {
   const expired = renderToStaticMarkup(<RegistrationSteps attempt={{ ...sample, status: 'expired', appid: undefined }} />)
   expect(expired).toContain('已过期')
   expect(expired).not.toContain('已确认')
+})
+
+it('仅在有效的个人单笔等待核验时显示二维码和下载按钮', () => {
+  const waiting: RegistrationAttempt = { ...sample, kind: 'personal', status: 'awaiting_confirmation', appid: undefined,
+    source_name: 'tea***87', source_appid: undefined, authorize_url: 'https://example.com/verify', expires_at: '2099-01-01T12:00:00Z' }
+  const result = (changes: Partial<RegistrationAttempt>) => renderToStaticMarkup(<RegistrationOutcome attempt={{ ...waiting, ...changes }} />)
+  expect(result({})).toContain('个人注册核验码')
+  expect(result({})).toContain('下载核验码')
+  expect(result({ status: 'processing' })).not.toContain('下载核验码')
+  expect(result({ kind: 'enterprise' })).toContain('公众平台安全助手')
+  expect(result({ kind: 'enterprise' })).not.toContain('下载核验码')
+  expect(result({ expires_at: '2020-01-01T12:00:00Z' })).not.toContain('下载核验码')
 })

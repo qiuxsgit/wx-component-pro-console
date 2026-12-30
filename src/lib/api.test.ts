@@ -78,3 +78,12 @@ test('保存隐私指引和上传补充文件均带工作台请求头', async ()
   expect(send.mock.calls[0][1].body).toBe(body)
   expect(new Headers(send.mock.calls[0][1].headers).has('Content-Type')).toBe(false)
 })
+
+test('发起注册和原单操作都携带工作台请求头', async () => {
+  const send = vi.fn<(path: string, options: RequestInit) => Promise<Response>>(async () => respond({ code: 200, data: {} }))
+  vi.stubGlobal('fetch', send)
+  for (const action of ['', '/2/refresh', '/2/resume', '/2/cancel']) {
+    await api(`/tenants/1/mini-program-registrations${action}`, { method: 'POST' })
+  }
+  for (const [, options] of send.mock.calls) expect(new Headers(options.headers).get('X-Workspace-Request')).toBe('1')
+})

@@ -11,7 +11,7 @@ import { WorkspaceCredits } from './WorkspaceCredits'
 import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
 import type { RegistrationReturn } from './lib/miniProgramRegistration'
-import { workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
+import { canManageAccounts, workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
 import { readOAEntry } from './lib/oaEntry'
 import { OAEntry } from './pages/OAEntry'
 import { useRequest } from './lib/useRequest'
@@ -222,7 +222,15 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const [focusReview, setFocusReview] = useState(false)
   const lastDenied = useRef('')
   const analyticsActive = !!useMatch('/tenants/:tid/analytics')
-  const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid), { keepData: analyticsActive, revision: scopeRevision })
+  const registrationActive = !!useMatch('/tenants/:tid/mini-program-registration/:attemptId?')
+  const openAccountsActive = !!useMatch('/tenants/:tid/open-accounts')
+  const reviewAccess = registrationActive || openAccountsActive
+  const [detail, refresh] = useRequest<WorkspaceDetail>(workspacePath(tid), { keepData: analyticsActive || reviewAccess, revision: scopeRevision })
+  useEffect(() => {
+    if (!reviewAccess) return
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [reviewAccess, refresh])
   const [accounts, refreshAccounts] = useWeChatAccounts(detail.status === 'success' ? tid : null, scopeRevision)
   const [checkedApps] = useState(() => new Set<string>())
   const [authorization, setAuthorization] = useState<WeChatAccount | null | undefined>()
@@ -242,6 +250,10 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const can = (key: string) => detail.status === 'success' && detail.data.permissions.includes(key)
   const canAuthorize = can('authorizer.authorize')
   const owner = detail.status === 'success' && detail.data.role === 'owner'
+  const canRegister = detail.status === 'success' && canManageAccounts(detail.data, 'mp.registration.manage')
+  const canOpenAccounts = detail.status === 'success' && canManageAccounts(detail.data, 'open_account.manage')
+  const denied = (name: string) => <Alert type="warning" showIcon title={`无权访问「${name}」`}
+    description="当前账号没有访问权限，请联系工作空间所有者。" action={<Link to={workspaceHome(tid)}>返回工作台</Link>} />
   const readAnalytics = detail.status === 'success' && analyticsAccess(detail.data).visible
   const readMaterials = owner || can('mp.material.view')
   const readProjects = owner || can('project.read')
@@ -254,8 +266,8 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
   const detailName = detail.status === 'success' ? detail.data.name.trim() : ''
   const workspaceName = detailName || spaces.find(space => space.tenant_id === tid)?.name.trim() || '工作空间'
   const names: [string, string, ReactNode][] = [
-    ...(canAuthorize ? [['mini-program-registration', '注册小程序', <AppstoreAddOutlined />] as [string, string, ReactNode]] : []),
-    ['open-accounts', '开放平台账号', <ApartmentOutlined />],
+    ...(canRegister ? [['mini-program-registration', '注册小程序', <AppstoreAddOutlined />] as [string, string, ReactNode]] : []),
+    ...(canOpenAccounts ? [['open-accounts', '开放平台账号', <ApartmentOutlined />] as [string, string, ReactNode]] : []),
     ['templates', '代码模板', <BookOutlined />],
     ...(can('oplog.view') ? [['oplog', '操作日志', <SearchOutlined />] as [string, string, ReactNode]] : []),
     ...(can('access_key.manage') ? [['access-keys', '访问密钥', <KeyOutlined />] as [string, string, ReactNode]] : []),
@@ -414,10 +426,11 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
         <Route path="filing-materials" element={readMaterials
           ? <MPMaterials key={tid} tid={tid} accounts={accountRows} manage={owner || can('mp.filing.manage')} />
           : <Alert type="warning" showIcon title="你没有查看认证与备案资料的权限" />} />
-        <Route path="open-accounts" element={<OpenAccounts workspace={detail.data} checkedApps={checkedApps} />} />
-        <Route path="mini-program-registration/:attemptId?" element={canAuthorize ?
-          <MiniProgramRegistrationPage workspace={detail.data} accounts={accounts.status === 'success' ? accounts.data.items : []} callback={registrationReturn} />
-          : <Alert type="error" showIcon title="你没有查看注册进度的权限" />} />
+        <Route path="open-accounts" element={canOpenAccounts ?
+          <OpenAccounts workspace={detail.data} checkedApps={checkedApps} /> : denied('开放平台账号')} />
+        <Route path="mini-program-registration/:attemptId?" element={canRegister ?
+          <MiniProgramRegistrationPage workspace={detail.data} actor={account} accounts={accountRows} callback={registrationReturn} />
+          : denied('注册小程序')} />
         <Route path="authorizers/return" element={<ReturnPage id={tid} callback={callback} />} />
         <Route path="authorizers/:appid/:detail?" element={<AccountDetail key={appid} workspace={detail.data} profileRequest={profileRequest}
           onReauthorize={setAuthorization} onRemoved={accountRemoved} />} />

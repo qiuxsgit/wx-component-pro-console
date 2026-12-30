@@ -79,7 +79,7 @@ const categories: { title: string; icon: React.ReactNode; groups: Record<string,
   { title: '工作空间与团队', icon: <TeamOutlined />, groups: {
     工作空间: [
       ['tenant.update', '工作空间资料', '修改工作空间资料。'],
-      ['access_key.manage', '访问密钥管理', '管理可获取微信令牌的工作空间密钥，可授权密钥查询单个用户的 UnionID。'],
+      ['access_key.manage', '访问密钥管理', '管理可获取微信令牌的工作空间密钥，可分别授权小程序登录换码和查询单个用户的 UnionID。'],
       ['oplog.view', '操作日志', '查看工作空间的操作日志。'],
     ],
     团队管理: [
@@ -97,7 +97,8 @@ const categories: { title: string; icon: React.ReactNode; groups: Record<string,
   } },
   { title: '微信账号', icon: <WechatOutlined />, groups: {
     微信账号: [
-      ['authorizer.authorize', '账号授权', '添加账号、重新授权、同步资料和核实开放平台绑定。'],
+      ['authorizer.authorize', '账号授权', '添加账号、重新授权和同步资料。'],
+      ['mp.registration.manage', '注册小程序', '办理企业、个人和复用公众号主体注册，查看工作空间内的注册记录。'],
       ['open_account.manage', '注册和绑定开放平台账号', '核实、注册和绑定开放平台账号。仅所有者可改名和解绑。'],
       ['authorizer.unbind', '移除账号', '将微信账号移出工作空间。'],
       ['dispatch.manage', '事件转发', '管理转发地址、开关和密钥。'],
@@ -126,6 +127,7 @@ const categories: { title: string; icon: React.ReactNode; groups: Record<string,
   } },
   { title: '小程序管理', icon: <AppstoreOutlined />, groups: {
     数据分析: [
+      ['mp.users.view', '查看小程序用户', '查看和复制 OpenID、UnionID，查看换码时间和次数。'],
       ['mp.analytics.view', '查看小程序访问分析', '查看访问趋势、来源、留存、页面表现和用户画像。'],
       ['mp.ad_revenue.view', '查看小程序广告收益', '查看流量主收益、广告位表现与结算记录。可独立授权。'],
     ],

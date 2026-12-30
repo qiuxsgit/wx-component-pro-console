@@ -6,6 +6,10 @@ export const roleLabels: Record<Role, string> = { owner: '所有者', admin: '�
 
 export interface Workspace { tenant_id: string; name: string; status: number; role: Role; identifier?: string; remark?: string }
 export interface WorkspaceDetail extends Workspace { permissions: string[] }
+export function canManageAccounts(workspace: WorkspaceDetail, permission: 'mp.registration.manage' | 'open_account.manage') {
+  return workspace.role === 'owner' || (workspace.role === 'admin' && workspace.permissions.includes(permission))
+}
+
 export interface Invitation { id: string; tenant_id: string; tenant_name: string; role: Role; status: number; expires_at: string }
 export interface WeChatAccount {
   appid: string

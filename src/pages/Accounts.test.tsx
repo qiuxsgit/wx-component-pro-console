@@ -55,15 +55,15 @@ beforeEach(() => {
 
 const workspace: WorkspaceDetail = { tenant_id: '100', name: '示例工作空间', status: 1, permissions: [], role: 'user' }
 
-function AccountDetailPage({ permissions }: { permissions: string[] }) {
+function AccountDetailPage({ permissions, role }: { permissions: string[]; role: WorkspaceDetail['role'] }) {
   const { appid } = useParams()
   const profileRequest = useWeChatAccount(workspace.tenant_id, appid)
-  return <AccountDetail workspace={{ ...workspace, permissions }} profileRequest={profileRequest} onReauthorize={vi.fn()} onRemoved={vi.fn()} />
+  return <AccountDetail workspace={{ ...workspace, role, permissions }} profileRequest={profileRequest} onReauthorize={vi.fn()} onRemoved={vi.fn()} />
 }
 
-function renderDetail(appid: string, detail = 'permissions', permissions: string[] = []) {
+function renderDetail(appid: string, detail = 'permissions', permissions: string[] = [], role = workspace.role) {
   return renderToStaticMarkup(<MemoryRouter initialEntries={[`/tenants/100/authorizers/${appid}/${detail}`]}>
-    <Routes><Route path="/tenants/:tid/authorizers/:appid/:detail" element={<AccountDetailPage permissions={permissions} />} /></Routes>
+    <Routes><Route path="/tenants/:tid/authorizers/:appid/:detail" element={<AccountDetailPage permissions={permissions} role={role} />} /></Routes>
   </MemoryRouter>)
 }
 
@@ -358,9 +358,21 @@ it('账号页右侧的公众号主按钮和运营快捷入口都在新标签页�
   expect(renderDetail('wx-official', 'overview', ['authorizer.authorize'])).toContain('重新授权')
 })
 
+it('缺少开放平台管理权限时，账号概览不读取或展示绑定关系', () => {
+  const page = renderDetail('wx-mini', 'overview', ['authorizer.authorize'])
+  expect(page).not.toContain('/tenants/100/open-accounts')
+  expect(read).not.toHaveBeenCalledWith('/tenants/100/open-accounts')
+})
+
 it('账号概览展示所属开放平台及管理入口', () => {
-  const page = renderDetail('wx-mini', 'overview')
+  const page = renderDetail('wx-mini', 'overview', ['open_account.manage'], 'admin')
   expect(page).toContain('会员中心')
   expect(page).toContain('wxOpen')
   expect(page).toContain('/tenants/100/open-accounts')
+})
+
+it('用户列表只在获准的小程序下显示', () => {
+  expect(renderDetail('wx-mini', 'users', ['mp.users.view'])).toContain('用户列表')
+  expect(renderDetail('wx-mini', 'users')).not.toContain('用户列表')
+  expect(renderDetail('wx-official', 'users', ['mp.users.view'])).not.toContain('用户列表')
 })

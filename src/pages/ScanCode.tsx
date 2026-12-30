@@ -7,8 +7,8 @@ import { workspacePath } from '../lib/model'
 interface Attempt { attempt_id: string; url: string }
 interface Result { status: 'pending' | 'processing' | 'succeeded' | 'failed' | 'expired'; message?: string; appid?: string }
 
-export function ScanCode({ id, authType, open, onSuccess, onClose, onReturn }: {
-  id: string; authType: number; open: boolean; onSuccess: (appid?: string) => void; onClose: () => void; onReturn: (appid: string) => void
+export function ScanCode({ id, authType, registrationId, open, onSuccess, onClose, onReturn }: {
+  id: string; authType: number; registrationId?: string; open: boolean; onSuccess: (appid?: string) => void; onClose: () => void; onReturn: (appid: string) => void
 }) {
   const [attempt, setAttempt] = useState<Attempt>()
   const [generation, setGeneration] = useState(0)
@@ -38,16 +38,16 @@ export function ScanCode({ id, authType, open, onSuccess, onClose, onReturn }: {
         }, fail)
       }, 2500)
     }
-    void api<Attempt>(base, { signal: controller.signal, method: 'POST', body: { auth_type: authType } }).then(next => {
+    void api<Attempt>(base, { signal: controller.signal, method: 'POST', body: { auth_type: authType, ...(registrationId ? { registration_id: registrationId } : {}) } }).then(next => {
       if (controller.signal.aborted) return
       setAttempt(next)
       poll(next.attempt_id)
     }, fail)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [base, authType, generation, open])
+  }, [base, authType, registrationId, generation, open])
 
   const success = result?.status === 'succeeded'
-  const appid = success ? result.appid : undefined
+  const appid = success && !registrationId ? result.appid : undefined
   const problem = error || (result?.status === 'expired' ? '二维码已过期' : result?.status === 'failed' ? result.message || '微信授权未完成' : '')
   function renew() {
     intro.current?.focus()

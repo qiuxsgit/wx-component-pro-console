@@ -8,9 +8,15 @@ export interface RegistrationSource {
   service_type: number
 }
 
+export type RegistrationKind = 'enterprise' | 'personal' | 'official'
 export interface RegistrationAttempt {
   id: string
-  source_appid: string
+  kind: RegistrationKind
+  source_appid?: string
+  actor_name: string
+  authorize_url?: string
+  can_resume?: boolean
+  events?: { created_at: string; actor_name: string; message: string }[]
   source_name: string
   status: 'awaiting_confirmation' | 'processing' | 'succeeded' | 'partial' | 'failed' | 'expired' | 'cancelled' | 'unknown'
   verification: 'unknown' | 'unverified' | 'verified'
@@ -35,12 +41,21 @@ export interface RegistrationConflict {
   own_attempt?: boolean
 }
 
-export type RegistrationStart = { attempt: RegistrationAttempt; url: string } | { conflict: RegistrationConflict }
+export type RegistrationStart = { attempt: RegistrationAttempt; url?: string } | { conflict: RegistrationConflict }
 export interface RegistrationPageData { items: RegistrationAttempt[]; total: number }
 
 export const registrationAttemptsPath = (tid: string) => `${workspacePath(tid)}/mini-program-registrations` as const
 export const registrationPagePath = (tid: string) => `${workspacePath(tid)}/mini-program-registration` as const
 export const registrationResultPath = (tid: string, id: string) => `${registrationPagePath(tid)}/${encodeURIComponent(id)}` as const
+
+export const registrationPageSize = 10
+export function registrationHistoryPath(tid: string, page: number, filters: { keyword: string; kind: string; status: string }) {
+  const query = new URLSearchParams({ limit: String(registrationPageSize), offset: String((page - 1) * registrationPageSize) })
+  for (const [key, value] of Object.entries(filters)) {
+    if (value.trim()) query.set(key, value.trim())
+  }
+  return `${registrationAttemptsPath(tid)}?${query}` as const
+}
 
 export function captureRegistrationReturn(url: URL, replace: (path: string) => void): RegistrationReturn | undefined {
   const match = /^\/tenants\/([1-9]\d*)\/mini-program-registration\/([1-9]\d*)\/?$/.exec(url.pathname)

@@ -36,6 +36,8 @@ Vite 默认将 `/api/v1` 和品牌配置接口 `/api/public/v1/site` 代理至 `
 
 ## 接口文档入口
 
+访问密钥列表和创建成功弹窗展示可复制的服务商接口地址，来自管理端「系统设置」的 `integration_origin`，不回退到工作台域名。
+
 访问密钥页直达官网的 `/docs/api/authorizer-access-token/`。官网地址取自 `/api/public/v1/site` 返回的 `public_url`，对应管理端系统设置「官网来源」的第一项，未配置时隐藏入口。
 
 ## 许可证

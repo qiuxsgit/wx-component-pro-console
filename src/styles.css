@@ -303,15 +303,38 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
 }
 .registration-entry h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .registration-entry p { margin: 1px 0 0; }
-.registration-flow h2:focus { outline: none; }
-.registration-steps { margin: 12px 0 14px; }
+.work-main:has(> .registration-page) { padding-inline: 16px; }
+.registration-page .page-heading { margin-bottom: 16px; }
+.registration-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.registration-choices button {
+  --ink: var(--ant-color-primary);
+  display: flex; flex-direction: column; align-items: flex-start; position: relative; cursor: pointer;
+  min-height: 165px; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+  background: linear-gradient(128deg, color-mix(in srgb, var(--ink) 5%, var(--paper)), var(--paper) 82%);
+  box-shadow: 0 5px 18px var(--ant-color-fill-quaternary);
+  text-align: left; font: inherit; color: inherit; transition: border-color .15s, box-shadow .15s;
+}
+.registration-choices .personal { --ink: var(--ant-cyan-6); }
+.registration-choices .official { --ink: var(--ant-purple-6); }
+.registration-choices button:hover { border-color: var(--ink); box-shadow: 0 7px 20px color-mix(in srgb, var(--ink) 10%, transparent); }
+.registration-choices button > svg { color: var(--ink); margin-left: -5px; }
+.registration-choices strong { margin-block: 6px 4px; font-size: 18px; }
+.registration-choices .anticon {
+  position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 29px; height: 29px;
+  color: var(--ink); border-radius: 50%; background: color-mix(in srgb, var(--ink) 9%, var(--paper));
+}
+.registration-steps { padding: 0 8px 14px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
 .registration-steps .ant-steps-item-content { color: var(--ant-color-text-secondary); }
 .registration-steps .registration-step-warning .ant-steps-item-icon { color: var(--ant-color-warning-text); background: var(--ant-color-warning-bg); }
 .registration-steps .registration-step-warning .ant-steps-item-content { color: var(--ant-color-warning-text); }
-.registration-step-content { padding: 13px 14px; border: 1px solid var(--ant-color-border-secondary); border-radius: var(--ant-border-radius); background: var(--ant-color-fill-quaternary); }
-.registration-step-content h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
-.registration-picker > :is(.ant-input-affix-wrapper, .ant-input, .registration-options, .registration-actions) { max-width: 520px; }
-.registration-label { display: block; margin-bottom: 6px; font-weight: 600; }
+.registration-picker h2 { margin-bottom: 12px; }
+.registration-picker .ant-form-item { margin-bottom: 0; }
+.registration-picker .ant-form-item-control { padding-bottom: 22px; position: relative; }
+.registration-picker .ant-form-item-additional { position: absolute; top: 34px; font-size: 12px; }
+.registration-company { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.registration-code { display: grid; grid-template-columns: 164px 1fr; gap: 8px; }
+.registration-label { display: block; padding-bottom: 8px; }
+.registration-label::before { content: '*'; color: var(--ant-color-error); margin-right: 4px; }
 .registration-options {
   margin-top: 8px;
   max-height: 172px;
@@ -326,17 +349,20 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
 .registration-options .ant-radio-wrapper-checked { background: var(--ant-color-primary-bg); }
 .registration-options .ant-radio-wrapper .subtle { display: block; }
 .registration-note { margin: 8px 0 0; }
-.registration-step-content > .registration-note:first-child { margin: 0 0 8px; }
-.registration-outcome {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px 16px;
-  margin: 12px 0 0;
-  padding: 8px 0;
-  border-block: 1px solid var(--ant-color-border-secondary);
-}
-.registration-outcome dt { color: var(--ant-color-text-secondary); font-size: 12px; }
-.registration-outcome dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.registration-detail { display: grid; grid-template-columns: 1fr minmax(306px, 36%); align-items: center; gap: 16px; }
+.registration-result { display: flex; gap: 14px; align-items: center; padding-inline: 6px; }
+.registration-result p { margin-top: 7px; }
+.registration-result canvas { flex: none; border: 1px solid var(--line); border-radius: 8px; }
+.registration-symbol { color: var(--focus); font-size: 34px; }
+.registration-symbol.success { color: var(--ant-color-success); }
+.registration-symbol.warning { color: var(--ant-color-warning); }
+.registration-symbol.error { color: var(--ant-color-error); }
+.registration-meta { border-inline-start: 1px solid var(--line); padding-inline-start: 18px; font-size: 13px; }
+.registration-meta > div { display: flex; align-items: center; justify-content: space-between; }
+.registration-meta h3 { margin: 0; font-size: 15px; }
+.registration-meta dl { display: grid; grid-template-columns: 64px 1fr; gap: 7px; margin: 10px 0 0; }
+.registration-meta dt { color: var(--muted); }
+.registration-meta dd { margin: 0; overflow-wrap: anywhere; }
 .registration-id { font: 12px/1.5 ui-monospace, 'SF Mono', Menlo, monospace; }
 .registration-page time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .registration-actions {
@@ -348,7 +374,15 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
   margin-top: 12px;
 }
 .registration-actions:empty { display: none; }
-.registration-records-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 16px; border-bottom: 1px solid var(--ant-color-border-secondary); }
+.registration-result .registration-actions { justify-content: flex-start; }
+.registration-records { margin-top: 22px; }
+.registration-records-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.registration-records-heading h2 { font-size: 18px; }
+.registration-records-heading .subtle { font-weight: 400; margin-left: 5px; }
+.registration-records-heading .ant-input-search { width: 240px; }
+.registration-records .ant-table-small { font-size: 13px; }
+.registration-records .account-label { max-width: clamp(175px, 18vw, 360px); }
+.registration-records td { overflow-wrap: anywhere; }
 .registration-records .ant-table-pagination { padding-inline: 16px; }
 .registration-records .registration-record-current > td { background: var(--ant-color-primary-bg); }
 .registration-page .ant-tag.ant-tag-filled.ant-tag-success:not(.ant-tag-disabled) { color: var(--ant-color-success-text); }
@@ -413,3 +447,20 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
 .open-stack .ant-select { width: 100%; }
 .open-stack label { display: grid; gap: 5px; }
 .open-summary { background: var(--wash); padding: 12px; border-radius: 8px; line-height: 1.8; }
+
+/* 小程序用户列表。只滚动表格，底部分页留在窗口内。 */
+.work-main:has(.mp-users) { padding-block: 0; }
+.account-detail:has(.mp-users) > .ant-tabs { height: calc(100dvh - 54px); }
+.account-detail:has(.mp-users) > .ant-tabs > .ant-tabs-nav { margin-bottom: 0; }
+.account-detail:has(.mp-users) .ant-tabs-tab { padding-block: 10px; }
+.account-detail:has(.mp-users) :is(.ant-tabs-body, .ant-tabs-content) { height: 100%; }
+.mp-users { display: grid; height: 100%; grid-template-rows: 54px minmax(0, 1fr) 56px; grid-template-columns: minmax(0, 1fr); }
+.mp-users-hint { border-left: 1px solid var(--line); padding-left: 10px; font-size: 13px; line-height: 16px; color: var(--muted); }
+.mp-users-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; font-variant-numeric: tabular-nums; }
+.mp-users-scroll .ant-table .ant-table-thead th { position: sticky; top: 0; z-index: 2; background: var(--wash); }
+.mp-users-scroll .ant-table .ant-table-container .ant-table-cell { height: 38px; padding-block: 0 !important; line-height: 20px; white-space: nowrap; }
+.mp-users-scroll .ant-table .ant-table-container .ant-table-placeholder td { height: 230px; white-space: normal; }
+.mp-users-scroll .account-detail-mono { max-width: 100%; vertical-align: middle; }
+.mp-users-scroll .ant-table-tbody td:nth-child(n+4) { font-size: 13px; }
+.mp-users-footer { border-top: 1px solid var(--line); }
+.mp-users-footer .ant-typography { font-size: 13px; }

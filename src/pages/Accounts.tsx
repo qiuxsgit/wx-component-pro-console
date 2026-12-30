@@ -6,13 +6,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../lib/api'
 import { authorizationType, claimAuthorization, notifyAuthorized, syncWeChatProfile, watchAuthorization, type AuthorizationReturn } from '../lib/authorization'
 import { registrationPagePath } from '../lib/miniProgramRegistration'
-import { authorizerPath, wechatType, workspaceHome, workspacePath, type WeChatAccount, type WeChatAccountKind, type WorkspaceDetail } from '../lib/model'
+import { authorizerPath, canManageAccounts, wechatType, workspaceHome, workspacePath, type WeChatAccount, type WeChatAccountKind, type WorkspaceDetail } from '../lib/model'
 import { checkedTime, openAccountsPath, relationship, useOpenAccounts } from '../lib/openAccounts'
 import { permissionName } from '../lib/permissionNames'
 import { oaConfigHint, oaEntryPath } from '../lib/oaEntry'
 import { useRequest } from '../lib/useRequest'
 import { Loading, PageHeading, PanelHeading, RequestError } from '../ui'
 import { AccountTools, useAutoRelease } from './AccountTools'
+import { MPUsers } from './MPUsers'
 import { MPProfile } from './MPProfile'
 import { MPCategories } from './MPCategories'
 import { LegacyMPSettingsNotice, PrivacySettings } from './MPSettings'
@@ -24,8 +25,8 @@ const authorizationCards = [
   { kind: '服务号', Icon: CustomerServiceOutlined },
 ] as const
 
-export function AuthorizationDialog({ workspace, account, onClose }: {
-  workspace: WorkspaceDetail; account: WeChatAccount | null; onClose: () => void
+export function AuthorizationDialog({ workspace, account, registration, onClose }: {
+  workspace: WorkspaceDetail; account: WeChatAccount | null; registration?: { id: string; appid: string }; onClose: () => void
 }) {
   const id = workspace.tenant_id
   const navigate = useNavigate()
@@ -34,8 +35,8 @@ export function AuthorizationDialog({ workspace, account, onClose }: {
   const [scanKind, setScanKind] = useState<WeChatAccountKind>()
   const [error, setError] = useState('')
   const pending = useRef<{ controller: AbortController; tab: Window }>(undefined)
-  const accountKind = account ? wechatType(account) : undefined
-  const adding = !account && !scanKind
+  const accountKind = registration ? '小程序' : account ? wechatType(account) : undefined
+  const adding = !registration && !account && !scanKind
 
   const cancelPending = useCallback(() => {
     pending.current?.controller.abort()
@@ -68,6 +69,7 @@ export function AuthorizationDialog({ workspace, account, onClose }: {
     try {
       const redirect = `${window.location.origin}${workspacePath(id)}/authorizers/return`
       const query = new URLSearchParams({ kind: 'pc', auth_type: String(authorizationType(kind)), redirect_uri: redirect })
+      if (registration) query.set('registration_id', registration.id)
       const { url } = await api<{ url: string }>(`${workspacePath(id)}/auth-url?${query}`, { signal: controller.signal })
       if (controller.signal.aborted) return
       if (tab.closed) {
@@ -102,7 +104,7 @@ export function AuthorizationDialog({ workspace, account, onClose }: {
   }
 
   return <Modal centered width={adding ? 840 : 470} className={adding ? 'authorization-add-modal' : undefined}
-    title={scanKind ? '微信扫码授权' : account ? '重新授权' : '添加微信账号'}
+    title={scanKind ? '微信扫码授权' : registration ? '补充小程序授权' : account ? '重新授权' : '添加微信账号'}
     open={open} onCancel={close} afterClose={onClose} mask={{ closable: false }} focusable={{ focusTriggerAfterClose: true }}
     footer={scanKind ? null : <div className="authorization-footer">
       {adding && <a href="https://mp.weixin.qq.com/" target="_blank" rel="noopener noreferrer">前往微信公众平台创建账号 <ExportOutlined aria-hidden /></a>}
@@ -110,11 +112,12 @@ export function AuthorizationDialog({ workspace, account, onClose }: {
     </div>}>
     {scanKind ? <>
       <p className="authorization-workspace subtle">当前工作空间「{workspace.name}」</p>
-      <ScanCode id={id} authType={authorizationType(scanKind)} open={open}
-        onSuccess={appid => notifyAuthorized(id, appid)} onClose={close} onReturn={viewAccount} />
+      <ScanCode id={id} registrationId={registration?.id} authType={authorizationType(scanKind)} open={open}
+        onSuccess={appid => notifyAuthorized(id, appid)} onClose={close} onReturn={registration ? close : viewAccount} />
     </> : <>
-      {account && accountKind ? <>
-        <p className="subtle">{account.nick_name || account.appid} · {accountKind}</p>
+      {accountKind ? <>
+        <p className="subtle">{registration ? `请小程序管理员将 ${registration.appid} 授权给「${workspace.name}」。系统将核对 AppID。`
+          : `${account?.nick_name || account?.appid} · ${accountKind}`}</p>
         <div className="authorization-options">
           <div className="authorization-option"><div><strong>在电脑上授权</strong><p className="subtle">在新标签页打开微信授权页。</p></div>{computerButton(accountKind)}</div>
           <div className="authorization-option"><div><strong>在微信中授权</strong><p className="subtle">用手机微信扫码授权。</p></div>{scanButton(accountKind)}</div>
@@ -127,13 +130,13 @@ export function AuthorizationDialog({ workspace, account, onClose }: {
             <div className="authorization-card-actions">{computerButton(kind)}{scanButton(kind)}</div>
           </section>)}
         </div>
-        <section className="registration-entry">
-          <div><h3>复用公众号主体</h3><p className="subtle">使用当前工作空间符合条件的公众号或服务号注册。</p></div>
+        {canManageAccounts(workspace, 'mp.registration.manage') && <section className="registration-entry">
+          <div><h3>还没有小程序？</h3><p className="subtle">使用企业或个人资料注册，也可以复用已认证的公众号主体。</p></div>
           <Button disabled={pendingKind !== undefined} onClick={() => {
             close()
             void navigate(registrationPagePath(id))
           }}>注册小程序</Button>
-        </section>
+        </section>}
       </>}
       <div className="authorization-feedback" aria-live="polite">{error && <Alert type="error" title={error} showIcon />}</div>
     </>}
@@ -241,6 +244,8 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
   const items = [{ key: 'overview', label: '账号概览' },
     ...(official || row.account_type === 2 ? [{ key: 'basic-info', label: '基本信息' }] : []),
     ...(row.account_type === 2 ? [
+      ...(row.auth_status === 1 && (workspace.role === 'owner' || workspace.permissions.includes('mp.users.view'))
+        ? [{ key: 'users', label: '用户列表' }] : []),
       { key: 'filing', label: '认证与备案' }, { key: 'versions', label: '版本与发布' }, { key: 'audits', label: '审核记录' }, { key: 'categories', label: '服务类目' }, { key: 'privacy', label: '隐私' },
     ] : []),
     { key: 'permissions', label: '权限集' }, ...(workspace.permissions.includes('dispatch.manage') ? [{ key: 'dispatch', label: '事件转发' }] : []),
@@ -267,7 +272,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
           <div><dt>账号类型</dt><dd>{wechatType(row)}</dd></div>
         </dl>
       </section>
-      {row.auth_status === 1 && <OpenAccountOverview tid={workspace.tenant_id} appid={appid} />}
+      {row.auth_status === 1 && canManageAccounts(workspace, 'open_account.manage') && <OpenAccountOverview tid={workspace.tenant_id} appid={appid} />}
       {(canReauthorize || canRefresh || canRemove) && <section className="panel">
         <PanelHeading title="授权管理" />
         {canReauthorize && <div className="action-row"><div><h3>重新授权</h3>
@@ -297,6 +302,7 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
       : <MPCategories key={path} path={path} canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.category.manage')} />)}
     {selection === 'privacy' && <PrivacySettings key={path} path={path} account={row}
       canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.privacy.manage')} />}
+    {selection === 'users' && <MPUsers key={path} path={path} />}
     {selection === 'permissions' && <section className="panel"><PanelHeading title="已授权给服务商的权限集" />
       {permissions.status === 'loading' && <Loading />}
       {permissions.status === 'error' && <RequestError error={permissions.error} />}

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { captureRegistrationReturn, confirmRegistration, type RegistrationAttempt } from './miniProgramRegistration'
+import { captureRegistrationReturn, confirmRegistration, registrationHistoryPath, type RegistrationAttempt } from './miniProgramRegistration'
 
 const { request, notify } = vi.hoisted(() => ({ request: vi.fn(), notify: vi.fn() }))
 vi.mock('./api', () => ({ api: request }))
@@ -19,7 +19,7 @@ test('cleans callback before retaining one-time parameters and preserves large I
 test('shares confirmation across mounts and announces the application in its original workspace', async () => {
   const callback = { tid: '100', id: '9007199254740995', state: 'once', ticket: 'ticket' }
   const attempt: RegistrationAttempt = { id: callback.id, status: 'succeeded', verification: 'unverified',
-    source_name: '示例公众号', source_appid: 'wxsource', created_at: '2026-12-06T13:50:00Z', expires_at: '2026-12-06T14:00:00Z', appid: 'wxnew' }
+    kind: 'official', actor_name: '经办人', source_name: '示例公众号', source_appid: 'wxsource', created_at: '2026-12-06T13:50:00Z', expires_at: '2026-12-06T14:00:00Z', appid: 'wxnew' }
   request.mockResolvedValueOnce(attempt)
   const first = confirmRegistration(callback)
   expect(confirmRegistration({ ...callback })).toBe(first)
@@ -39,4 +39,9 @@ test('requires an explicit retry after a failure to reach the confirmation endpo
   expect(request).toHaveBeenCalledTimes(initial + 1)
   await expect(confirmRegistration(callback, true)).resolves.toMatchObject({ status: 'processing' })
   expect(request).toHaveBeenCalledTimes(initial + 2)
+})
+
+test('注册记录按筛选条件和当前页请求，保留字符串编号', () => {
+  const path = registrationHistoryPath('100', 3, { keyword: ' 9007199254740995 ', kind: 'personal', status: 'contact_platform' })
+  expect(path).toBe('/tenants/100/mini-program-registrations?limit=10&offset=20&keyword=9007199254740995&kind=personal&status=contact_platform')
 })
