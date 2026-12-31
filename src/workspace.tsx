@@ -1,5 +1,5 @@
 import { Alert, App, Button, Dropdown, Menu, Modal } from 'antd'
-import { ApartmentOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, BarChartOutlined, CheckOutlined, CodeOutlined, DownOutlined, MenuFoldOutlined, MenuUnfoldOutlined, RightOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, ReadOutlined, AppstoreAddOutlined, AppstoreOutlined, BookOutlined, BarChartOutlined, CheckOutlined, CodeOutlined, DownOutlined, MenuFoldOutlined, MenuUnfoldOutlined, RightOutlined, KeyOutlined, LogoutOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom'
 import { analyticsAccess } from './lib/analytics'
@@ -12,7 +12,7 @@ import { api, ApiError, errorText } from './lib/api'
 import type { AuthorizationReturn } from './lib/authorization'
 import type { RegistrationReturn } from './lib/miniProgramRegistration'
 import { canManageAccounts, workspaceHome, workspacePath, type Account, type WeChatAccount, type Workspace, type WorkspaceDetail } from './lib/model'
-import { readOAEntry } from './lib/oaEntry'
+import { oaEntryPath, readOAEntry } from './lib/oaEntry'
 import { OAEntry } from './pages/OAEntry'
 import { useRequest } from './lib/useRequest'
 import { AccountDetail, AuthorizationDialog, ReturnPage, useWeChatAccount, useWeChatAccounts } from './pages/Accounts'
@@ -383,6 +383,9 @@ function WorkspaceShell({ tid, account, spaces, callback, registrationReturn, on
       <Link className="workspace-home-link" to={workspaceHome(tid)} aria-current={active === 'workbench' ? 'page' : undefined}>
         <AppstoreOutlined aria-hidden />工作台
       </Link>
+      <a className="workspace-home-link" href={oaEntryPath({ tid, page: 'workspace' })} target="_blank" rel="noopener">
+        <ReadOutlined aria-hidden />公众号运营
+      </a>
       {readAnalytics && <Link className="workspace-home-link" to={`${base}/analytics`} aria-current={active === 'analytics' ? 'page' : undefined}>
         <BarChartOutlined aria-hidden />数据分析
       </Link>}

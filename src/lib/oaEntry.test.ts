@@ -50,3 +50,13 @@ it.each([
 ])('拒绝不属于目标页面的参数 %s', page => {
   expect(readOAEntry('?tid=42&appid=wx&page=' + page)).toBeNull()
 })
+
+it.each(['workspace', 'workspace/topics', 'workspace/calendar'] as const)('无账号交接 %s', page => {
+  const base = '?tid=42&page=' + encodeURIComponent(page)
+  const state = 'a'.repeat(64), challenge = 'b'.repeat(64)
+  expect(readOAEntry(base)).toEqual({ tid: '42', page })
+  expect(oaEntryPath({ tid: '42', page })).toBe('/oa-entry' + base)
+  expect(readOAEntry(base + '&state=' + state + '&challenge=' + challenge)).toEqual({ tid: '42', page, state, challenge })
+  for (const extra of ['&appid=wx', '&appid=', '&job=1']) expect(readOAEntry(base + extra)).toBeNull()
+  expect(readOAEntry('?tid=42&page=editor')).toBeNull()
+})
