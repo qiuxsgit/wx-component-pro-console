@@ -29,7 +29,7 @@ it('跨域回跳只接受完整且唯一的浏览器挑战', () => {
 it.each([
   ['content/records', 'job=9007199254740993'], ['content/wechat-drafts', ''],
   ['fans', ''], ['analytics', ''], ['content/settings', ''], ['content/materials', ''], ['content/drafts', ''], ['editor', 'draft_id=9007199254740995'],
-  ['editor', 'draft_id=19&mcp_push=CN_Z-1&mcp_revision=4'], ['editor', 'media_id=MM_a-B1'], ['editor', ''], ['menu', ''], ['auto-reply', ''], ['subscription-notices', ''], ['template-messages', ''],
+  ['editor', 'draft_id=19&mcp_push=CN_Z-1&mcp_revision=4'], ['editor', 'media_id=MM_a-B1'], ['editor', ''], ['menu', ''], ['mini-links', ''], ['auto-reply', ''], ['subscription-notices', ''], ['template-messages', ''],
 ] as const)('登录恢复 %s %s 的业务参数', (page, params) => {
   const query = params ? '?' + params : ''
   const path = oaEntryPath({ tid: '42', appid: 'wx', page, query })

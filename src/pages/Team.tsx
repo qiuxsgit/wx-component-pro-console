@@ -119,6 +119,7 @@ const categories: { title: string; icon: React.ReactNode; groups: Record<string,
       ['oa.analytics.view', '数据分析', '查看账号概览、单篇图文数据和群发送达明细。'],
     ],
     菜单与消息: [
+      ['oa.miniprogram.manage', '小程序关联管理', '发起公众号与小程序的关联及解除申请。'],
       ['oa.menu.manage', '菜单管理', '管理菜单草稿，编辑默认和个性化公众号菜单。'],
       ['oa.menu.publish', '菜单发布', '发布和下线菜单。'],
       ['oa.reply.manage', '自动回复', '管理自动回复，包括关注、关键词和消息回复。'],
