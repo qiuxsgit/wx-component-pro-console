@@ -43,6 +43,12 @@ async function workspace(path: string, permissions: string[], role = 'admin') {
 }
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 
+it('微信工作台不在空间侧栏重复提供公众号运营入口', async () => {
+  const { nav } = await workspace('workbench', ['oa.content.manage'], 'owner')
+  expect(nav).toContain('工作台')
+  expect(nav).not.toContain('公众号运营')
+})
+
 it.each(['open-accounts', 'mini-program-registration/123'])('只有账号授权权限，隐藏入口并阻止直达 %s', async path => {
   const { nav, main, dialog, requests } = await workspace(path, ['authorizer.authorize'])
   expect(nav).not.toMatch(/开放平台账号|注册小程序/)
