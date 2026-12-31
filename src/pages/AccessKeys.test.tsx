@@ -70,7 +70,7 @@ const preview = (restore = false) => ({
   }] }],
 })
 async function open(options: {
-  existing?: typeof bindings; impact?: () => Response | Promise<Response>; save?: () => Response; failReload?: boolean
+  existing?: typeof bindings; expiresAt?: string; impact?: () => Response | Promise<Response>; save?: () => Response; failReload?: boolean
 } = {}) {
   const writes: { url: string; method: string; body: unknown }[] = []
   const previews: unknown[] = []
@@ -86,7 +86,7 @@ async function open(options: {
     }
     if (writes.length && options.failReload) return Response.json({ code: 500, message: '刷新失败' })
     return ok(url === base ? { policies_enabled: true, items: [
-      { ...row, bindings: options.existing ?? bindings }, { ...row, id: '3', revoked_at: '2020-02-01T00:00:00Z' },
+      { ...row, expires_at: options.expiresAt ?? null, bindings: options.existing ?? bindings }, { ...row, id: '3', revoked_at: '2020-02-01T00:00:00Z' },
     ] } : catalog)
   })
   await act(async () => root.render(<AccessKeys tid="100" accounts={accounts} />))
@@ -108,7 +108,7 @@ const input = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => act
 const area = () => document.querySelector('textarea')!
 const waitPreview = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 350)) })
 
-it('编辑加载完整绑定，追加从空开始且排除存量，取消不写密钥，吊销后无变更入口', async () => {
+it('编辑与绑定策略都回显全部绑定，取消不写入，吊销后无变更入口', async () => {
   const { writes } = await open()
   expect(document.querySelectorAll('tbody tr[data-row-key="3"] td:last-child button')).toHaveLength(0)
   await click('编辑')
@@ -118,15 +118,18 @@ it('编辑加载完整绑定，追加从空开始且排除存量，取消不写�
   await click('取消')
   await click('绑定策略')
   expect(field('密钥名称')).toBeNull()
-  expect(field('跳转 MessageTarget')).toBeNull()
-  expect(field('迁移 Old')).toBeNull()
+  expect(field('跳转 MessageTarget').checked).toBe(true)
+  expect(field('禁止跳转 Stop').checked).toBe(true)
+  expect(field('MessageTarget 扩展 Other').checked).toBe(false)
+  expect(field('迁移 Old').disabled).toBe(true)
   await click('脚本')
-  expect(JSON.parse(area().value)).toEqual({ bindings: [] })
-  await input(area(), JSON.stringify({ bindings }))
-  for (const label of ['可视化', '确认绑定']) {
+  expect(JSON.parse(area().value)).toEqual({ bindings })
+  const invalid = { bindings: [{ policy_code: 'Old', appids: ['wx1'] }] }
+  await input(area(), JSON.stringify(invalid))
+  for (const label of ['可视化', '保存']) {
     await click(label)
     expect(dialog()?.textContent).toContain('策略代码不可用')
-    expect(JSON.parse(area().value)).toEqual({ bindings })
+    expect(JSON.parse(area().value)).toEqual(invalid)
   }
   await click('取消')
   expect(writes).toEqual([])
@@ -149,9 +152,9 @@ it('代码优先命中，切换策略保留各自账号，过滤不清空选择�
   expect(document.activeElement).toBe(area())
 })
 
-it('移除最后拒绝后核对恢复项，确认使用当次预览版本，冲突保留草稿', async () => {
+it.each(['编辑', '绑定策略'])('%s移除最后拒绝后核对恢复项，确认使用当次预览版本，冲突保留草稿', async entry => {
   const { writes, previews } = await open({ impact: () => ok(preview(true)), save: () => Response.json({ code: 409, message: '版本冲突' }) })
-  await click('编辑')
+  await click(entry)
   await click('移除禁止跳转')
   await click('保存')
   const body = { version: 1, name: key.name, expires_at: null, bindings: [bindings[0]] }
@@ -166,9 +169,11 @@ it('移除最后拒绝后核对恢复项，确认使用当次预览版本，冲�
   expect(JSON.parse(area().value)).toEqual({ bindings: [bindings[0]] })
 })
 
-it('追加只提交新增项，预览列出所有拒绝来源，失败原位保留输入', async () => {
-  const { writes, previews } = await open({ save: () => Response.json({ code: 409, message: '策略已绑定' }) })
+it('绑定策略可以新增并调整原账号范围，保留未改的策略和精确过期时间', async () => {
+  const expiresAt = '2099-01-02T03:04:05.123456+08:00'
+  const { writes, previews } = await open({ expiresAt })
   await click('绑定策略')
+  await click('账号1 wx2')
   await click('MessageTarget 扩展 Other')
   await click('账号0 wx1')
   await waitPreview()
@@ -176,12 +181,29 @@ it('追加只提交新增项，预览列出所有拒绝来源，失败原位保�
   await click('生效权限')
   expect(dialog()?.textContent).toContain('拒绝 作为消息跳转目标')
   await click('关闭')
-  await click('确认绑定')
-  const body = { version: 1, bindings: [{ policy_code: 'Other', appids: ['wx1'] }] }
-  expect(previews.at(-1)).toEqual({ mode: 'append', key_id: key.id, ...body })
-  expect(writes).toEqual([{ url: base + '/' + key.id + '/bindings', method: 'POST', body: { ...body, preview_version: 'normal-version' } }])
-  expect(dialog()?.textContent).toContain('策略已绑定')
-  expect(field('账号0 wx1').checked).toBe(true)
+  await click('保存')
+  const body = { version: 1, name: key.name, expires_at: expiresAt, bindings: [
+    { policy_code: 'MessageTarget', appids: ['wx1', 'wx2'] }, bindings[1], { policy_code: 'Other', appids: ['wx1'] },
+  ] }
+  expect(previews.at(-1)).toEqual({ mode: 'replace', key_id: key.id, ...body })
+  expect(writes).toEqual([{ url: base + '/' + key.id, method: 'PUT', body: { ...body, preview_version: 'normal-version' } }])
+})
+
+it('绑定策略可取消已绑定的迁移策略，不能扩大其账号范围或移除最后一条绑定', async () => {
+  const { writes } = await open({ existing: [{ policy_code: 'Old', appids: ['wx3'] }, bindings[0]] })
+  await click('绑定策略')
+  expect(field('迁移 Old').checked).toBe(true)
+  expect(field('账号2 wx3').checked).toBe(true)
+  expect(field('账号0 wx1')).toBeNull()
+  await click('迁移 Old')
+  await click('跳转 MessageTarget')
+  await click('保存')
+  expect(dialog()?.textContent).toContain('请至少选择一条策略')
+  expect(writes).toEqual([])
+  await click('脚本')
+  await input(area(), JSON.stringify({ bindings: [bindings[0]] }))
+  await click('保存')
+  expect(writes[0].body).toMatchObject({ bindings: [bindings[0]] })
 })
 
 it('编辑中独立新建并选中策略，取消编辑只写策略', async () => {
@@ -255,7 +277,7 @@ it('指定时间切换到永不过期再切回时保留本地时间，编辑成�
   expect(document.activeElement === edit).toBe(true)
 })
 
-it('预览失败可单独重试，完整预览保留未追加的既有账号', async () => {
+it('绑定策略预览失败可单独重试，预览包含原有账号', async () => {
   let failed = true
   const { writes } = await open({ impact: () => failed ? Response.json({ code: 500, message: '预览失败' }) : ok(preview()) })
   await click('绑定策略')
@@ -266,7 +288,7 @@ it('预览失败可单独重试，完整预览保留未追加的既有账号', a
   failed = false
   await click('重试预览')
   await waitPreview()
-  expect(dialog()?.textContent).not.toContain('来自 Stop')
+  expect(dialog()?.textContent).toContain('来自 Stop')
   await click('生效权限')
   expect(dialog()?.textContent).toContain('来自 Stop、Other')
   expect(writes).toEqual([])

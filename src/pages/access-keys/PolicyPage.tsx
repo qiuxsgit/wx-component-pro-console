@@ -84,7 +84,7 @@ export function PolicyPage({ tid, keys, refreshingKeys, reloadKeys, accounts, ad
         { title: '状态', render: (_, row) => row.revoked_at ? <Tag>已吊销</Tag> : row.expires_at && Date.parse(row.expires_at) <= Date.now()
           ? <Tag color="warning">已过期</Tag> : <Tag color="success">有效</Tag> },
         { title: '操作', width: 196, render: (_, row) => !row.revoked_at && <Space size={0}>
-          <Button size="small" type="link" disabled={!catalog || refreshing} onClick={trigger(() => setDraft({ mode: 'append', row, bindings: [] }))}>绑定策略</Button>
+          <Button size="small" type="link" disabled={!catalog || refreshing} onClick={trigger(() => setDraft({ mode: 'bindings', row, bindings: row.bindings }))}>绑定策略</Button>
           <Button size="small" type="link" disabled={!catalog || refreshing} onClick={trigger(() => setDraft({ mode: 'edit', row, bindings: row.bindings }))}>编辑</Button>
           <Button size="small" type="link" danger disabled={refreshing} onClick={trigger(() => setRevoking(row))}>吊销</Button>
         </Space> },

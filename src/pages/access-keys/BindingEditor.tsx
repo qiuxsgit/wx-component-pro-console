@@ -15,21 +15,22 @@ import { ScriptEditor, type ScriptHandle } from './ScriptEditor'
 import { useDialogTrigger } from './useDialogTrigger'
 
 export type BindingDraft = { bindings: KeyBinding[] } & (
-  { mode: 'create'; row?: never } | { mode: 'edit' | 'append'; row: PolicyKey }
+  { mode: 'create'; row?: never } | { mode: 'edit' | 'bindings'; row: PolicyKey }
 )
 type Props = BindingDraft & {
   tid: string; catalog: PolicyCatalog; accounts: WeChatAccount[]; onChange: (next: KeyBinding[]) => void
   onClose: (created: boolean) => void; onSaved: (pair?: Credentials) => void
 }
 type Fields = { name: string; permanent: boolean; expires?: string }
-const titles = { create: '创建密钥', edit: '编辑密钥', append: '绑定策略' }
-const submit = { create: '创建密钥', edit: '保存', append: '确认绑定' }
+const titles = { create: '创建密钥', edit: '编辑密钥', bindings: '绑定策略' }
 function errorMessage(cause: unknown) {
   return errorText(cause) + (cause instanceof ApiError && cause.code === 409 ? ' 请重新核对密钥和策略。' : '')
 }
 
 function requestBody(mode: BindingDraft['mode'], row: PolicyKey | undefined, fields: Fields, bindings: KeyBinding[]) {
-  if (mode === 'append') return { mode, key_id: row!.id, version: row!.version, bindings }
+  if (mode === 'bindings' && row) {
+    return { mode: 'replace' as const, key_id: row.id, version: row.version, name: row.name, expires_at: row.expires_at, bindings }
+  }
   const name = fields.name.trim()
   if (!name || !fields.permanent && !fields.expires) return
   const expires_at = fields.permanent ? null : new Date(fields.expires!).toISOString()
@@ -85,12 +86,12 @@ export function BindingEditor({ tid, mode, row, catalog, accounts, bindings, onC
   const { items, scope } = useMemo(() => {
     const existing = new Map(row?.bindings.map(b => [b.policy_code, b.appids]))
     const available = new Set(accounts.filter(a => a.auth_status === 1).map(a => a.appid))
-    const items = [...created, ...catalog.items].filter(p =>
-      p.kind === 'legacy' ? mode === 'edit' && existing.has(p.code) : mode !== 'append' || !existing.has(p.code))
+    const items = [...created, ...catalog.items].filter(p => mode === 'bindings' || p.kind !== 'legacy' || existing.has(p.code))
     // 迁移和授权失效的账号只允许保留原有的策略、账号对。
     const scope = new Map<string, Set<string>>()
     for (const p of items) {
       const old = existing.get(p.code) ?? []
+      if (p.kind === 'legacy' && !old.length) continue
       if (p.kind === 'legacy') scope.set(p.code, new Set(old))
       else scope.set(p.code, old.some(id => !available.has(id)) ? new Set([...available, ...old]) : available)
     }
@@ -152,11 +153,7 @@ export function BindingEditor({ tid, mode, row, catalog, accounts, bindings, onC
       if (draft.mode === 'create') {
         onSaved(await createAccessKey(path, { ...body, name: draft.name, expires_at: draft.expires_at }))
       } else {
-        if (draft.mode === 'append') {
-          await api(`${path}/${draft.key_id}/bindings`, { method: 'POST', body: { ...body, version: draft.version } })
-        } else {
-          await api(`${path}/${draft.key_id}`, { method: 'PUT', body: { ...body, name: draft.name, expires_at: draft.expires_at, version: draft.version } })
-        }
+        await api(`${path}/${draft.key_id}`, { method: 'PUT', body: { ...body, name: draft.name, expires_at: draft.expires_at, version: draft.version } })
         onSaved()
       }
     } catch (cause) {
@@ -170,7 +167,7 @@ export function BindingEditor({ tid, mode, row, catalog, accounts, bindings, onC
   return <>
     <Modal open centered width="clamp(920px, 78vw, 1120px)" title={titles[mode]} keyboard={!disabled}
       onCancel={() => !disabled && onClose(!!created.length)} onOk={trigger(() => !disabled && form.submit())}
-      okText={submit[mode]} cancelText="取消" okButtonProps={{ disabled }} confirmLoading={busy && !pending}
+      okText={mode === 'create' ? '创建密钥' : '保存'} cancelText="取消" okButtonProps={{ disabled }} confirmLoading={busy && !pending}
       footer={buttons => <div className="key-bind-footer">
         {preview.error ? <Button type="link" disabled={disabled} onClick={() => { setError(''); preview.retry() }}>重试预览</Button> :
           <Button type="link" disabled={disabled || !preview.impact} onClick={trigger(() => setDetail(preview.impact))}>生效权限</Button>}
@@ -185,7 +182,7 @@ export function BindingEditor({ tid, mode, row, catalog, accounts, bindings, onC
         <Form className="key-binding-fields" form={form} colon={false} initialValues={fields} onFinish={() => void save()}
           onValuesChange={changed => { setFields(previous => ({ ...previous, ...changed })); setError('') }}
           onFinishFailed={({ errorFields }) => focusFormError(form, errorFields[0].name)}>
-          {mode !== 'append' && <>
+          {mode !== 'bindings' && <>
             <Form.Item name="name" label="密钥名称" rules={[{ required: true, whitespace: true, message: '请输入密钥名称' }]}>
               <Input aria-label="密钥名称" maxLength={64} autoFocus />
             </Form.Item>
@@ -204,14 +201,14 @@ export function BindingEditor({ tid, mode, row, catalog, accounts, bindings, onC
             <Button aria-pressed={text !== undefined} color={text !== undefined ? 'primary' : 'default'} variant="outlined"
               onClick={() => { if (text === undefined) { setText(serializeBindings(bindings)); setError('') } }}>脚本</Button>
           </Space.Compact>
-          {mode === 'append' ? <Space><strong>{row.name}</strong>已绑定 {row.bindings.length} 条策略</Space> :
+          {mode === 'bindings' ? <strong>{row.name}</strong> :
             <Space>{row?.access_key}<Button type="link" icon={<PlusOutlined />} onClick={trigger(() => { if (visual()) setCreating(true) })}>创建策略</Button></Space>}
         </div>
         {text === undefined ? <BindingChoices key={created.length} catalog={{ ...catalog, items }} scope={scope} accounts={accounts}
           bindings={bindings} active={active} choose={setCurrent} onChange={update} policySearch={policySearch} accountSearch={accountSearch} /> :
           <ScriptEditor ref={script} title="绑定策略" text={text} onChange={raw => { setText(raw); setError('') }}
             parse={(raw, draft) => parseBindings(raw, { draft, scope })} references={[
-              { title: 'policy_code', items },
+              { title: 'policy_code', items: items.filter(p => scope.has(p.code)) },
               { title: 'appids', items: accounts.filter(a => a.auth_status === 1 || items.some(p => scope.get(p.code)?.has(a.appid)))
                 .map(a => ({ name: a.nick_name, code: a.appid })) },
             ]} />}

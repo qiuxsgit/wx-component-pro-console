@@ -53,7 +53,7 @@ export function BindingChoices({ catalog, scope, accounts, bindings, active, cho
         <div className="key-choice-list">
           {choices.length ? <table><thead><tr><th>序号</th><th>策略名称 / 代码</th><th>类型</th><th>备注</th></tr></thead>
             <tbody>{choices.map((p, i) => <tr key={p.code} className={active?.policy_code === p.code ? 'current' : ''}>
-              <td>{i + 1}</td><td><Checkbox aria-label={p.name + ' ' + p.code} checked={bindings.some(b => b.policy_code === p.code)}
+              <td>{i + 1}</td><td><Checkbox aria-label={p.name + ' ' + p.code} disabled={!scope.has(p.code)} checked={bindings.some(b => b.policy_code === p.code)}
                 title={p.document.Statement.map(s => (s.Effect === 'Allow' ? '允许 ' : '拒绝 ') + s.Action.map(c => labels.get(c) ?? c).join('、')).join('\n')}
                 onChange={e => toggle(p.code, e.target.checked)}>{p.name}<small>{p.code}</small></Checkbox></td>
               <td><Tag>{kinds[p.kind]}</Tag></td><td>{p.remark || '—'}</td>
