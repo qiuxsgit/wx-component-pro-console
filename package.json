@@ -24,6 +24,7 @@
     "@tiptap/react": "^3.35.1",
     "@tiptap/starter-kit": "^3.35.1",
     "antd": "^6.7.2",
+    "dayjs": "^1.11.23",
     "dompurify": "^3.5.1",
     "jsonc-parser": "^3.3.1",
     "marked": "^18.4.2",

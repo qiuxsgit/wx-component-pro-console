@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PlusOutlined } from '@ant-design/icons'
-import { Button, Form, Input, Modal, Radio, Space, Typography, type InputRef } from 'antd'
+import { Button, DatePicker, Form, Input, Modal, Radio, Space, Typography, type InputRef } from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
 import { createAccessKey, type Credentials } from '../../lib/accessKeys'
 import { focusFormError } from '../../lib/accountForms'
 import { api, ApiError, errorText } from '../../lib/api'
@@ -21,7 +22,7 @@ type Props = BindingDraft & {
   tid: string; catalog: PolicyCatalog; accounts: WeChatAccount[]; onChange: (next: KeyBinding[]) => void
   onClose: (created: boolean) => void; onSaved: (pair?: Credentials) => void
 }
-type Fields = { name: string; permanent: boolean; expires?: string }
+type Fields = { name: string; permanent: boolean; expires?: Dayjs }
 const titles = { create: '创建密钥', edit: '编辑密钥', bindings: '绑定策略' }
 function errorMessage(cause: unknown) {
   return errorText(cause) + (cause instanceof ApiError && cause.code === 409 ? ' 请重新核对密钥和策略。' : '')
@@ -33,7 +34,7 @@ function requestBody(mode: BindingDraft['mode'], row: PolicyKey | undefined, fie
   }
   const name = fields.name.trim()
   if (!name || !fields.permanent && !fields.expires) return
-  const expires_at = fields.permanent ? null : new Date(fields.expires!).toISOString()
+  const expires_at = fields.permanent ? null : fields.expires!.toISOString()
   return row ? { mode: 'replace' as const, key_id: row.id, version: row.version, name, expires_at, bindings }
     : { mode: 'create' as const, name, expires_at, bindings }
 }
@@ -65,11 +66,10 @@ function usePreview(tid: string, change?: Change) {
 
 export function BindingEditor({ tid, mode, row, catalog, accounts, bindings, onChange, onClose, onSaved }: Props) {
   const [form] = Form.useForm<Fields>()
-  const [fields, setFields] = useState<Fields>(() => {
-    const date = row?.expires_at && new Date(row.expires_at)
-    return { name: row?.name ?? '', permanent: row?.expires_at === null,
-      expires: date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19) : undefined }
-  })
+  const [fields, setFields] = useState<Fields>(() => ({
+    name: row?.name ?? '', permanent: row?.expires_at === null,
+    expires: row?.expires_at ? dayjs(row.expires_at) : undefined,
+  }))
   const [current, setCurrent] = useState(bindings[0]?.policy_code)
   const [text, setText] = useState<string>()
   const script = useRef<ScriptHandle<KeyBinding[]>>(null)
@@ -191,8 +191,8 @@ export function BindingEditor({ tid, mode, row, catalog, accounts, bindings, onC
             </Form.Item>
             {!fields.permanent && <Form.Item name="expires" rules={[
               { required: true, message: '请选择过期时间' },
-              { validator: async (_, value) => { if (value && Date.parse(value) <= Date.now()) throw new Error('过期时间须晚于当前时间') } },
-            ]}><Input aria-label="过期时间" type="datetime-local" step={1} /></Form.Item>}
+              { validator: async (_, value) => { if (value && value.valueOf() <= Date.now()) throw new Error('过期时间须晚于当前时间') } },
+            ]}><DatePicker aria-label="过期时间" showTime style={{ width: '100%' }} /></Form.Item>}
           </>}
         </Form>
         <div className="key-binding-bar">

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { BookOutlined } from '@ant-design/icons'
-import { Alert, Button, Form, Input, Modal, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd'
+import { Alert, Button, DatePicker, Form, Input, Modal, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
 import { createAccessKey, type Credentials, type MessageGrants } from '../lib/accessKeys'
 import type { PolicyKey } from '../lib/keyPolicies'
 import { PolicyPage } from './access-keys/PolicyPage'
@@ -28,13 +29,8 @@ type KeyRow = MessageGrants & {
   version: number
 }
 type Action = { kind: 'create' } | { kind: 'edit' | 'revoke'; row: KeyRow }
-type Fields = MessageGrants & { name: string; appids: string[]; allow_unionid: boolean; allow_code2session: boolean; permanent: boolean; expires?: string }
+type Fields = MessageGrants & { name: string; appids: string[]; allow_unionid: boolean; allow_code2session: boolean; permanent: boolean; expires?: Dayjs }
 const titles = { create: '创建密钥', edit: '编辑密钥', revoke: '吊销密钥' }
-
-function localTime(iso: string) {
-  const date = new Date(iso)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
-}
 
 function KeyDialog({ action, path, accounts, close, saved }: {
   action: Action; path: ApiPath; accounts: WeChatAccount[]; close: () => void; saved: (pair?: Credentials) => void
@@ -57,7 +53,7 @@ function KeyDialog({ action, path, accounts, close, saved }: {
         const body = { name: values.name.trim(), appids: values.appids, version: row?.version, allow_unionid: values.allow_unionid, allow_code2session: values.allow_code2session,
           allow_subscribe_send: values.allow_subscribe_send, allow_oa_subscribe_send: values.allow_oa_subscribe_send,
           allow_oa_template_send: values.allow_oa_template_send,
-          expires_at: values.permanent ? null : new Date(values.expires!).toISOString() }
+          expires_at: values.permanent ? null : values.expires!.toISOString() }
         if (row) {
           await api(`${path}/${row.id}`, { method: 'PUT', body })
           saved()
@@ -73,7 +69,7 @@ function KeyDialog({ action, path, accounts, close, saved }: {
     <Form form={form} layout="vertical" onFinish={save} disabled={busy} onFinishFailed={({ errorFields }) => focusFormError(form, errorFields[0].name)}
       initialValues={{ name: row?.name, appids: row?.appids, allow_unionid: row?.allow_unionid ?? false, allow_code2session: row?.allow_code2session ?? false,
         allow_subscribe_send: row?.allow_subscribe_send ?? false, allow_oa_subscribe_send: row?.allow_oa_subscribe_send ?? false,
-        allow_oa_template_send: row?.allow_oa_template_send ?? false, permanent: row?.expires_at === null, expires: row?.expires_at && localTime(row.expires_at) }}>
+        allow_oa_template_send: row?.allow_oa_template_send ?? false, permanent: row?.expires_at === null, expires: row?.expires_at ? dayjs(row.expires_at) : undefined }}>
       {revoke ? <>
         <div>允许小程序登录换码 {row?.allow_code2session ? '已开启' : '已关闭'}</div>
         <div>允许查询 UnionID {row?.allow_unionid ? '已开启' : '已关闭'}</div>
@@ -105,8 +101,8 @@ function KeyDialog({ action, path, accounts, close, saved }: {
         <Form.Item noStyle shouldUpdate={(before, after) => before.permanent !== after.permanent}>
           {({ getFieldValue }) => !getFieldValue('permanent') && <Form.Item name="expires" label="过期时间（本地时间）" rules={[
             { required: true, message: '请选择过期时间' },
-            { validator: async (_, value) => { if (value && Date.parse(value) <= Date.now()) throw new Error('过期时间须晚于当前时间') } },
-          ]}><Input type="datetime-local" step={1} /></Form.Item>}
+            { validator: async (_, value) => { if (value && value.valueOf() <= Date.now()) throw new Error('过期时间须晚于当前时间') } },
+          ]}><DatePicker showTime style={{ width: '100%' }} /></Form.Item>}
         </Form.Item>
       </>}
       <div aria-live="polite" style={{ minHeight: 24 }}><Typography.Text type="danger">{error}</Typography.Text></div>

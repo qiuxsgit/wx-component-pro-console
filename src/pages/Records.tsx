@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Button, Descriptions, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd'
+import { Alert, Button, DatePicker, Descriptions, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd'
+import type { Dayjs } from 'dayjs'
 import { useRequest } from '../lib/useRequest'
 import { workspacePath, type WorkspaceDetail } from '../lib/model'
 import { PageHeading, RequestError } from '../ui'
@@ -43,7 +44,7 @@ export function OperationLogs({ workspace, recent = false }: { workspace: Worksp
   const [actor, setActor] = useState('0')
   const [appid, setAppid] = useState('')
   const [actorId, setActorId] = useState('')
-  const [dates, setDates] = useState({ from: '', to: '' })
+  const [dates, setDates] = useState<[Dayjs | null, Dayjs | null]>([null, null])
   const [query, setQuery] = useState({ actor_type: '0', authorizer_appid: '', actor_id: '', from: '', to: '' })
   const [page, setPage] = useState(1)
   const params = new URLSearchParams({ ...query, limit: recent ? '4' : '50', offset: String((page - 1) * 50) })
@@ -56,12 +57,12 @@ export function OperationLogs({ workspace, recent = false }: { workspace: Worksp
       <Input aria-label="授权方 AppID" placeholder="授权方 AppID" value={appid} onChange={event => setAppid(event.target.value)} />
       <Input aria-label="操作者 ID" placeholder="操作者 ID" value={actorId} onChange={event => setActorId(event.target.value)} />
       <Select aria-label="操作者类型" value={actor} onChange={setActor} options={[{ label: '全部操作者', value: '0' }, { label: '平台运营', value: '1' }, { label: '工作空间成员', value: '2' }, { label: '访问密钥', value: '3' }]} />
-      <Input aria-label="开始日期" type="date" value={dates.from} onChange={event => setDates({ ...dates, from: event.target.value })} />
-      <Input aria-label="结束日期" type="date" value={dates.to} onChange={event => setDates({ ...dates, to: event.target.value })} />
+      <DatePicker.RangePicker placeholder={['开始日期', '结束日期']} allowEmpty={[true, true]} style={{ width: 276 }}
+        onCalendarChange={setDates} />
       <Button onClick={() => {
         setPage(1)
         setQuery({ actor_type: actor, authorizer_appid: appid.trim(), actor_id: actorId.trim(),
-          from: dates.from ? new Date(`${dates.from}T00:00:00`).toISOString() : '', to: dates.to ? new Date(`${dates.to}T23:59:59.999`).toISOString() : '' })
+          from: dates[0]?.startOf('day').toISOString() ?? '', to: dates[1]?.endOf('day').toISOString() ?? '' })
       }}>查询</Button>
     </Space>}
       {result.status === 'error' ? <RequestError error={result.error} retry={retry} /> : <Table<Log> size="small" rowKey="id" loading={result.status === 'loading'}

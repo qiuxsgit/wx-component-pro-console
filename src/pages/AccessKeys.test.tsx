@@ -266,7 +266,11 @@ it('指定时间切换到永不过期再切回时保留本地时间，编辑成�
   await click('编辑')
   await click('指定过期时间')
   const local = '2099-06-01T12:00:01'
-  await input(field('过期时间'), local)
+  const expires = field('过期时间')
+  expect(expires.type).toBe('text')
+  await act(async () => expires.focus())
+  await input(expires, local.replace('T', ' '))
+  await act(async () => { expires.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
   await click('永不过期')
   await click('指定过期时间')
   expect(new Date(field('过期时间').value).toISOString()).toBe(new Date(local).toISOString())
