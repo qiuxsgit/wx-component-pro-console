@@ -23,3 +23,14 @@ export function parseTemplateFields(content: string) {
 export function postSubscription<T>(path: ApiPath, body: object) {
   return api<T>(path, { method: 'POST', redirect: 'error', body, headers: { 'X-Workspace-Request': '1' } })
 }
+
+export function exampleRows(example: string, labels: string[]): string[] {
+  const values = new Map<string, string>()
+  for (const line of example.split(/\r?\n/)) {
+    const split = line.search(/[:：]/)
+    if (split < 1) continue
+    const name = line.slice(0, split).trim()
+    values.set(name, values.has(name) ? '' : line.slice(split + 1).trim())
+  }
+  return labels.map(label => labels.indexOf(label) === labels.lastIndexOf(label) ? values.get(label) || '—' : '—')
+}

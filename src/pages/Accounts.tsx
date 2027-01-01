@@ -308,7 +308,8 @@ export function AccountDetail({ workspace, profileRequest, onReauthorize, onRemo
     {selection === 'subscribe-messages' && (row.auth_status !== 1
       ? <Alert type="warning" showIcon title="此小程序的授权已失效，请重新授权后查看订阅消息。"
           action={canAuthorize && <Button onClick={() => onReauthorize(row)}>重新授权</Button>} />
-      : <MPSubscribe tid={workspace.tenant_id} appid={appid}
+      : <MPSubscribe tid={workspace.tenant_id} appid={appid} sender={row.nick_name || appid} avatar={row.head_img}
+          canViewUsers={workspace.role === 'owner' || workspace.permissions.includes('mp.users.view')}
           canManage={workspace.role === 'owner' || workspace.permissions.includes('mp.subscribe.manage')}
           canSend={workspace.role === 'owner' || workspace.permissions.includes('mp.subscribe.send')} />)}
     {selection === 'privacy' && <PrivacySettings key={path} path={path} account={row}
