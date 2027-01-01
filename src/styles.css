@@ -189,6 +189,7 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
 .account-audit-feedback[open] .account-audit-preview, .account-audit-feedback:not([open]) .account-audit-collapse { display: none; }
 .account-audit-reason { white-space: pre-wrap; overflow-wrap: anywhere; }
 .account-audit-feedback .account-audit-reason { margin-top: 4px; }
+.account-audit-reason + .audit-screenshots,
 .account-slot-details .audit-screenshots { margin-top: 6px; }
 .audit-screenshot-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .audit-screenshot-item { display: grid; align-items: center; min-height: 64px; font-size: 13px; color: var(--ant-color-text-secondary); }

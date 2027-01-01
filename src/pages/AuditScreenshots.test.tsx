@@ -77,16 +77,20 @@ it('无权或无图时卡片和两张表都不显示截图，不解析素材 ID 
   expect(read).not.toHaveBeenCalled()
 })
 
-it('只读成员看到纯图驳回时体验版卡片直接加载，版本列表独立展开', async () => {
+it.each(['', '请补充服务类目资质'])('版本记录仅通过查看原因展示截图和已有文字「%s」，体验版卡片直接加载', async reason => {
+  record.audit_reason = reason
   await show()
   expect(document.querySelector('.account-version-slot img')?.getAttribute('src')).toBe(ready(1).preview_url)
   expect(document.querySelector('tbody')?.textContent).not.toContain('暂无驳回原因')
-  expect(document.querySelector('tbody img')).toBeNull()
+  expect(document.querySelector('tbody')?.textContent).not.toContain('审核截图')
   expect(read).toHaveBeenCalledTimes(1)
   expectWrite(0, `${path}/ensure`)
-  await click(button('审核截图（1）'))
-  expect(document.querySelector('tbody img')?.getAttribute('src')).toBe(ready(1).preview_url)
+  await click(button('查看原因'))
+  expect(dialog()?.querySelector('.account-audit-reason')?.textContent).toBe(reason || undefined)
+  expect(dialog()?.querySelector('img')?.getAttribute('src')).toBe(ready(1).preview_url)
   expectWrite(1, `${path}/ensure`)
+  await click(button('关闭'))
+  expect(read.mock.calls[1][1].signal?.aborted).toBe(true)
 })
 
 it('审核记录纯图按数量展开，单图失败仍可看另一张，按原位置重试', async () => {
@@ -279,19 +283,20 @@ it('同一审核单双入口撤权时关闭另一处的预览，取消下载和�
   record.audit_screenshot_count = 2
   let download!: (response: Response) => void
   let poll!: (response: Response) => void
-  read.mockResolvedValueOnce(results(ready(1), { position: 2, status: 'pending' }))
-    .mockResolvedValueOnce(results(ready(1), ready(2)))
+  read.mockResolvedValueOnce(results(ready(1), ready(2)))
+    .mockResolvedValueOnce(results(ready(1), { position: 2, status: 'pending' }))
     .mockImplementationOnce(() => new Promise(resolve => { download = resolve }))
     .mockImplementationOnce(() => new Promise(resolve => { poll = resolve }))
     .mockResolvedValueOnce(denied())
   const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   await show()
-  await click(button('审核截图（2）'))
-  await click(thumb())
+  await click(button('查看原因'))
+  await click(dialog()!.querySelector('img')!)
   await click(button('下载'))
   await tick(2000)
-  await imageError(document.querySelector('tbody img')!)
-  expect(dialog()).toBeNull()
+  await imageError(document.querySelector('.account-version-slot img')!)
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+  expect(dialog()?.textContent).toContain('无权查看截图')
   expect(document.querySelector('img')).toBeNull()
   expect(read.mock.calls[2][1].signal?.aborted).toBe(true)
   expect(read.mock.calls[3][1].signal?.aborted).toBe(true)

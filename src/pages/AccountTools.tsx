@@ -345,14 +345,14 @@ function VersionStatus({ path, version, audit }: FeedbackProps & { audit: boolea
   const reason = version.audit_reason?.trim()
   return <Space size={6} wrap>
     {tag}
-    {reason ? <>
+    {reason || version.audit_screenshot_count > 0 ? <>
       <Button size="small" type="link" className="plain-action" onClick={() => setShowReason(true)}>查看原因</Button>
-      <Modal centered open={showReason} title={`驳回原因 · ${version.user_version}`} onCancel={() => setShowReason(false)}
+      <Modal centered destroyOnHidden open={showReason} title={`驳回原因 · ${version.user_version}`} onCancel={() => setShowReason(false)}
         footer={<Button onClick={() => setShowReason(false)}>关闭</Button>}>
-        <AuditFeedback reason={reason} />
+        {reason && <AuditFeedback reason={reason} />}
+        <Screenshots path={path} version={version} />
       </Modal>
-    </> : !(version.audit_screenshot_count > 0) && <span className="subtle">暂无驳回原因</span>}
-    <Screenshots path={path} version={version} collapsible />
+    </> : <span className="subtle">暂无驳回原因</span>}
   </Space>
 }
 
