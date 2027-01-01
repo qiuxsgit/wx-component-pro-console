@@ -189,6 +189,13 @@ h2 { font-size: 16px; font-weight: 600; line-height: 24px; }
 .account-audit-feedback[open] .account-audit-preview, .account-audit-feedback:not([open]) .account-audit-collapse { display: none; }
 .account-audit-reason { white-space: pre-wrap; overflow-wrap: anywhere; }
 .account-audit-feedback .account-audit-reason { margin-top: 4px; }
+.account-slot-details .audit-screenshots { margin-top: 6px; }
+.audit-screenshot-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.audit-screenshot-item { display: grid; align-items: center; min-height: 64px; font-size: 13px; color: var(--ant-color-text-secondary); }
+.audit-screenshot-item button:not(.ant-btn) { width: 64px; height: 64px; padding: 0; border-radius: 8px; border: 1px solid var(--ant-color-border-secondary); overflow: hidden; cursor: zoom-in; background: var(--ant-color-bg-layout); }
+.audit-screenshot-item img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.audit-screenshot-preview { height: min(70dvh, 760px); overflow: auto; border-radius: 8px; background: var(--ant-color-bg-layout); }
+.audit-screenshot-preview img { display: block; object-fit: contain; margin: auto; }
 .plain-action { padding-inline: 0; }
 .action-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-top: 1px solid #ececf0; padding: 6px 0; }
 .subtle { font-size: 13px; color: var(--muted); }

@@ -7,13 +7,14 @@ import { api, ApiError, errorText, imageApi, type ApiPath } from '../lib/api'
 import { authorizerPath, workspacePath, type WorkspaceDetail } from '../lib/model'
 import { useRequest } from '../lib/useRequest'
 import { PanelHeading } from '../ui'
+import { AuditScreenshots } from './AuditScreenshots'
 import { Dispatch } from './Dispatch'
 import { AuditCategories } from './MPCategories'
 import { ActionModal, ReadState } from './MPForms'
 
 interface Version {
   id: string; user_version: string; user_desc: string; stage: string; audit_id: string
-  audit_reason: string; created_at: string; audited_at: string | null; updated_at: string
+  audit_reason: string; audit_screenshot_count: number; created_at: string; audited_at: string | null; updated_at: string
   committed_at: string | null; released_at: string | null
   auto_release: boolean; auto_release_status: 'none' | 'running' | 'success' | 'failed'; auto_release_error: string
 }
@@ -50,7 +51,8 @@ export function AccountTools({ workspace, appid, section, autoRelease }: Props) 
   const path = authorizerPath(workspace.tenant_id, appid)
   if (section === 'dispatch') return workspace.permissions.includes('dispatch.manage')
     ? <Dispatch key={path} path={path} /> : <Alert title="没有事件转发管理权限" type="info" showIcon />
-  return <Versions key={`${path}/${section}`} path={path} workspace={workspace} appid={appid} section={section} autoRelease={autoRelease} />
+  const scope = [path, section, workspace.status, workspace.role, ...workspace.permissions.slice().sort()].join('/')
+  return <Versions key={scope} path={path} workspace={workspace} appid={appid} section={section} autoRelease={autoRelease} />
 }
 
 function QRCode({ path, close }: { path: ApiPath; close: () => void }) {
@@ -327,13 +329,20 @@ function VersionSlot({ title, version, empty, timestamp, details, children }: {
   </div>
 }
 
-function VersionStatus({ version, audit }: { version: Version; audit: boolean }) {
+type FeedbackProps = { path: ApiPath; version: Version }
+
+function Screenshots({ path, version, collapsible }: FeedbackProps & { collapsible?: boolean }) {
+  return <AuditScreenshots base={path} versionId={version.id} auditId={version.audit_id}
+    count={version.stage === 'audit_fail' ? version.audit_screenshot_count : 0} collapsible={collapsible} />
+}
+
+function VersionStatus({ path, version, audit }: FeedbackProps & { audit: boolean }) {
   const [showReason, setShowReason] = useState(false)
   const stage = audit && ['released', 'superseded', 'audit_expired'].includes(version.stage) ? 'audit_ok' : version.stage
   const label = stage === 'committed' && version.audit_id !== '0' ? '已撤回审核' : stages[stage] ?? stage
   const tag = <Tag color={stageColors[stage]}>{label}</Tag>
   if (audit || stage !== 'audit_fail') return tag
-  const reason = version.audit_reason.trim()
+  const reason = version.audit_reason?.trim()
   return <Space size={6} wrap>
     {tag}
     {reason ? <>
@@ -342,7 +351,8 @@ function VersionStatus({ version, audit }: { version: Version; audit: boolean })
         footer={<Button onClick={() => setShowReason(false)}>关闭</Button>}>
         <AuditFeedback reason={reason} />
       </Modal>
-    </> : <span className="subtle">暂无驳回原因</span>}
+    </> : !(version.audit_screenshot_count > 0) && <span className="subtle">暂无驳回原因</span>}
+    <Screenshots path={path} version={version} collapsible />
   </Space>
 }
 
@@ -429,7 +439,14 @@ function Versions({ path, workspace, appid, section, autoRelease }: Omit<Props, 
       <PanelHeading title="当前版本" action={canAudit && <Button disabled={!data} onClick={() => open('sync')}>同步审核</Button>} />
       {data ? <div className="account-version-slots account-table-body">
         <VersionSlot title="体验版" version={data.trial} timestamp={data.trial?.committed_at} empty="从代码模板提交体验版。"
-          details={<Button size="small" type="link" className="plain-action" disabled={!data.trial} onClick={() => setQRVersion(data.trial?.id)}>体验二维码</Button>}>
+          details={<>
+            <Button size="small" type="link" className="plain-action" disabled={!data.trial} onClick={() => setQRVersion(data.trial?.id)}>体验二维码</Button>
+            {data.trial?.stage === 'audit_fail' && (data.trial.audit_reason?.trim() || data.trial.audit_screenshot_count > 0) && <>
+              <div className="account-action-error">审核驳回</div>
+              {data.trial.audit_reason?.trim() && <AuditFeedback reason={data.trial.audit_reason} />}
+              <Screenshots path={path} version={data.trial} />
+            </>}
+          </>}>
           {can('mp.code.commit') && <Button size="small" type="primary" onClick={() => open('commit')}>提交代码</Button>}
           {canAudit && <Button size="small" disabled={!data.trial || !!data.auditing} onClick={() => open('audit')}>提交审核</Button>}
         </VersionSlot>
@@ -465,12 +482,15 @@ function Versions({ path, workspace, appid, section, autoRelease }: Omit<Props, 
           columns={[
             { title: '序号', width: 64, render: (_, _version, index) => offset + index + 1 },
             { title: '版本', width: '11%', dataIndex: 'user_version', className: 'account-detail-mono' },
-            { title: audits ? '审核结果' : '状态', width: '13%', render: (_, v) => <VersionStatus version={v} audit={audits} /> },
+            { title: audits ? '审核结果' : '状态', width: '13%', render: (_, v) => <VersionStatus path={path} version={v} audit={audits} /> },
             { title: '自动发布', width: '19%', render: (_, v) => autoReleaseSetting(v) },
             ...(audits ? [
               { title: '审核单号', width: '17%', className: 'account-detail-mono', render: (_: unknown, v: Version) => v.audit_id === '0' ? '—' : v.audit_id },
               { title: '微信反馈时间', width: '21%', className: 'account-detail-mono', render: (_: unknown, v: Version) => auditFeedbackTime(v) },
-              { title: '微信反馈', render: (_: unknown, v: Version) => <AuditFeedback reason={v.audit_reason} collapsible /> },
+              { title: '微信反馈', render: (_: unknown, v: Version) => <>
+                {(v.audit_reason?.trim() || !(v.audit_screenshot_count > 0)) && <AuditFeedback reason={v.audit_reason} collapsible />}
+                <Screenshots path={path} version={v} collapsible />
+              </> },
             ] : [
               { title: '版本说明', dataIndex: 'user_desc' },
               { title: '创建时间', width: '24%', className: 'account-detail-mono', render: (_: unknown, v: Version) => new Date(v.created_at).toLocaleString() },
