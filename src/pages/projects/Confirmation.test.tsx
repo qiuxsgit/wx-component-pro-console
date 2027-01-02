@@ -12,7 +12,7 @@ const confirm = 'mcp_confirm=ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const workspace = { tenant_id: '12', name: '工作空间甲', role: 'user' as const, status: 1, permissions: [] }
 const account = { account_id: '15', phone: '13800138000', has_password: true }
 let dispose: () => void
-async function open(tool = 'release_mp_version', expired = false, entry = path + '?' + confirm, args?: object) {
+async function open(tool = 'release_mp_version', expired = false, entry = path + '?' + confirm, args?: object, result: object = { operation: '处理完成' }) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }))
@@ -24,7 +24,7 @@ async function open(tool = 'release_mp_version', expired = false, entry = path +
     if (url === '/api/v1/tenants/12') return Response.json({ code: 200, data: workspace })
     if (url === '/api/v1/tenants/12/mcp-tokens') return Response.json({ code: 200, data: { items: [], actions: {} } })
     if (url !== endpoint) return new Promise(() => {})
-    const data = init.method === 'POST' ? { result: { operation: '处理完成' }, warning: '结果未能同步，请勿重复操作', dispatch_secret: tool === 'update_dispatch_config' ? 'one-time-secret' : undefined } : {
+    const data = init.method === 'POST' ? { result, warning: '结果未能同步，请勿重复操作', dispatch_secret: tool === 'update_dispatch_config' ? 'one-time-secret' : undefined } : {
       tool, token_name: '测试客户端', summary: '核对说明', expires_at: Math.floor(Date.now() / 1000) + (expired ? -60 : 300),
       arguments: args ?? { appid: 'wx_a', audit_id: '9007199254740993', version_id: '45', content: '<img src="x">', auto_release: true },
     }
@@ -132,4 +132,14 @@ it.each(['patch_key_bindings', 'update_key_policy'])('核对 %s 变更、拒绝�
   expect(writes()).toEqual([])
   await act(async () => button('确认执行').click())
   expect(writes().map(([, init]) => init.body)).toEqual(['{"decision":"approve"}'])
+})
+
+it('草稿入库后提交失败，保留模板编号且不显示成功', async () => {
+  await open('import_and_commit_mp_code', false, undefined, { draft_id: '0', project_id: '8' },
+    { completed: false, status: 'commit_failed', template_id: '98765' })
+  expect(dialog().textContent).toContain('入库并提交体验版')
+  await act(async () => button('确认执行').click())
+  expect(dialog().textContent).toContain('98765')
+  expect(dialog().textContent).toContain('模板已入库，体验版提交失败')
+  expect(dialog().textContent).not.toContain('操作已提交')
 })

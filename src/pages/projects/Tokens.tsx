@@ -34,6 +34,7 @@ const groups = {
   },
   小程序: {
     'mp.read': '版本、审核与配置', 'mp.qrcode': '获取体验二维码', 'mp.commit': '上传体验版', 'mp.audit': '提交审核',
+    'mp.draft': '开发草稿入库并提交', 'mp.direct': '小程序发版免确认',
     'mp.auto_release': '设置自动发布', 'mp.release': '正式发布', 'mp.revert': '回退线上版本',
   },
   公众号草稿: {
@@ -53,8 +54,17 @@ const groups = {
 }
 const labels: Record<string, string> = Object.assign({}, ...Object.values(groups))
 
+const directActions = ['mp.commit', 'mp.draft', 'mp.audit', 'mp.auto_release']
+
+function expandsDirectAccess(fields: TokenFields, token?: ProjectToken) {
+  if (!fields.grants.includes('mp.direct')) return false
+  return !token?.grants.includes('mp.direct')
+    || directActions.some(key => fields.grants.includes(key) && !token.grants.includes(key))
+    || (!token.all_appids && (fields.all_appids || fields.appids.some(id => !token.appids.includes(id))))
+}
+
 const prerequisites: Record<string, string[]> = {
-  'key.policy': ['key.read'], 'key.bind': ['key.read'],
+  'mp.draft': ['mp.commit'], 'key.policy': ['key.read'], 'key.bind': ['key.read'],
   'oa.create': ['oa.read'], 'oa.add': ['oa.read'], 'oa.edit': ['oa.read'], 'oa.push': ['oa.read'],
   'oa.cover': ['oa.read', 'oa.edit'], 'oa.insert': ['oa.read', 'oa.edit'], 'oa.image': ['oa.read'], 'oa.writing': ['oa.read'],
   'oa.menu_edit': ['oa.menu'], 'oa.menu_publish': ['oa.menu'], 'oa.reply_edit': ['oa.reply'],
@@ -63,6 +73,9 @@ const prerequisites: Record<string, string[]> = {
 }
 
 function missingPrerequisite(grants: string[], hasAnalytics: boolean) {
+  if (grants.includes('mp.direct') && !directActions.some(key => grants.includes(key))) {
+    return '请先勾选上传体验版、提交审核或设置自动发布。'
+  }
   if (grants.includes('analytics.project_filter') && !hasAnalytics) return '按项目筛选统计数据需至少勾选一项统计查询。'
   const required = grants.flatMap(key => key.startsWith('project.') && key !== 'project.create' ? ['project.read'] : prerequisites[key] ?? [])
   const missing = Array.from(new Set(required.filter(key => !grants.includes(key))))
@@ -74,17 +87,23 @@ function TokenDialog({ tid, action, projects, accounts, actions, canManageKeys, 
   close: () => void; saved: (secret?: string) => void
 }) {
   const [form] = Form.useForm<TokenFields>()
+  const [review, setReview] = useState<TokenFields>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const token = action.kind === 'issue' ? undefined : action.token
   const revoke = action.kind === 'revoke'
   const grants: string[] = Form.useWatch('grants', form) ?? token?.grants ?? []
   const hasAnalytics = Object.keys(analytics).some(key => grants.includes(key))
-  const canGrant = (key: string) => actions[key]?.length && (!key.startsWith('key.') || canManageKeys)
+  const canGrant = (key: string) => actions[key] !== undefined && (!key.startsWith('key.') || canManageKeys)
   const prerequisite = grants.some(key => key.startsWith('key.') && !canGrant(key))
     ? '当前无法授予密钥操作权限，请先取消相关勾选。'
+    : grants.includes('mp.draft') && !canGrant('mp.draft') ? '当前无法授予开发草稿权限，请取消勾选。'
     : missingPrerequisite(grants, hasAnalytics)
-  const tools = prerequisite ? [] : Array.from(new Set(grants.flatMap(grant => actions[grant] ?? [])))
+  const tools = prerequisite ? [] : Array.from(new Set(grants.flatMap(grant => {
+    const names = actions[grant] ?? []
+    return grants.includes('mp.direct') && directActions.includes(grant)
+      ? names.filter(tool => tool !== 'get_mcp_operation_result') : names
+  })))
     .filter(tool => tool !== 'import_wechat_draft' || grants.includes('oa.wechat'))
   const accountOptions = accounts.map(account => ({
     label: [wechatType(account), account.nick_name, account.appid, account.auth_status !== 1 && '授权已失效'].filter(Boolean).join(' · '),
@@ -93,6 +112,10 @@ function TokenDialog({ tid, action, projects, accounts, actions, canManageKeys, 
 
   async function save(fields: TokenFields) {
     if (busy || (!revoke && prerequisite)) return
+    if (!revoke && !review && expandsDirectAccess(fields, token)) {
+      setReview(fields)
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -104,6 +127,20 @@ function TokenDialog({ tid, action, projects, accounts, actions, canManageKeys, 
       }
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
+
+  if (review) return <Modal open centered title="确认小程序发版免确认授权" okText="确认授权" cancelText="返回修改"
+    okButtonProps={{ danger: true }} confirmLoading={busy} onCancel={() => !busy && setReview(undefined)} onOk={() => save(review)}>
+    <p>{review.name} · {directActions.filter(key => review.grants.includes(key)).map(key => labels[key]).join('、')}</p>
+    <p>{review.all_appids ? '全部可访问微信账号（含未来新增）' : review.appids.map(id =>
+      accountOptions.find(option => option.value === id)?.label ?? id).join('、')}</p>
+    <Alert type="warning" showIcon title="授权后，客户端可直接执行以上操作。"
+      description={<>
+        {review.grants.includes('mp.commit') && '提交代码将覆盖当前体验版。'}
+        {review.grants.includes('mp.draft') && '共享项目入库后，其他获授权的工作空间也能使用模板。'}
+        {review.grants.includes('mp.auto_release') && '开启自动发布后，审核通过的版本将直接上线。'}
+      </>} />
+    {error && <Alert type="error" showIcon title={error} />}
+  </Modal>
 
   return <Modal open centered width={revoke ? 480 : 820} title={titles[action.kind]} okText={action.kind === 'edit' ? '保存' : titles[action.kind]}
     cancelText="取消" confirmLoading={busy} okButtonProps={{ danger: revoke, disabled: !revoke && !!prerequisite }}
@@ -119,10 +156,10 @@ function TokenDialog({ tid, action, projects, accounts, actions, canManageKeys, 
           <Input maxLength={64} placeholder="例如 办公电脑" />
         </Form.Item>
         <Form.Item name="grants" label="授权操作" validateStatus={prerequisite ? 'error' : undefined}
-          help={prerequisite ?? '微信稿导入还需读取微信草稿。提交审核时开启自动发布还需授权设置自动发布。'}>
+          help={prerequisite}>
           <Checkbox.Group className="mcp-grants">
             {Object.entries(groups).map(([group, items]) => {
-              const options = Object.entries(items).filter(([key]) => canGrant(key) || key.startsWith('key.') && grants.includes(key))
+              const options = Object.entries(items).filter(([key]) => canGrant(key) || (key.startsWith('key.') || key === 'mp.draft') && grants.includes(key))
               return options.length > 0 && <section key={group}>
                 <strong>{group}</strong>
                 <div>{options.map(([key, label]) => <Checkbox key={key} value={key}>{label}</Checkbox>)}</div>

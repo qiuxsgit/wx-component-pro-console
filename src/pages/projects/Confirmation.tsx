@@ -24,6 +24,7 @@ const operations: Record<string, [string, string]> = {
   refresh_authorizer_profile: ['同步微信资料', '将使用微信返回的最新资料和权限集更新工作空间内的账号信息。'],
   update_dispatch_config: ['配置事件转发', '请确认接收微信消息和事件的地址可信。首次配置会生成签名密钥，停用后将停止转发。'],
   invite_member: ['邀请成员', '对方接受后，将按指定角色访问工作空间。请核对手机号和角色。'],
+  import_and_commit_mp_code: ['入库并提交体验版', '草稿将生成普通模板并覆盖目标体验版。提交失败时已生成的模板仍会保留。'],
   commit_mp_code: ['上传体验版', '将用所选模板和配置覆盖当前小程序体验版。'],
   submit_mp_audit: ['提交小程序审核', '将向微信提交指定体验版。若开启自动发布，审核通过后该版本将自动上线。'],
   set_mp_auto_release: ['设置自动发布', '开启后，指定审核单通过时将自动发布线上版本。关闭仅影响尚未执行的发布。'],
@@ -37,6 +38,18 @@ const operations: Record<string, [string, string]> = {
   mass_send: ['群发图文', '消息将发送给所选受众并占用群发额度。请核对受众、内容版本和发送时间。'],
   manage_publish_job: ['管理发布任务', '将改变指定发布任务的执行状态或时间。生效的定时任务会自动公开发布。'],
   manage_mass_job: ['管理群发任务', '将改变指定群发任务的执行状态或时间。生效的定时任务会自动向所选受众发送消息。'],
+}
+
+function incompleteResult(result: unknown) {
+  if (!result || typeof result !== 'object' || !('completed' in result) || result.completed !== false) return
+  const status = 'status' in result && result.status
+  switch (status) {
+    case 'pending': return '模板归属待核实，未提交体验版'
+    case 'commit_failed': return 'template_id' in result ? '模板已入库，体验版提交失败' : '体验版提交失败'
+    case 'unknown': return '结果待核实，请勿重复提交'
+    case 'unrecorded': return '体验版已上传，本地记账失败'
+    default: return '操作未完成'
+  }
 }
 
 function Contents({ value }: { value: unknown }) {
@@ -74,6 +87,7 @@ export function MCPConfirmation({ workspace, accounts, ticket, onClose }: {
     return () => window.clearTimeout(timer)
   }, [expires, expired, outcome])
 
+  const failure = incompleteResult(outcome?.result)
   async function decide(decision: 'approve' | 'cancel') {
     if (!data || busy || outcome || Date.now() >= expires || decision === 'approve' && !operation) return
     setBusy(decision)
@@ -95,7 +109,7 @@ export function MCPConfirmation({ workspace, accounts, ticket, onClose }: {
       {request.status === 'error' ? <RequestError error={request.error} retry={retry} /> : !data ? <Loading /> : <>
         <strong>{workspace.name}（{workspace.tenant_id}） · {data.token_name}{account && ' · ' + account.nick_name}</strong>
         {outcome ? <>
-          <Alert showIcon type="success" title={outcome.approved ? '操作已提交' : '操作已取消'} />
+          <Alert showIcon type={failure ? 'error' : 'success'} title={failure ?? (outcome.approved ? '操作已提交' : '操作已取消')} />
           {outcome.warning && <Alert showIcon type="warning" title={outcome.warning} />}
           {outcome.dispatch_secret && <>
             <Alert showIcon type="warning" title="事件转发签名密钥仅展示这一次，请立即复制并妥善保管。不会发送给 MCP 客户端。" />

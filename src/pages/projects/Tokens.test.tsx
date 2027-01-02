@@ -263,3 +263,39 @@ it.each(['失去管理权', '兼容期'])('%s 不提供新授权，仍可核对�
     name: token.name, grants: [], all_appids: false, appids: [], all: false, project_ids: [], version: 2,
   } })
 })
+
+const miniAppTools = { ...actions, 'mp.direct': [], 'mp.draft': ['list_mp_drafts', 'import_and_commit_mp_code', 'get_mcp_operation_result'] }
+
+it('草稿依赖上传体验版，免确认不覆盖正式发布', async () => {
+  await open(token, true, miniAppTools)
+  await click(button('签发令牌'))
+  await click(checkbox('mp.draft'))
+  expect(modal().textContent).toContain('请先勾选「上传体验版」')
+  await click(checkbox('mp.commit'))
+  await click(checkbox('mp.direct'))
+  expect(modal().textContent).toContain('import_and_commit_mp_code')
+  expect(modal().textContent).not.toContain('get_mcp_operation_result')
+  await click(checkbox('mp.release'))
+  expect(modal().textContent).toContain('get_mcp_operation_result')
+})
+
+it('扩大免确认操作范围要先核对账号与共享影响', async () => {
+  await open({ ...token, appids: [account.appid], grants: ['mp.commit', 'mp.direct'] }, true, miniAppTools)
+  await click(button('编辑授权'))
+  await click(checkbox('mp.draft'))
+  await click(button('保存'))
+  expect(modal().textContent).toContain('共享')
+  expect(modal().textContent).toContain(account.appid)
+  expect(api).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: 'PUT' }))
+  await click(button('确认授权'))
+  expect(api).toHaveBeenCalledWith('/tenants/12/mcp-tokens/7', expect.objectContaining({ method: 'PUT' }))
+})
+
+it('失去开发权限后只能移除既有草稿授权', async () => {
+  await open({ ...token, appids: [account.appid], grants: ['mp.commit', 'mp.draft'] })
+  await click(button('编辑授权'))
+  expect(button('保存').disabled).toBe(true)
+  await click(checkbox('mp.draft'))
+  expect(checkbox('mp.draft')).toBeNull()
+  expect(button('保存').disabled).toBe(false)
+})
